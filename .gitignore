@@ -52,3 +52,5 @@ yarn-error.log*
 .eslintrc-auto-import.json
 typings/auto-import.d.ts
 typings/components.d.ts
+
+.env.*
