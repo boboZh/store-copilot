@@ -11,8 +11,9 @@ type ServerEvent =
 
 export function useVoicePoc() {
   const user = useUserStore();
-  // 身份、租户、门店分区；正式登录接通后不会把匿名 POC 草稿当成用户草稿。
-  const draftKey = `sc_voice_poc:${user.profile?.userId ?? 'poc'}:${user.tenantId}:${user.currentStoreId}`;
+  // IAM 登录未返回用户资料时，按本地会话隔离草稿。
+  const owner = user.profile?.userId || user.draftScope || 'poc';
+  const draftKey = `sc_voice_poc:${owner}:${user.tenantId}:${user.currentStoreId}`;
   const text = ref('');
   const message = ref('');
   const phase = ref<Phase>('idle');

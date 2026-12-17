@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_IAM_BASE_URL: string;
   readonly VITE_API_BASE_URL: string;
   readonly VITE_REQUEST_TIMEOUT: string;
   readonly VITE_VOICE_POC_WS_URL: string;

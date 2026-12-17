@@ -21,14 +21,14 @@ export interface ApiResponse<T = unknown> {
 }
 
 export class RequestError extends Error {
-  readonly code: number;
+  readonly code: number | string;
   readonly statusCode: number;
   readonly requestId: string;
   readonly details?: unknown;
 
   constructor(params: {
     message: string;
-    code: number;
+    code: number | string;
     statusCode: number;
     requestId?: string;
     details?: unknown;

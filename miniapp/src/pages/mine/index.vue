@@ -1,11 +1,15 @@
 <template>
   <view class="page">
     <view class="card">
-      <text class="title">{{ userStore.profile?.name || '未登录成员' }}</text>
+      <text class="title">{{
+        userStore.profile?.name || (userStore.isLoggedIn ? '企业成员' : '未登录成员')
+      }}</text>
       <text class="desc">
         {{
           userStore.isLoggedIn
-            ? `已关联 ${userStore.stores.length} 家门店`
+            ? userStore.profile
+              ? `已关联 ${userStore.stores.length} 家门店`
+              : '微信已登录'
             : '请先通过微信授权手机号完成组织花名册绑定登录'
         }}
       </text>
@@ -28,7 +32,7 @@ function goLogin(): void {
 
 function handleLogout(): void {
   userStore.clearSession();
-  uni.showToast({ title: '已退出登录', icon: 'none' });
+  uni.reLaunch({ url: '/pages/login/index?logout=1' });
 }
 </script>
 
