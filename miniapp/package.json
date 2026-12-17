@@ -1,0 +1,46 @@
+{
+  "name": "store-copilot-miniapp",
+  "version": "0.1.0",
+  "description": "Store Copilot (门店智能填报与督导协同系统) 微信小程序端",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "uni -p mp-weixin",
+    "dev:mp-weixin": "uni -p mp-weixin",
+    "build": "uni build -p mp-weixin",
+    "build:mp-weixin": "uni build -p mp-weixin",
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "eslint \"src/**/*.{ts,vue}\" vite.config.ts --max-warnings 0",
+    "format": "prettier --write \"src/**/*.{ts,vue,scss}\" vite.config.ts",
+    "format:check": "prettier --check \"src/**/*.{ts,vue,scss}\" vite.config.ts",
+    "test:voice-poc": "node --test test/voice-poc.test.cjs"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-5030920261208003",
+    "@dcloudio/uni-components": "3.0.0-5030920261208003",
+    "@dcloudio/uni-mp-weixin": "3.0.0-5030920261208003",
+    "pinia": "2.1.7",
+    "recorder-core": "1.3.26070800",
+    "vue": "3.4.21"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "3.4.31",
+    "@dcloudio/uni-cli-shared": "3.0.0-5030920261208003",
+    "@dcloudio/vite-plugin-uni": "3.0.0-5030920261208003",
+    "@types/node": "^22.13.10",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "@vue/eslint-config-typescript": "^13.0.0",
+    "eslint": "^8.57.1",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-vue": "^9.32.0",
+    "miniprogram-api-typings": "^3.12.2",
+    "prettier": "^3.5.3",
+    "sass": "^1.77.8",
+    "typescript": "^5.5.4",
+    "vite": "5.2.8",
+    "vue-tsc": "^2.1.6"
+  }
+}

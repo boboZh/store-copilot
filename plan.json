@@ -1,0 +1,2334 @@
+{
+  "schema_version": "1.0",
+  "plan_id": "store-copilot-v0.1",
+  "title": "Store Copilot v0.1 MVP 静态开发与验收计划",
+  "source_documents": [
+    {
+      "path": "plan.md",
+      "role": "主要开发计划：第6.1的5个里程碑作为执行Module；第4章组件作为Step归属",
+      "sha256": "4183df07a8de5552362eb55f267d13edafaa419e0d88f06b0ae8fc354eeab13a"
+    },
+    {
+      "path": "/Users/bobo/Documents/智能填报/智能填报需求文档v0.3.docx",
+      "role": "业务需求依据；与较新plan差异必须经人工收口",
+      "sha256": "2203bacc467e8002be6c685bc0a2995cbc58043092dfa62f014b1a3599037ad4"
+    },
+    {
+      "path": "docs/exception-handling.md",
+      "role": "只用于冻结边界与角色权限约束；异常分支不纳入静态计划",
+      "sha256": "70d3c6a0d0f9a57d604162dd7b8d24c75dda767d520a52870f1d93a54905a3ba"
+    },
+    {
+      "path": "/Users/bobo/.codex/attachments/c79f2c9c-76b5-4f31-9a03-8eacb6be6219/Pasted text.txt",
+      "role": "用户指定的转换格式与V1流程约束",
+      "sha256": "07428127bf4b2d7b67ed8ccc7ec3fea46b4120ad00afa2ccb0eaee9f79b83bb0"
+    },
+    {
+      "path": "docs/poc/uni-app-voice-stream.md",
+      "role": "现有POC事实及原计划差异；不自动取代已定方案",
+      "sha256": "69455c07ffb9b7766ae9523fb2bd73ad48b43d0a8a080872105e880e9c4a55fb"
+    },
+    {
+      "path": "server/package.json",
+      "role": "已有验证命令",
+      "sha256": "f5e86cff5843ba427ebe0f9a302c41184b3a1cd45db2a268aafc4f17f0c8b88e"
+    },
+    {
+      "path": "admin-web/package.json",
+      "role": "已有验证命令",
+      "sha256": "0c9f1fde5d9bb4937661ce4698ec7c7b047d7f69e5481e64232b044638674e9f"
+    },
+    {
+      "path": "miniapp/package.json",
+      "role": "已有验证命令",
+      "sha256": "c4352e654f5afa5e2be70d31abd9c05bc0538de00d6d0b8abf4ccdbc5cbb9104"
+    }
+  ],
+  "global_constraints": [
+    "本文件是静态计划；modules严格沿用plan.md第6.1的Milestone0~4顺序，不把第4章技术组件重新拆成执行Module。各Step按数组顺序执行；跨Module的depends_on仅引用更早Step，Module依赖用于前序模块合并后解锁。",
+    "当前执行范围仅v0.1公有云SaaS；v0.2/v0.3仅保留deferred_roadmap，不执行独立Python ai-service、私有化适配、短信验证或服务号。",
+    "公共IAM在独立仓库；本仓库只做对接，不实现底座租户/账号/订阅中心，不代理建号。",
+    "不做BI财务收银明细、商品/库存单据执行、SOP知识库编审、LMS、HR绩效公式奖金、食安硬件或甘特图/父子级联计划。",
+    "沿用NestJS11+Fastify5+Prisma6+PG/Redis、BullMQ双进程、Vue3管理后台、uni-app3微信小程序；不强行统一三端TS/Vite或引入共享源码包。",
+    "业务表和缓存强隔离tenant_id/t:{tenantId}:；IAM只读Redis+权威回源双故障Fail-Closed；用户外键global_account_id，历史姓名快照不丢。",
+    "全链路不存原始录音；WS内存转发，端侧onStop unlink；图片仅object_key、私有桶短效签名并走微信内容安全。",
+    "仅四态TODO/IN_PROGRESS_OR_VERIFY/DONE/CLOSED；超期实时计算，original_deadline_at永不覆盖；B轨先确认再CAS派单。",
+    "人工关卡1后契约、plan.json及验收标准只读；Step Coder仅改本Step允许的生产范围，Module Tester独立编写/运行单测及Testcontainers测试，Coder不得修改/删除/弱化测试。",
+    "文件路径中标注“拟新增”或目录glob仅表示允许范围，必须限于该Step tasks；不授权修改其他业务、秘密配置或冻结文档。Schema迁移仅落实已冻结设计，设计变更须人工重新收口。",
+    "人工关卡与冻结、独立Review、门禁、异常处理、重试、Git检查点和运行状态由外层Workflow管理；本文件不携带Agent Prompt/重试数/运行日志/动态状态/Holistic Review阶段。",
+    "open_questions中阻塞关卡1的条目未收口前，本文件可供审阅但不能宣称已冻结可无条件执行。来源SHA-256只用于此次输入溯源，不代表已经完成冻结或有Git基线。",
+    "已有验证脚本只作为可用检查入口；Testcontainers/契约/架构完整门禁未提供时必须解决OQ-06，不能把现有POC测试当完整模块验收。",
+    "人工作业、真机、云服务审核与真实部署需外部环境证据，自动化单测不能替代；本次转换不执行Coding、测试建立或生产发布。"
+  ],
+  "modules": [
+    {
+      "module_id": "M0",
+      "name": "前置技术 POC、契约冻结与审核启动",
+      "goal": "验证语音与主备模型可行性，收齐冻结输入与微信审核材料；契约准备和冻结的时序须先解决 OQ-02。",
+      "depends_on": [],
+      "source_refs": [
+        "plan.md#6.1 Milestone 0",
+        "plan.md#8.1 M0 阶段待最终确认项"
+      ],
+      "steps": [
+        {
+          "step_id": "M0-S01",
+          "title": "语音流最小 POC 与 ASR 选型",
+          "objective": "以真机证据确认连续采音、转写与零音频留存方案。",
+          "depends_on": [],
+          "scope": {
+            "in_scope": [
+              "miniapp/src/features/voice/**、miniapp/src/pages/voice-poc/**、miniapp/src/uni_modules/Recorder-UniCore/**（仅 OQ-03 确认后）",
+              "server/src/modules/voice-poc/**、server/src/main.ts、server/src/config/**（仅 POC 接线）",
+              "docs/poc/uni-app-voice-stream.md 的非冻结评测记录"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。",
+              "生产 IAM 接入、双轨业务与 AI Worker。"
+            ]
+          },
+          "tasks": [
+            "复核现有 POC；按确认后的采集方案完成 16kHz PCM→WS→ASR→增量/修正文字链路。",
+            "对比阿里云与百度的嘈杂环境识别、热词、延迟、并发和成本，产出选型记录。",
+            "验证 iOS/Android 来电与切后台草稿恢复、onStop unlink；不做 55 秒强切。"
+          ],
+          "acceptance_criteria": [
+            "真机连续录音超过 55 秒仍有文字回传，停止后尾字完整。",
+            "正常停止、授权探测及中断后无沙箱临时录音残留；服务端不落音频盘。",
+            "供应商结论有热词对照与双平台证据；现有 Paraformer 暂选不视为已定型。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "iOS/Android 真机手工验收；现有脚本不能证明真实设备零残留。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#6.1 Milestone 0",
+            "plan.md#4.2 第5项",
+            "plan.md#4.5 第1项",
+            "docs/poc/uni-app-voice-stream.md"
+          ]
+        },
+        {
+          "step_id": "M0-S02",
+          "title": "主备大模型离线可行性评测",
+          "objective": "用首批零售语料确认多卡拆解、动态词典与延迟基线。",
+          "depends_on": [
+            "M0-S01"
+          ],
+          "scope": {
+            "in_scope": [
+              "docs/poc/retail-voice-eval/**（不改测试基线）",
+              "docs/poc/text-extract/**（仅离线评测脚本与结果）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "整理 30~50 条有人工标注的零售语音转写样本。",
+            "验证主/备公有云模型结构化拆卡，记录准确率、P95、成本和失效样本。"
+          ],
+          "acceptance_criteria": [
+            "样本量为 30~50 条，结果包含一级类目与多卡输出对照。",
+            "报告给出 P95 与 ≤8 秒目标的差距，失败不伪记为通过。"
+          ],
+          "verification": {
+            "commands": [],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "离线评测脚本实际入口和运行参数待 OQ-06 确认，未编造命令。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#6.1 Milestone 0",
+            "plan.md#4.3",
+            "plan.md#7"
+          ]
+        },
+        {
+          "step_id": "M0-S03",
+          "title": "冻结输入核对与微信审核材料",
+          "objective": "补齐人工关卡1需要的契约证据并启动外部审核。",
+          "depends_on": [
+            "M0-S02"
+          ],
+          "scope": {
+            "in_scope": [
+              "docs/ 下非冻结的契约差异清单、审核材料与状态说明；冻结契约仅只读核对"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。",
+              "修改冻结契约、生产业务实现、自动代办外部账号审核。"
+            ]
+          },
+          "tasks": [
+            "核对 IAM 小程序换令牌、五类 Key 与版本、回源、OpenAPI、完整 Prisma Schema 和 Seed SQL 候选稿。",
+            "核对微信认证、getPhoneNumber、隐私指引与三类订阅模板的申请材料与外部负责人。",
+            "列明待冻结文档、接口边界及 OQ；按 OQ-02 确定的顺序完成准备工作。"
+          ],
+          "acceptance_criteria": [
+            "各契约有可审阅的明确版本与责任方；缺少的内容进入 OQ，不以 Mock 推测替代。",
+            "微信能力未获批时仅开发/测试可使用模拟手机号；生产不能启用该入口。",
+            "冻结后的契约与计划不因本 Step 而被改写。"
+          ],
+          "verification": {
+            "commands": [],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "OQ-01/OQ-02 未解决前不能声称人工关卡1通过；此处不执行冻结、不写运行状态。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#3.1",
+            "plan.md#3.2",
+            "plan.md#3.3",
+            "plan.md#6.1 Milestone 0",
+            "docs/exception-handling.md#2.1 契约与计划冻结"
+          ]
+        }
+      ],
+      "acceptance_scenarios": [
+        {
+          "scenario_id": "M0-AC01",
+          "title": "语音可行性与中断恢复闭环",
+          "preconditions": [
+            "iOS/Android 真机、候选 ASR 与热词配置可用"
+          ],
+          "actions": [
+            "连续口述超过55秒后停止；再测试来电、切后台、网络断开并恢复草稿。"
+          ],
+          "expected_results": [
+            "增量文字可修正，保留已转写文字且可继续追加；不补传已丢音频。",
+            "端侧停止后 unlink，服务端与对象存储无音频；形成选型证据。"
+          ],
+          "source_refs": [
+            "plan.md#6.1 Milestone 0",
+            "plan.md#5 第1、2项"
+          ]
+        },
+        {
+          "scenario_id": "M0-AC02",
+          "title": "冻结准备完整性",
+          "preconditions": [
+            "30~50条首批语料及候选契约可审阅"
+          ],
+          "actions": [
+            "复核主备模型评测、接口字段、Schema/Seed 与微信审核材料。"
+          ],
+          "expected_results": [
+            "输出可追溯的评测结果与契约差异清单；关卡阻塞项有明确归属。",
+            "原文档和已冻结基准未被本次准备工作修改。"
+          ],
+          "source_refs": [
+            "plan.md#6.1 Milestone 0",
+            "docs/exception-handling.md#2.1 契约与计划冻结"
+          ]
+        }
+      ]
+    },
+    {
+      "module_id": "M1",
+      "name": "IAM 鉴权集成、多租户底座与 PC 管理闭环",
+      "goal": "完成可信身份、租户和业务权限边界，交付组织、人员转交与动态词典后台。",
+      "depends_on": [
+        "M0"
+      ],
+      "source_refs": [
+        "plan.md#6.1 Milestone 1",
+        "plan.md#4.1",
+        "plan.md#4.2 第1至4项",
+        "plan.md#4.4"
+      ],
+      "steps": [
+        {
+          "step_id": "M1-S01",
+          "title": "业务数据库与初始化字典落地",
+          "objective": "为组织、双轨记录、待办、审计和消息提供统一数据约束。",
+          "depends_on": [
+            "M0-S03"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/prisma/**（仅按冻结 Schema 实现迁移与 Seed；不得改冻结快照）",
+              "server/package.json（仅必要 Prisma Seed 配置）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "按3.2表清单落实 regions、stores、user_store_roles、supervisor_scopes、tag_categories、tag_items、biz_tag_relations、tag_free_keywords、voice_memos、memo_cards、inspection_sessions、inspection_cards、inspection_card_targets、action_items、action_item_logs、notification_logs。",
+            "保留既有 SystemAuditLog；业务表 tenant_id 前缀索引、global_account_id 用户外键与姓名快照。",
+            "落实单店在职店长部分唯一索引、租户消息幂等键、通知日去重约束及标签唯一性。",
+            "按3.3与PRD5章逐项初始化 A7类/B6类、全部命名标签、每类系统其他及固定枚举；数量标注矛盾见OQ-12。",
+            "补齐 Watchdog 所需更新时间字段；字段缺失必须先在冻结契约中解决。"
+          ],
+          "acceptance_criteria": [
+            "并发插入同店两名在职店长仅一条成功，筹备店允许0店长。",
+            "无原始音频字段、无OVERDUE状态；用户关联不以手机号作为外键。",
+            "逐项核对种子标签名称与兜底，迁移可在空PG库执行。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "使用已存在的 prisma:generate 脚本生成客户端；迁移/Seed 的验收在隔离数据库中按冻结契约执行，不对未知数据库运行迁移。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#3.2",
+            "plan.md#3.3",
+            "智能填报需求文档v0.3.docx#5.2",
+            "智能填报需求文档v0.3.docx#5.3",
+            "智能填报需求文档v0.3.docx#5.4"
+          ]
+        },
+        {
+          "step_id": "M1-S02",
+          "title": "IAM 适配与请求认证",
+          "objective": "使业务服务根据统一底座实时判定登录与授权有效性。",
+          "depends_on": [
+            "M1-S01"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/auth/**、server/src/infra/base-platform/**（拟新增）",
+              "server/src/common/context/**、server/src/config/**、server/src/app.module.ts",
+              "server/package.json（仅 jose 等必要依赖）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "实现 BasePlatformClient、MockBasePlatformClient 与 HttpBasePlatformClient。",
+            "jose校验RS256/JWKS；只读ACL单次MGET五类Key及四层版本；缺失或故障回源/internal/iam/auth-state。",
+            "支持手机号查询身份/租户与目标租户换令牌、TenantSwitchService；测试手机号开关仅非生产。"
+          ],
+          "acceptance_criteria": [
+            "签名非法或停用/移除成员的下一请求被拒绝，不能等AT过期。",
+            "Redis与权威回源同时不可用返回503 AUTH_STATE_UNAVAILABLE。",
+            "不存在账号或没有任何门店绑定提示联系管理员；业务身份使用global_account_id。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "五类Key名称、四层版本、接口错误码及超时预算必须引用OQ-01确认的契约。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#3.1",
+            "plan.md#4.1"
+          ]
+        },
+        {
+          "step_id": "M1-S03",
+          "title": "租户硬隔离与业务权限范围",
+          "objective": "阻止缺租户、跨租户与非管辖门店的数据访问。",
+          "depends_on": [
+            "M1-S02"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/infra/prisma/**、server/src/infra/redis/**",
+              "server/src/common/context/**",
+              "server/src/modules/permissions/**（拟新增）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "Prisma Client Extension从RequestContext注入/校验tenantId，无上下文阻断业务查询。",
+            "统一业务Redis键t:{tenantId}:前缀；按regions.path与supervisor_scopes展开门店。",
+            "组织或管辖变更主动失效scope缓存；按当前在职归属校验调店历史数据访问。",
+            "Worker/后台任务使用明确可信的租户上下文；事务与批量查询同样隔离。"
+          ],
+          "acceptance_criteria": [
+            "跨租户ID及缓存访问失败；缺上下文不能读取业务表。",
+            "员工调店后不能看原店敏感历史，新店长接手本店历史，姓名快照保留。",
+            "兼职/普通员工不能调用B轨；督导不能访问非管辖门店。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#3 多租户三层防线",
+            "plan.md#4.2 第1项",
+            "plan.md#7"
+          ]
+        },
+        {
+          "step_id": "M1-S04",
+          "title": "组织、门店与角色绑定服务",
+          "objective": "让区域管辖和人店多对多成为后续选店及派单依据。",
+          "depends_on": [
+            "M1-S03"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/organization/**、server/src/modules/members/**（拟新增）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "区域CRUD维护物化path；门店档案维护生命周期并审计。",
+            "配置按区域/门店的督导管辖，新增门店继承区域管辖。",
+            "仅搜索底座已有成员，绑定PART_TIME/STAFF/MANAGER/SUPERVISOR/DIRECTOR。"
+          ],
+          "acceptance_criteria": [
+            "同一用户可绑定多店与角色；第二名在职店长被数据库约束拒绝。",
+            "区域和管辖调整后选店集合立即反映新范围。",
+            "不出现代理建号接口；生命周期切换可追溯。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第1、2项",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "step_id": "M1-S05",
+          "title": "离职调店及督导换区批量转交服务",
+          "objective": "避免执行人或复核人变更造成未闭环业务失管。",
+          "depends_on": [
+            "M1-S04"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/transfers/**（拟新增）",
+              "server/src/modules/members/**（仅转交接线）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "员工/店长离职调店时批量转交未闭环action_items责任人至接任店长或管辖督导。",
+            "督导离职或仍在职换区时批量/单条改reviewer并移交PENDING_CONFIRM巡查。",
+            "接收复核人与巡查的人仅SUPERVISOR/DIRECTOR；记录TRANSFER与姓名快照。"
+          ],
+          "acceptance_criteria": [
+            "未闭环责任/复核/待确认巡查均能移交，已完成历史记录不被改写。",
+            "不合格接收人被拒绝；每项变更有操作者与前后归属记录。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "M1模块测试需直接构造未闭环待办和待确认巡查数据；不依赖M2/M3创建入口。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第2项",
+            "plan.md#5 第9项"
+          ]
+        },
+        {
+          "step_id": "M1-S06",
+          "title": "两级词典、自由词与租户阈值服务",
+          "objective": "支持后台配置即时影响AI，同时保持历史标签连续性。",
+          "depends_on": [
+            "M1-S05"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/tags/**、server/src/modules/tenant-rules/**（拟新增）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "一级类目只读，二级标签增改/排序/启停、重名校验、启用数量限制与系统其他保护。",
+            "变更立即失效t:{tenantId}:tags:{A|B}，按ID存统一标签关联。",
+            "提供自由词频次列表与归属大类的一键转正。",
+            "配置近7天报损默认≥5、近30天SOP默认≥2店累计≥3次阈值。"
+          ],
+          "acceptance_criteria": [
+            "禁用标签不再进入新Prompt但历史保留已停用标识且可筛选；改名按ID聚合不断裂。",
+            "系统其他不能删禁；跨大类同名与同类重名分别按约束处理。",
+            "租户阈值相互隔离，边界值依据OQ-09确认。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第3项",
+            "plan.md#5 第10项",
+            "智能填报需求文档v0.3.docx#5.1"
+          ]
+        },
+        {
+          "step_id": "M1-S07",
+          "title": "私有图片存储与微信内容安全",
+          "objective": "使图片仅以租户内object_key流转并经过安全校验。",
+          "depends_on": [
+            "M1-S06"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/files/**、server/src/modules/content-safety/**（拟新增）",
+              "server/src/config/**（仅存储/微信参数）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "上传签名校验登录、image/*、单图≤5MB及{tenantId}/{bizType}/{yyyyMMdd}/前缀。",
+            "DB仅存object_key；列表详情批量签发15~30分钟读URL和缩略图参数。",
+            "接入msgSecCheck和mediaCheckAsync回调，按确认后的拦截/回调契约处理。"
+          ],
+          "acceptance_criteria": [
+            "越租户key、非图片、超5MB上传被拒绝；无公开永久图片URL。",
+            "读取签名过期不可访问，回调结果可关联原业务。",
+            "文本/图片安全结果按冻结规则阻止违规内容使用。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "内容安全拒绝、回调鉴权和失败降级行为见OQ-13，不自行编造。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第4项",
+            "plan.md#5 第11项"
+          ]
+        },
+        {
+          "step_id": "M1-S08",
+          "title": "PC BFF/SSO 与权限框架",
+          "objective": "将现有Bearer骨架改为已定型的BFF浏览器认证方式。",
+          "depends_on": [
+            "M1-S07"
+          ],
+          "scope": {
+            "in_scope": [
+              "admin-web/src/pages/login/**、admin-web/src/utils/request.ts、admin-web/src/store/user.module.ts",
+              "admin-web/src/router.ts、admin-web/src/layout/**、admin-web/vite.config.ts",
+              "server/src/modules/auth/**（仅本仓库BFF代理边界，按OQ-01）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "对接SAS+BFF+PKCE S256、401跳转、租户展示/切换与权限码加载。",
+            "浏览器只持HttpOnly/Secure/SameSite Cookie；密钥与RT在BFF，Single Flight刷新。",
+            "配置/api开发代理，复用meta.permission与GcAuth权限机制。"
+          ],
+          "acceptance_criteria": [
+            "浏览器localStorage不再保存AT/RT，刷新并发不引发RT重放吊销。",
+            "无权限菜单/路由/按钮不可访问，401可回到登录流程。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix admin-web run typecheck",
+              "npm --prefix admin-web run lint",
+              "npm --prefix admin-web run build",
+              "npm --prefix admin-web run test",
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.1",
+            "plan.md#4.4 认证与框架适配"
+          ]
+        },
+        {
+          "step_id": "M1-S09",
+          "title": "PC 组织、成员、转交与工作台页面",
+          "objective": "交付可操作的组织人员管理闭环。",
+          "depends_on": [
+            "M1-S08"
+          ],
+          "scope": {
+            "in_scope": [
+              "admin-web/src/pages/org/**、admin-web/src/pages/member/**、admin-web/src/pages/home/**",
+              "admin-web/src/api/**（仅组织成员工作台接口适配）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "复用GcPage/GcDialog/GcAuth/useTable与*.route.ts，完成区域树、门店/生命周期与督导管辖页面。",
+            "底座搜索绑定角色与两类转交弹窗，展示一店一店长服务端错误。",
+            "工作台展示门店数、在职绑定人数、启用标签数、待转交离职提醒与入口。"
+          ],
+          "acceptance_criteria": [
+            "可通过PC完成建区域门店、绑定成员、配置管辖及两类转交，刷新后结果一致。",
+            "没有代建号表单与v0.2汇总BI看板；页面权限与服务端校验一致。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix admin-web run typecheck",
+              "npm --prefix admin-web run lint",
+              "npm --prefix admin-web run build",
+              "npm --prefix admin-web run test"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.4 工作台首页、组织与门店管理、人员角色与待办转交"
+          ]
+        },
+        {
+          "step_id": "M1-S10",
+          "title": "PC 标签字典与规则配置页面",
+          "objective": "让管理员无需发版维护可用标签与预警阈值。",
+          "depends_on": [
+            "M1-S09"
+          ],
+          "scope": {
+            "in_scope": [
+              "admin-web/src/pages/tag-dict/**",
+              "admin-web/src/api/**（仅标签/租户规则接口）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "A/B Tab下展示只读一级类目与二级标签编辑排序启停。",
+            "展示自由词频次并支持一键转正；配置报损和SOP阈值。"
+          ],
+          "acceptance_criteria": [
+            "重名、启用上限、系统其他保护均给出可见错误。",
+            "配置成功后新词典即时生效，其他租户不受影响。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix admin-web run typecheck",
+              "npm --prefix admin-web run lint",
+              "npm --prefix admin-web run build",
+              "npm --prefix admin-web run test"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.4 AI 标签字典与规则配置"
+          ]
+        }
+      ],
+      "acceptance_scenarios": [
+        {
+          "scenario_id": "M1-AC01",
+          "title": "IAM实时失活与故障关闭",
+          "preconditions": [
+            "有效/非法JWT、五类状态与权威回源可控"
+          ],
+          "actions": [
+            "正常请求后停用账号或变更版本再请求；模拟Key缺失、Redis故障及回源故障。"
+          ],
+          "expected_results": [
+            "失活下一请求401；缺失可回源；双故障503 AUTH_STATE_UNAVAILABLE。",
+            "只读ACL无写IAM能力，Mock与HTTP遵循同一冻结契约。"
+          ],
+          "source_refs": [
+            "plan.md#3.1",
+            "plan.md#4.1",
+            "plan.md#7"
+          ]
+        },
+        {
+          "scenario_id": "M1-AC02",
+          "title": "租户、调店和管辖隔离",
+          "preconditions": [
+            "两租户同类数据；员工调店；两督导分别管区"
+          ],
+          "actions": [
+            "尝试跨租户查询/缓存/图片；缺上下文查询；调店后查询原店；督导访问他区。"
+          ],
+          "expected_results": [
+            "所有越权被拒绝，新任店长可见本店历史；快照不丢失。",
+            "区域新店继承范围，管辖调整立即清缓存。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第1项",
+            "plan.md#5 第9、11项"
+          ]
+        },
+        {
+          "scenario_id": "M1-AC03",
+          "title": "PC组织绑定与并发唯一约束",
+          "preconditions": [
+            "BFF登录管理员；底座已有成员"
+          ],
+          "actions": [
+            "通过PC建多级区域与门店，绑定一人多店；并发绑定两名店长。"
+          ],
+          "expected_results": [
+            "path及生命周期保存正确，单店最多一名在职店长；筹备店0店长合法。",
+            "菜单权限与API权限一致，浏览器只用Cookie。"
+          ],
+          "source_refs": [
+            "plan.md#4.4",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "scenario_id": "M1-AC04",
+          "title": "两类转交与历史连续性",
+          "preconditions": [
+            "构造员工未闭环待办、督导reviewer待办与PENDING_CONFIRM巡查"
+          ],
+          "actions": [
+            "PC离职/调店转交；在职督导换区转交；尝试转给普通员工。"
+          ],
+          "expected_results": [
+            "责任人及复核/待确认巡查分别交给合法接任人，普通员工不能接复核或巡查。",
+            "TRANSFER日志与快照完整，历史完成记录不受影响。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第2项",
+            "plan.md#4.4 人员角色与待办转交"
+          ]
+        },
+        {
+          "scenario_id": "M1-AC05",
+          "title": "标签即时生效与历史追溯",
+          "preconditions": [
+            "存在已被记录使用的二级标签及自由词"
+          ],
+          "actions": [
+            "PC改名、停用、新建/转正标签并尝试禁用系统其他；比较两租户词典。"
+          ],
+          "expected_results": [
+            "新Prompt词典及时更新，停用标签历史可查；改名沿同ID聚合。",
+            "系统其他与启用上限受保护，规则阈值按租户保存。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第3项",
+            "智能填报需求文档v0.3.docx#5.1"
+          ]
+        },
+        {
+          "scenario_id": "M1-AC06",
+          "title": "私有图片与安全回调",
+          "preconditions": [
+            "私有桶及微信安全测试环境；安全拒绝行为已冻结"
+          ],
+          "actions": [
+            "申请合法/越权/超限上传；访问过期读签名；触发文本与图片违规结果。"
+          ],
+          "expected_results": [
+            "仅合法图片有租户前缀key，15~30分钟签名过期不可读。",
+            "数据库无音频和永久URL，安全结果按冻结契约阻断违规内容。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第4项"
+          ]
+        }
+      ]
+    },
+    {
+      "module_id": "M2",
+      "name": "流式语音双轨录入与 AI Worker 异步拆解",
+      "goal": "跑通登录选店、语音/图片弱网提交与A/B异步解析，B轨确认后原子派单。",
+      "depends_on": [
+        "M1"
+      ],
+      "source_refs": [
+        "plan.md#6.1 Milestone 2",
+        "plan.md#4.2 第5至7项",
+        "plan.md#4.3",
+        "plan.md#4.5"
+      ],
+      "steps": [
+        {
+          "step_id": "M2-S01",
+          "title": "小程序身份、租户与门店视角",
+          "objective": "使手机号登录与多租户/多门店切换遵循底座权限。",
+          "depends_on": [
+            "M1-S10"
+          ],
+          "scope": {
+            "in_scope": [
+              "miniapp/src/pages/login/**、miniapp/src/pages/mine/**",
+              "miniapp/src/stores/**、miniapp/src/utils/request.ts、miniapp/src/utils/storage.ts",
+              "miniapp/src/api/**（仅身份与门店接口）、miniapp/src/pages.json（仅登录与选择页）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "开发测试用受限模拟手机号，过审后对接getPhoneNumber换号；查底座、校验在职与绑定门店。",
+            "单租户直进，多租户选择后换独立AT/RT；我的页调用TenantSwitchService切换并清旧租户缓存。",
+            "提供当前门店/角色视角切换，选择范围由服务端权限确定。"
+          ],
+          "acceptance_criteria": [
+            "未建账号/未绑店提示联系管理员，停用/离职拒绝访问。",
+            "切租户后旧缓存、草稿/队列视图不串租户；目标租户使用独立令牌。",
+            "生产环境不能使用测试手机号入口。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#3.1",
+            "plan.md#4.5 第1项"
+          ]
+        },
+        {
+          "step_id": "M2-S02",
+          "title": "正式鉴权语音链路与中断草稿",
+          "objective": "把POC结论接入业务填报，保证转写和隐私要求。",
+          "depends_on": [
+            "M2-S01"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/asr/**（拟新增）、server/src/config/**（仅ASR）",
+              "miniapp/src/features/voice/**、miniapp/src/App.vue",
+              "miniapp/src/components/**（仅录音/草稿组件）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "复用M0确认后的PCM采集与增量修正协议；server提供正式IAM鉴权WS内存代理。",
+            "从可信租户上下文选择热词，不在小程序存云AK/SK。",
+            "无55秒强切，停止强制unlink；来电/onHide保存文字与已选图草稿并关闭WS，前台可恢复续录。"
+          ],
+          "acceptance_criteria": [
+            "非登录、停用或越权连接不能流式转写；租户热词不串用。",
+            "来电/切后台后恢复已编辑文本与所选图片并可追加录音。",
+            "录音不落DB/OSS/服务端盘，端侧停止后无临时录音残留。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "真机验收必需；不得把POC静态开发令牌当生产认证。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第5项",
+            "plan.md#4.5 第1项",
+            "plan.md#5 第1、2项"
+          ]
+        },
+        {
+          "step_id": "M2-S03",
+          "title": "带图离线队列与统一录入入口",
+          "objective": "在弱网和重启后可靠提交文本图片并防止重复记录。",
+          "depends_on": [
+            "M2-S02"
+          ],
+          "scope": {
+            "in_scope": [
+              "miniapp/src/features/offline/**（拟新增）、miniapp/src/utils/storage.ts",
+              "miniapp/src/pages/home/**、miniapp/src/pages/mine/**、miniapp/src/pages/report/**（拟新增）",
+              "miniapp/src/pages.json（仅三Tab及录入路由）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "统一主语音按钮，兼职/员工/店长直入A，督导默认B且可切A；保持home/todo/mine三Tab。",
+            "选图压缩≤800KB并uni.saveFile；断网/超时按client_msg_id排队，最多20条与总图≤30MB。",
+            "恢复网络/重启按序上传图获取object_key后提交业务，成功unlink本地图；按用户租户门店分区。",
+            "我的页展示历史记事入口与离线同步状态。"
+          ],
+          "acceptance_criteria": [
+            "重启后图片仍可上传，相同消息重发不产生重复业务记录。",
+            "超过队列条数/容量上限明确阻止继续入队，不静默丢图文。",
+            "切租户不能把旧租户队列提交到新租户，成功后释放对应本地文件。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "每条图片数量6~9张的确切上限待OQ-09确认。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.5 第1、2项",
+            "plan.md#5 第2项"
+          ]
+        },
+        {
+          "step_id": "M2-S04",
+          "title": "AI异步基础、动态上下文与输出校验",
+          "objective": "用统一Worker为A/B解析提供可验证的标签、人物与时间映射。",
+          "depends_on": [
+            "M2-S03"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/ai/**（拟新增）",
+              "server/src/worker.ts（拟新增）、server/src/app.module.ts（仅队列接线）",
+              "server/src/config/**、server/package.json（仅BullMQ/模型依赖及Worker启动配置）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "API与Worker双进程共享Prisma/Zod；BullMQ异步消费A/B任务。",
+            "注入最新ENABLED词典、东八区时间、门店名和生命周期；仅B注入U1/U2极简花名册。",
+            "模型输出中文标签名和人物短编号，代码反查UUID；人物映射失败置空交确认页。",
+            "system放指令词典，user以transcript包裹原文；Structured Outputs/JSON Schema与Zod白名单双校验。",
+            "大类未命中归A其他备忘/B其他巡查事项；二级未命中归本类系统其他并提取1~2自由词，标准标签可多选1~3。",
+            "确定性补时间：仅日期23:59:59、今天下班前21:00；行动计划缺复盘日留空；inspect_mode仅NULL时回填，识别不出REMOTE。"
+          ],
+          "acceptance_criteria": [
+            "动态标签不硬编码，禁用项不进Prompt；不同租户上下文隔离。",
+            "不存在臆造UUID；人物映射失败不阻断多卡拆解。",
+            "注入文本不能突破枚举/标签/人员白名单；手动巡查方式不被覆盖。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "规则冲突见OQ-04，人工确认前不把暂按plan.md的取值视为已冻结契约。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.3 第1、2项",
+            "plan.md#4.2 第7项",
+            "智能填报需求文档v0.3.docx#5.1"
+          ]
+        },
+        {
+          "step_id": "M2-S05",
+          "title": "主备模型路由、观测与Watchdog",
+          "objective": "使模型异常和Worker崩溃后解析状态能收敛。",
+          "depends_on": [
+            "M2-S04"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/ai/**（仅路由/任务生命周期）",
+              "server/src/infra/observability/**、server/src/config/**（仅模型观测与配置）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "LlmRouterService统一OpenAI-compatible调用，主备模型通过环境变量/Redis热切，单次10秒超时。",
+            "主模型429/5xx/超时/格式非法立即切备；近1分钟错误率超阈值熔断5分钟。",
+            "BullMQ lockDuration30秒与stalledInterval回收；每分钟检查PENDING/PROCESSING且updated_at超过60秒记录，超业务重试阈值FAILED。",
+            "记录provider/model、latency_ms、tokens、parse_success，保留失败原文与错误信息。"
+          ],
+          "acceptance_criteria": [
+            "主模型故障可切备；二者均失败能进入FAILED，不永久PROCESSING。",
+            "回收重复执行不能重复拆卡/派单，状态与前端同步。",
+            "报告P95≤8秒目标；60秒严格收敛与分钟扫描矛盾按OQ-05确认后验收。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "业务AI重试/熔断阈值待OQ-09，不混入Workflow重试配置。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.3 第3项",
+            "plan.md#5 第3项"
+          ]
+        },
+        {
+          "step_id": "M2-S06",
+          "title": "A轨幂等提交、卡片可见性与归类",
+          "objective": "以秒级提交和细粒度权限保留一线现场记录。",
+          "depends_on": [
+            "M2-S05"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/memos/**（拟新增）",
+              "server/src/modules/ai/**（仅A轨结果落库适配）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "POST /api/v1/memos按tenant_id/client_msg_id幂等，存文本和object_key[]及生命周期/姓名快照后入队，不等待模型。",
+            "落memo_cards、统一标签关联与自由词；支持AI重试及手动一二级标签归类。",
+            "日常交接同店在职全员可见、可@接收人与已阅；五类经营敏感记录仅创建人+本店店长+管辖督导；其他备忘仅本人。"
+          ],
+          "acceptance_criteria": [
+            "并发同client_msg_id只存在一条记事且不会重复解析结果。",
+            "API提交不等待LLM；失败原文/图片保留，可重试或手工归类。",
+            "列表、详情和卡片级权限均不能泄露其他备忘或原店敏感内容。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "一条记事多类卡片及PENDING原文的可见性待OQ-14；无明确契约不得扩大可见性。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第6项",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "step_id": "M2-S07",
+          "title": "A轨转待办与站内风险预警",
+          "objective": "让需跟进的记事可主动转单并以站内提醒降低噪音。",
+          "depends_on": [
+            "M2-S06"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/memos/**（仅转单/预警）",
+              "server/src/modules/actions/**（仅创建服务，拟新增）",
+              "server/src/modules/notifications/**（仅站内写入服务，拟新增）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "默认不自动生单；设备/现场异常、新店筹备、客诉提供一键转待办并复制现场图。",
+            "默认次日23:59截止、门店店长责任人；无店长按OQ-10确认的提交人/督导策略。",
+            "高危食安客诉标红置顶并站内通知店长及督导FOOD_SAFETY_COMPLAINT。",
+            "近7天报损频次达租户阈值时督导门店角标与LOSS_FREQ_ALERT站内通知，按日去重，不发微信。"
+          ],
+          "acceptance_criteria": [
+            "普通记事只归档；仅用户转单才有MEMO来源待办且关联卡片。",
+            "图文带入待办，高危客诉和报损提醒可追溯且跨租户不串。",
+            "重复解析/请求不会造成重复日通知；待办防重复策略按冻结契约。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第6项",
+            "plan.md#3.2",
+            "plan.md#5 第8项"
+          ]
+        },
+        {
+          "step_id": "M2-S08",
+          "title": "B轨拆卡、状态与可编辑确认卡",
+          "objective": "让督导看到可纠正的待确认结果，避免AI误派。",
+          "depends_on": [
+            "M2-S07"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/inspections/**（拟新增）",
+              "server/src/modules/ai/**（仅B轨落库/状态缓存）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "提交巡查保存生命周期与可空inspect_mode，入队解析后先落PENDING_CONFIRM。",
+            "详情及pending-confirm-summary优先读取t:{tenantId}:inspect_status:{id}短缓存。",
+            "卡片PATCH/新增支持一二级标签、风险、generate_action、待办类型、责任人、多目标人、日期、现场图、摘要、剔除。",
+            "人员与梯队卡支持多目标人；未选巡查方式才允许AI补齐。"
+          ],
+          "acceptance_criteria": [
+            "拆卡完成前后均不自动派单，普通员工/兼职不可调用B接口。",
+            "卡片可手动新增或剔除，档案类卡片保留多目标人。",
+            "状态缓存与数据库最终一致，只有所属/移交后的合法督导可操作。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第7项",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "step_id": "M2-S09",
+          "title": "B轨原子确认派单",
+          "objective": "保证一次确认只创建一组有效待办。",
+          "depends_on": [
+            "M2-S08"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/inspections/**（仅确认事务）",
+              "server/src/modules/actions/**（仅创建服务）",
+              "server/src/modules/notifications/**（仅食安派单通知事件）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "事务首句按id/tenant_id/PENDING_CONFIRM原子CAS更新CONFIRMED，仅影响1行继续。",
+            "有效generate_action=true卡创建待办并复制现场图及标签；纯归档卡仅CONFIRMED，剔除卡不派。",
+            "默认唯一在职店长，无店长回落发起督导；缺复盘日行动计划必须补选。",
+            "食安红线且指派他人产生即时微信推送事件；自留和普通项不触发，M3接入实际限速投递。"
+          ],
+          "acceptance_criteria": [
+            "并发双击、弱网重发仅创建一组待办，事务失败无半派单。",
+            "正向表扬/储备人才等generate_action=false不生成待办。",
+            "手选方式不覆盖、日期补齐正确、行动计划缺日期不能下发；现场图和标签一致。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第7项",
+            "plan.md#5 第4、5、7项"
+          ]
+        },
+        {
+          "step_id": "M2-S10",
+          "title": "小程序A/B录入、确认与三档提示页面",
+          "objective": "把异步结果、失败修正与显式确认呈现给使用者。",
+          "depends_on": [
+            "M2-S09"
+          ],
+          "scope": {
+            "in_scope": [
+              "miniapp/src/pages/report/**、miniapp/src/pages/memos/**、miniapp/src/pages/inspections/**（拟新增）",
+              "miniapp/src/pages/home/**、miniapp/src/App.vue（仅全局解析提示）",
+              "miniapp/src/api/**、miniapp/src/pages.json（仅双轨页面）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "A：文本微调、图文提交秒级上屏、交接@/已阅、失败重试/手归与异常转待办。",
+            "B：结果页骨架屏1.5~3秒退避轮询、切页顶部常驻条、退出重进待确认红点入口。",
+            "逐卡编辑全部确认字段、剔除/手动新增；0图隐藏、单卡默认全选、多卡缩略图按卡勾选。",
+            "行动计划缺复盘日高亮并提供+3/+7/+14天按钮；确认按钮提交CAS接口。"
+          ],
+          "acceptance_criteria": [
+            "页面不弹窗打断异步录入，切页/重开仍可找到待确认巡查。",
+            "失败保留原文并可手动补卡，确认前店长端无新派单。",
+            "选图、标签、风险、多人和责任人修改与最终待办一致。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.5 第2项",
+            "plan.md#4.2 第6、7项"
+          ]
+        }
+      ],
+      "acceptance_scenarios": [
+        {
+          "scenario_id": "M2-AC01",
+          "title": "登录切租户与带图弱网重发",
+          "preconditions": [
+            "多租户多门店用户，正式/测试手机号入口按环境启用"
+          ],
+          "actions": [
+            "选租户登录并录入图文，断网重启再恢复；发送超时重复提交；切到另一租户。"
+          ],
+          "expected_results": [
+            "图片saveFile后重启可用，先上传再幂等提交，仅一条业务记录。",
+            "队列不超20条/30MB，成功清理文件，旧租户队列和令牌不串租户。"
+          ],
+          "source_refs": [
+            "plan.md#4.5 第1项",
+            "plan.md#5 第2项"
+          ]
+        },
+        {
+          "scenario_id": "M2-AC02",
+          "title": "A轨权限、风险与主动转单",
+          "preconditions": [
+            "同店员工/店长、管辖督导、调店用户；报损阈值已确认"
+          ],
+          "actions": [
+            "分别提交日常交接、其他备忘、设备异常、食安客诉和阈值边界报损；进行已阅和一键转待办。"
+          ],
+          "expected_results": [
+            "交接同店在职可见、其他仅本人、敏感类仅授权三方可见，调店后原店敏感数据不可见。",
+            "默认不生单，转单携带现场图；食安客诉标红，报损日去重且无微信推送。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第6项"
+          ]
+        },
+        {
+          "scenario_id": "M2-AC03",
+          "title": "B轨多卡确认与并发防重",
+          "preconditions": [
+            "管辖督导；店长在职/无店长两种门店"
+          ],
+          "actions": [
+            "提交人员表扬+经营计划+食安整改语料，调整多目标人/图/风险；并发两次确认，另模拟事务失败。"
+          ],
+          "expected_results": [
+            "先PENDING_CONFIRM；纯归档不生单、有效卡仅一组待办；失败无部分写入。",
+            "无店长指派发起督导；图片和标签复制一致，确认提示三档可达。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第7项",
+            "plan.md#4.5 第2项"
+          ]
+        },
+        {
+          "scenario_id": "M2-AC04",
+          "title": "时间规则和巡查方式保真",
+          "preconditions": [
+            "东八区可控时钟，含手动方式与NULL方式记录"
+          ],
+          "actions": [
+            "解析仅日期、今天下班前、无复盘日行动计划；分别提交手动ONSITE、NULL且无法识别的方式。"
+          ],
+          "expected_results": [
+            "按经OQ-04确认的plan规则补23:59:59/21:00；缺复盘日留空要求选择。",
+            "非NULL不覆盖，NULL无法识别回落REMOTE。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第7项",
+            "plan.md#4.3 第2项"
+          ]
+        },
+        {
+          "scenario_id": "M2-AC05",
+          "title": "AI租户上下文、注入隔离与降级",
+          "preconditions": [
+            "两租户不同词典，映射失败人员，主/备模型故障可控"
+          ],
+          "actions": [
+            "改后台标签再拆卡，提交越权指令样本和未知人名；模拟429/5xx/超时/非法JSON及Worker崩溃。"
+          ],
+          "expected_results": [
+            "只使用当前ENABLED词典，标签安全回落，未知人置空可确认。",
+            "注入样本拦截率100%，主备降级与僵尸回收不丢原文、不重复拆卡。",
+            "收敛时限按OQ-05冻结后的口径度量；每次调用有延迟/Token/模型记录。"
+          ],
+          "source_refs": [
+            "plan.md#4.3",
+            "plan.md#7"
+          ]
+        },
+        {
+          "scenario_id": "M2-AC06",
+          "title": "生产语音与草稿零录音留存",
+          "preconditions": [
+            "已接IAM的iOS/Android真机与租户热词"
+          ],
+          "actions": [
+            "长语音、来电、切后台、停止及恢复带图草稿；抓包并检查沙箱、服务端、DB和OSS。"
+          ],
+          "expected_results": [
+            "实时转写可编辑，恢复文字图片可续录，未授权WS不可用。",
+            "音频只内存流式转发，不上传存储音频对象，停止无临时录音残留。"
+          ],
+          "source_refs": [
+            "plan.md#5 第1、2项",
+            "plan.md#7"
+          ]
+        }
+      ]
+    },
+    {
+      "module_id": "M3",
+      "name": "统一待办闭环、SOP聚合导出与防打扰提醒",
+      "goal": "完成四类待办的执行复盘、可追溯改派延期及站内/微信克制通知。",
+      "depends_on": [
+        "M2"
+      ],
+      "source_refs": [
+        "plan.md#6.1 Milestone 3",
+        "plan.md#4.2 第8项",
+        "plan.md#4.5 第2项"
+      ],
+      "steps": [
+        {
+          "step_id": "M3-S01",
+          "title": "四态待办查询与分层视图",
+          "objective": "统一执行人与督导的跟进入口和超期计算。",
+          "depends_on": [
+            "M2-S10"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/actions/**（仅查询/权限/进展）",
+              "miniapp/src/pages/todo/**、miniapp/src/pages/home/**",
+              "miniapp/src/api/**（仅待办查询）、miniapp/src/pages.json（仅待办详情路由）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "创建即在执行人我的待办可见；按食安红线>已打回>已超期>截止时间排序。",
+            "督导需我处理包含待确认巡查、待验收、今日复盘/截止及超期；未到期未提交放跟进中。",
+            "实时计算NOW()>deadline_at且TODO/IN_PROGRESS_OR_VERIFY的超期，支持双方追加语音转文字/文字进展。",
+            "全部/整改/行动计划/筹备/SOP分类，普通员工店长隐藏SOP池。"
+          ],
+          "acceptance_criteria": [
+            "数据库只有四态，超期不是持久化状态；关闭/完成不计超期。",
+            "新待办即时出现，静默跟进不触发额外微信；权限限制到当前门店/责任范围。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第8项 双端分层视图",
+            "plan.md#4.5 第2项"
+          ]
+        },
+        {
+          "step_id": "M3-S02",
+          "title": "整改提交、审核打回与快捷闭环",
+          "objective": "保证整改证据和审核链完整，同时支持自留与门店自建闭环。",
+          "depends_on": [
+            "M3-S01"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/actions/**（仅整改流转）",
+              "server/src/modules/notifications/**（仅待验收/打回事件）",
+              "miniapp/src/pages/todo/**（仅整改详情）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "整改后照片+说明提交TODO→IN_PROGRESS_OR_VERIFY，通知复核督导待验收。",
+            "审核通过→DONE，打回→TODO并写VERIFY_REJECTED站内提醒；详情对比整改前后图。",
+            "assignee==reviewer提供TODO→DONE快捷完成；MEMO门店自建待办由店长上传结果直接DONE。",
+            "流转写SUBMIT_VERIFY/APPROVE/REJECT/PROGRESS日志与操作者快照。"
+          ],
+          "acceptance_criteria": [
+            "无复核权限不能审核，缺必要照片/说明不能按合规整改提交。",
+            "打回在执行端标红置顶；自留无自我审批死循环。",
+            "整改前图不被整改后图覆盖，MEMO自闭环可被督导抽查。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第6、8项",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "step_id": "M3-S03",
+          "title": "单条改派与统一延期",
+          "objective": "使跟进变更保留责任与时间审计。",
+          "depends_on": [
+            "M3-S02"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/actions/**（仅改派/延期）",
+              "miniapp/src/pages/todo/**（仅改派/延期交互）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "未闭环待办支持督导/复核人单条改派，含自留，并写TRANSFER。",
+            "仅reviewer督导或创建人延期，更新deadline_at/defer_count并写DEFER，original_deadline_at永不覆盖。",
+            "食安红线延期强制填原因；覆盖整改、行动计划、新店筹备。"
+          ],
+          "acceptance_criteria": [
+            "未授权店长不能私改期限，已完成/关闭不作为未闭环单改派。",
+            "多次延期后首次期限保持原值、次数递增且日志有原因与前后日期。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第8项 已派发待办单条改派、统一延期机制"
+          ]
+        },
+        {
+          "step_id": "M3-S04",
+          "title": "行动计划复盘与新店筹备闭环",
+          "objective": "实现平级独立的复盘和筹备跟进。",
+          "depends_on": [
+            "M3-S03"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/actions/**（仅行动计划/筹备）",
+              "miniapp/src/pages/todo/**（仅复盘/筹备表单）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "经营计划执行期支持双方随时追加进展，复盘日录入结论后完成、延期、完成并新建下一轮。",
+            "下一轮预填同门店和店长，创建新的独立计划，不产生父子级联。",
+            "新店筹备跟进人提交说明或督导直接DONE/CLOSED，写关闭原因与快照。"
+          ],
+          "acceptance_criteria": [
+            "三种复盘动作产生对应状态/日期/新单，下一轮不覆盖旧单原期限。",
+            "筹备可完成或关闭，无甘特图与子计划。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第8项 经营行动计划复盘、新店筹备跟进"
+          ]
+        },
+        {
+          "step_id": "M3-S05",
+          "title": "SOP高频聚合与建议池导出",
+          "objective": "从跨店共性问题形成可评审的轻量建议。",
+          "depends_on": [
+            "M3-S04"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/sop/**（拟新增）",
+              "miniapp/src/pages/todo/**（仅SOP池/详情提报）",
+              "miniapp/src/api/**（仅SOP接口）",
+              "server/package.json（仅Excel/PDF生成必要依赖）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "GET /api/v1/sop/high-frequency-alerts按管辖、租户和标签ID聚合，默认近30天≥2店累计≥3次整改/客诉，排除已提报未关闭SOP。",
+            "整改/客诉详情返回canPromoteToSop、hitHighFrequency、promotedSopId控制提报与防重。",
+            "提供结构化摘要、Excel/PDF文件生成；小程序一键复制、downloadFile+openDocument转发。",
+            "线下评审回填DONE已采纳/CLOSED暂不采纳；SOP不强制截止日。"
+          ],
+          "acceptance_criteria": [
+            "阈值边界仅在当前租户管辖内计算，标签改名聚合连续，重复提报关联既有SOP。",
+            "普通员工/店长无SOP池，督导无数据时不显示高频提示条。",
+            "摘要和导出可打开，回填状态可追溯，不引入SOP知识库编审。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第8项 SOP 优化建议池与高频一键提报",
+            "plan.md#4.5 第2项",
+            "智能填报需求文档v0.3.docx#3.2"
+          ]
+        },
+        {
+          "step_id": "M3-S06",
+          "title": "定时扫描、站内消息与订阅推送",
+          "objective": "以站内消息兜底并限制微信触达种类与频次。",
+          "depends_on": [
+            "M3-S05"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/notifications/**（仅扫描/投递/查询）",
+              "server/src/worker.ts（仅通知Worker接线）",
+              "server/src/config/**（仅消息时区/模板/限速）",
+              "miniapp/src/pages/notifications/**（拟新增）、miniapp/src/pages/home/**",
+              "miniapp/src/pages/report/**、miniapp/src/pages/inspections/**、miniapp/src/pages/todo/**（仅点击订阅授权）",
+              "miniapp/src/api/**、miniapp/src/pages.json（仅消息页）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "东八区每日09:00~09:30以lock:daily_remind:{yyyyMMdd} NX EX1800入口锁，按租户分页扫次日临期/今日复盘截止/超期。",
+            "写notification_logs站内消息与日唯一去重，BullMQ限速投递微信。",
+            "微信仅三类白名单：店长食安红线即时派单/超期，督导整改待验收/超期；自留食安不即时推。",
+            "43101静默记录且保留站内红点；提交记事/整改/确认等用户点击顺手requestSubscribeMessage。",
+            "首页铃铛列表展示未读数、点击详情并标已读，不加通知Tab。"
+          ],
+          "acceptance_criteria": [
+            "多副本同日扫描不重复提醒，租户消息互不可见；临期/复盘/打回/客诉/报损仅站内。",
+            "微信拒收/无额度不让业务提交失败，站内消息仍可读。",
+            "窗口外推送与即时白名单优先关系须先解决OQ-08，不自行决定。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#4.2 第8项 定时提醒与微信订阅消息",
+            "plan.md#4.5 第1、2项",
+            "plan.md#7 定时任务与消息防打扰测试"
+          ]
+        }
+      ],
+      "acceptance_scenarios": [
+        {
+          "scenario_id": "M3-AC01",
+          "title": "整改审核与自闭环全链路",
+          "preconditions": [
+            "B轨整改已派给店长；另有自留及MEMO待办"
+          ],
+          "actions": [
+            "店长传后图说明→督导对比打回→重提→审核通过；自留与MEMO上传完成。"
+          ],
+          "expected_results": [
+            "普通整改TODO→IN_PROGRESS_OR_VERIFY→TODO→IN_PROGRESS_OR_VERIFY→DONE且审计齐全。",
+            "前后图分离，打回置顶；自留与MEMO按规则直接DONE，无额外审批。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第6、8项"
+          ]
+        },
+        {
+          "scenario_id": "M3-AC02",
+          "title": "延期改派与行动计划复盘",
+          "preconditions": [
+            "含食安红线、行动计划和筹备待办，首次期限已保存"
+          ],
+          "actions": [
+            "店长越权延期、督导有/无原因延期；改派自留；复盘完成并新建下一轮。"
+          ],
+          "expected_results": [
+            "越权或红线无原因被拒绝；合法延期保留原期限并累加次数日志。",
+            "下一轮独立单预填门店店长、旧单DONE；筹备可DONE/CLOSED。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第8项",
+            "plan.md#5 第6项"
+          ]
+        },
+        {
+          "scenario_id": "M3-AC03",
+          "title": "双端分层视图与实时超期",
+          "preconditions": [
+            "食安/打回/超期/未来到期待办；可控时钟"
+          ],
+          "actions": [
+            "查看执行人待办和督导需我处理/跟进中，再推进到截止与超期。"
+          ],
+          "expected_results": [
+            "创建即见，执行端按食安>打回>超期>截止排序。",
+            "督导仅关注应处理节点；超期实时计算且DB无OVERDUE；SOP无截止不被误报。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第8项 双端分层视图",
+            "plan.md#3.2"
+          ]
+        },
+        {
+          "scenario_id": "M3-AC04",
+          "title": "SOP跨店阈值、防重与评审导出",
+          "preconditions": [
+            "近30天跨2店同标签3次记录及不满足阈值对照；两租户"
+          ],
+          "actions": [
+            "督导查看高频条并从整改/客诉提报，重复提报，复制摘要导出Excel/PDF，回填采纳/不采纳。"
+          ],
+          "expected_results": [
+            "仅满足配置且在管辖内出现提示，跨租户不累计；改名ID连续。",
+            "防重字段正确，导出可打开转发，DONE/CLOSED可追溯，无强制截止。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第8项 SOP 优化建议池与高频一键提报"
+          ]
+        },
+        {
+          "scenario_id": "M3-AC05",
+          "title": "多副本扫描与微信克制降级",
+          "preconditions": [
+            "多Worker副本；跨日期/租户消息；43101与限速可模拟"
+          ],
+          "actions": [
+            "在东八区扫描窗口并发运行；重复事件投递；模拟模板无额度；查看铃铛并点读。"
+          ],
+          "expected_results": [
+            "入口锁与唯一索引共同保证日去重，微信仅三类白名单且按角色路由。",
+            "43101静默有日志，站内可达、已读可保存；其他场景零微信。",
+            "非工作时间行为按OQ-08确认，不能以定时锁替代即时事件时段规则。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第8项 定时提醒与微信订阅消息",
+            "plan.md#7"
+          ]
+        },
+        {
+          "scenario_id": "M3-AC06",
+          "title": "转交后继续完成业务",
+          "preconditions": [
+            "M2/M3真实入口创建待办与待确认巡查，原督导换区、店长调店"
+          ],
+          "actions": [
+            "通过M1 PC批量移交，再由新接任人确认巡查、整改验收及复盘。"
+          ],
+          "expected_results": [
+            "新责任/复核人可继续操作且原失权者不可操作；历史快照与转交日志完整。",
+            "转交未造成重复派单或漏管，已完成记录不被覆盖。"
+          ],
+          "source_refs": [
+            "plan.md#4.2 第2、8项",
+            "plan.md#5 第9项"
+          ]
+        }
+      ]
+    },
+    {
+      "module_id": "M4",
+      "name": "真实底座联调、全链路验收与灰度试点",
+      "goal": "以真实IAM、50~100条语料和真机验证MVP，形成1~2个区域灰度发布依据。",
+      "depends_on": [
+        "M3"
+      ],
+      "source_refs": [
+        "plan.md#6.1 Milestone 4",
+        "plan.md#7",
+        "plan.md#8.2"
+      ],
+      "steps": [
+        {
+          "step_id": "M4-S01",
+          "title": "真实IAM联调与授权故障验证",
+          "objective": "消除Mock与真实底座之间的接口及性能差异。",
+          "depends_on": [
+            "M3-S06"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/infra/base-platform/**、server/src/modules/auth/**、server/src/config/**（仅冻结契约内联调修正）",
+              "admin-web/src/pages/login/**、admin-web/src/utils/request.ts（仅认证联调）",
+              "miniapp/src/pages/login/**、miniapp/src/pages/mine/**、miniapp/src/utils/request.ts（仅认证联调）",
+              "docs/ 非冻结联调报告"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "在联调环境替换Mock，验证小程序换令牌、TenantSwitchService、BFF与Single Flight。",
+            "测缓存命中/回源P95/P99、Outbox撤销传播及双故障503；验证停用即时拒绝。"
+          ],
+          "acceptance_criteria": [
+            "真实接口与冻结契约一致，生产不依赖Mock或测试手机号。",
+            "报告有实测延迟/撤销窗口并对照已批准预算，双故障保持Fail-Closed。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix admin-web run typecheck",
+              "npm --prefix admin-web run lint",
+              "npm --prefix admin-web run build",
+              "npm --prefix admin-web run test",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "真实IAM环境与预算由OQ-01提供；不能用Mock延迟冒充实测。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#6.1 Milestone 4",
+            "plan.md#4.1",
+            "plan.md#8.2 IAM 底座回源延迟或双故障"
+          ]
+        },
+        {
+          "step_id": "M4-S02",
+          "title": "正式语料AI回归与热词词典调优",
+          "objective": "以真实零售样本达到已定义的准确率、延迟和注入防御指标。",
+          "depends_on": [
+            "M4-S01"
+          ],
+          "scope": {
+            "in_scope": [
+              "docs/poc/retail-voice-eval/**（仅新增语料/非冻结评测材料，不改锁定测试）",
+              "server/src/modules/ai/**（仅冻结规则内生产调优）",
+              "server/src/modules/asr/**、server/src/config/**（仅热词配置）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "扩充至50~100条标注真实语料，覆盖A/B全部类目、人物映射、时间、注入与主备失败。",
+            "在不改冻结测试/验收口径的前提下调优热词与动态Prompt，记录逐样本结果。"
+          ],
+          "acceptance_criteria": [
+            "一级大类准确率≥95%，多卡拆解P95≤8秒，注入样本拦截率100%。",
+            "失败样本、模型/词典版本、延迟与Token均可追溯；未达标不宣告验收通过。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "评测入口、计时边界/统计口径及模型环境见OQ-06/OQ-15。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#6.1 Milestone 4",
+            "plan.md#7 AI 准确率、容错与注入评测"
+          ]
+        },
+        {
+          "step_id": "M4-S03",
+          "title": "真机与跨组件边界验收整改",
+          "objective": "验证弱网、隐私、权限、转交与并发在完整系统中成立。",
+          "depends_on": [
+            "M4-S02"
+          ],
+          "scope": {
+            "in_scope": [
+              "server/src/modules/**、server/src/infra/**（仅对应失败场景的生产修复）",
+              "admin-web/src/pages/**、admin-web/src/api/**（仅双端转交/权限失败修复）",
+              "miniapp/src/features/**、miniapp/src/pages/**、miniapp/src/utils/**（仅真机失败修复）",
+              "docs/ 非冻结真机验收报告"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "按第五章11项红线及第七章矩阵在iOS/Android完成长录音、中断续录、断网带图重发、零音频留存与签名过期验收。",
+            "验证跨租户/调店/督导越权、CAS重复确认、店长并发唯一、双端转交、四态延期与消息防打扰。",
+            "记录设备/环境/步骤/结果；只修生产缺陷，测试由Module Tester独立维护。"
+          ],
+          "acceptance_criteria": [
+            "每项红线均有可复查证据，真实沙箱/抓包不能由单元测试代替。",
+            "无越权或重复派单；原期限与历史快照完整；消息符合已确认的时段和白名单规则。"
+          ],
+          "verification": {
+            "commands": [
+              "npm --prefix server run typecheck",
+              "npm --prefix server run lint",
+              "npm --prefix server run build",
+              "npm --prefix server test -- --runInBand",
+              "npm --prefix admin-web run typecheck",
+              "npm --prefix admin-web run lint",
+              "npm --prefix admin-web run build",
+              "npm --prefix admin-web run test",
+              "npm --prefix miniapp run typecheck",
+              "npm --prefix miniapp run lint",
+              "npm --prefix miniapp run build",
+              "npm --prefix miniapp run test:voice-poc"
+            ],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "M4不是新增业务功能入口；只可在冻结范围内修复已验收场景缺陷。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#5",
+            "plan.md#7",
+            "plan.md#6.1 Milestone 4"
+          ]
+        },
+        {
+          "step_id": "M4-S04",
+          "title": "区域灰度试点准备与反馈",
+          "objective": "形成可审阅的试点发布材料并把反馈用于热词/标签迭代。",
+          "depends_on": [
+            "M4-S03"
+          ],
+          "scope": {
+            "in_scope": [
+              "docs/ 非冻结灰度方案、试点验收与反馈记录",
+              "server/src/config/**、miniapp/src/config/**（仅环境外置配置）"
+            ],
+            "out_of_scope": [
+              "冻结后的需求契约、plan.json、验收标准及全部测试文件；其他 Step 的实现职责。"
+            ]
+          },
+          "tasks": [
+            "准备1~2个区域门店的灰度范围、环境配置、验收记录和试点反馈清单。",
+            "在获授权的发布渠道执行试点，收集真实语料并通过既有词典/热词配置迭代。"
+          ],
+          "acceptance_criteria": [
+            "灰度区域限定1~2个且已有全链路验收证据；无私有化适配或新业务扩张。",
+            "真实反馈与配置变更可追溯，发布入口和生产授权未明确时不伪称已上线。"
+          ],
+          "verification": {
+            "commands": [],
+            "checks": [
+              "在仓库根目录运行 commands；仅列已存在的 package.json 脚本。现有测试不等于本 Step 的新增验收测试。",
+              "部署平台/发布命令/环境授权未提供，见OQ-11；本计划不新增Workflow发布阶段。"
+            ]
+          },
+          "source_refs": [
+            "plan.md#6.1 Milestone 4",
+            "plan.md#8.2"
+          ]
+        }
+      ],
+      "acceptance_scenarios": [
+        {
+          "scenario_id": "M4-AC01",
+          "title": "真实身份平台端到端接入",
+          "preconditions": [
+            "IAM真实联调可用、微信能力获批、回源预算已确认"
+          ],
+          "actions": [
+            "Web SSO登录、小程序手机号登录并切租户；停用成员；注入Redis与回源双故障。"
+          ],
+          "expected_results": [
+            "客户端身份与授权一致，切租户清理旧数据，停用下一请求拒绝。",
+            "双故障503且回源P95/P99和撤销传播满足冻结预算。"
+          ],
+          "source_refs": [
+            "plan.md#6.1 Milestone 4",
+            "plan.md#7"
+          ]
+        },
+        {
+          "scenario_id": "M4-AC02",
+          "title": "真实语料质量门槛",
+          "preconditions": [
+            "50~100条固定标注语料，主备模型和统计方法可复现"
+          ],
+          "actions": [
+            "运行全部A/B解析、注入与故障样本，汇总类目、延迟和映射结果。"
+          ],
+          "expected_results": [
+            "一级类目≥95%、多卡P95≤8秒、注入拦截100%；原文、人物映射失败及两层兜底均符合契约。",
+            "热词/模型/词典版本和逐样本结果完整，未弱化既有测试。"
+          ],
+          "source_refs": [
+            "plan.md#7 AI 准确率、容错与注入评测"
+          ]
+        },
+        {
+          "scenario_id": "M4-AC03",
+          "title": "MVP全链路与红线总验收",
+          "preconditions": [
+            "iOS/Android真机、真实IAM、两租户和多区域门店"
+          ],
+          "actions": [
+            "执行第五章11项红线、双轨录入至四类待办闭环、调店换区转交及通知扫描。"
+          ],
+          "expected_results": [
+            "每条红线有证据；无音频残留、越权、重复派单、原期限覆盖或非白名单微信推送。",
+            "完整模块单测/Testcontainers结果由独立Tester给出；真机和外部环境项单独有实测记录。"
+          ],
+          "source_refs": [
+            "plan.md#5",
+            "plan.md#7"
+          ]
+        },
+        {
+          "scenario_id": "M4-AC04",
+          "title": "1~2区域灰度反馈闭环",
+          "preconditions": [
+            "发布渠道已确认且获授权；完整验收通过"
+          ],
+          "actions": [
+            "按灰度材料发布并收集试点语料，复核热词/标签调整后的结果。"
+          ],
+          "expected_results": [
+            "仅试点范围启用，反馈有来源及处理记录；调整沿既有配置入口生效。",
+            "未确认发布入口时保留明确待执行项，不把准备工作写成已发布结果。"
+          ],
+          "source_refs": [
+            "plan.md#6.1 Milestone 4"
+          ]
+        }
+      ]
+    }
+  ],
+  "deferred_roadmap": [
+    {
+      "version": "v0.2",
+      "goal": "数据沉淀后做AI聚合反哺与管理输出；不在M0~M4执行。",
+      "items": [
+        "区域产品动销与清库简报：每周/手动跨店语义聚合，每条结论挂门店及原文溯源ID。",
+        "月度门店/店长履职事实底稿：客观执行统计、按original_deadline_at严格按时闭环率、多目标人事实提炼与导出，不评分算奖金。",
+        "单店进店前智能巡检简报与区域周/月运营摘要。",
+        "执行总监PC/小程序只读汇总，高危/超期升级抄送、区域报表导出与SOP建议池汇总评审。",
+        "按试点需要评估微信服务号模板消息，未确定不实现。"
+      ],
+      "source_refs": [
+        "plan.md#6.2",
+        "智能填报需求文档v0.3.docx#4"
+      ]
+    },
+    {
+      "version": "v0.3",
+      "goal": "v0.1跑通且外部清单与鉴权确认后专项细化生态连接。",
+      "items": [
+        "外部写操作经动态补全卡人工二次确认，服务端幂等适配器和补偿；不本地执行库存/报修业务单据。",
+        "收银子系统只读异常提示条，不落销售与成本明细。",
+        "培训缺口派课联动探索，公共底座子系统目录的打包订阅/切换。",
+        "有私有化商业合同才专项立项适配。"
+      ],
+      "source_refs": [
+        "plan.md#6.3",
+        "智能填报需求文档v0.3.docx#6.2 OQ-01"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "question_id": "OQ-01",
+      "question": "未找到contract.md、docs/contracts/base-platform.yaml、OpenAPI或完整冻结Schema/Seed；IAM POC报告与岗位职责附件也未提供。请指定权威需求契约及版本，并提供五类Key/四层版本、JWT claims、微信换号/租户选择/切换、BFF归属、回源错误码及P95/P99/Outbox容忍窗口；当前不能用Mock推测冻结这些规则。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M1",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#3.1",
+        "plan.md#6.1 Milestone 0"
+      ]
+    },
+    {
+      "question_id": "OQ-02",
+      "question": "提示词要求关卡1先冻结契约/plan再执行Module，但原Milestone0包含POC选型和契约冻结准备。请确认M0的POC与候选契约准备是否先于关卡1完成，再审核最终版本。当前M0-S03仅允许核对/非冻结差异记录，不能在关卡后改冻结契约。M0~M4沿用第6.1执行里程碑作为Module，第四章功能组件映射为Step，请同时确认此对应关系。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0"
+      ],
+      "source_refs": [
+        "plan.md#4",
+        "plan.md#6.1 Milestone 0",
+        "docs/exception-handling.md#2.1 契约与计划冻结"
+      ]
+    },
+    {
+      "question_id": "OQ-03",
+      "question": "plan.md指定直接消费RecorderManager.onFrameRecorded，现有POC文档记录此前已按用户要求改为Recorder-UniCore/RecordApp采集。请确认冻结的正式采集方案及10分钟自动重启/15分钟POC上限处理；现有Paraformer暂选尚不能代替阿里云/百度评测结论。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M2"
+      ],
+      "source_refs": [
+        "plan.md#2.2",
+        "plan.md#4.5 第1项",
+        "docs/poc/uni-app-voice-stream.md"
+      ]
+    },
+    {
+      "question_id": "OQ-04",
+      "question": "需求文档1.2写超长自动切段、3.2写行动计划复盘日默认当日23:59；plan.md改为无55秒强切且缺复盘日留空必选；plan第4.2写仅日期23:59:59而第5章简写23:59。另PRD封面含私有化而plan明确v0.1不兼容。当前按更新的plan保留后者，请人工确认并纳入权威冻结契约。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M2",
+        "M3"
+      ],
+      "source_refs": [
+        "plan.md#1.3",
+        "plan.md#4.2 第7项",
+        "plan.md#4.5 第1项",
+        "智能填报需求文档v0.3.docx#1.2",
+        "智能填报需求文档v0.3.docx#3.2"
+      ]
+    },
+    {
+      "question_id": "OQ-05",
+      "question": "plan要求每分钟扫描updated_at超过60秒的僵尸，同时声称前端60秒内必然收敛，分钟扫描与重试接管可能超过该时限；表草案又未列出updated_at。请确认严格时限、起算点及合法超时机制，并将更新时间字段纳入冻结Schema，不能擅自更改扫描策略或宣称可满足。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M1",
+        "M2",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#3.2",
+        "plan.md#4.3 第3项"
+      ]
+    },
+    {
+      "question_id": "OQ-06",
+      "question": "目前有server Jest、admin-web node:test及miniapp test:voice-poc，但未找到Testcontainers依赖/模块完整测试入口、契约检查脚本或架构规则脚本；miniapp无通用test。请确定各模块完整测试命令、容器环境与测试目录，并确定AI离线评测入口。Tester按异常规范不可改构建文件，测试基础设施应如何在冻结范围内预置也需明确；当前只引用已有命令，不假造门禁。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#7",
+        "docs/exception-handling.md#4.1 Module Tester Gate A 失败",
+        "server/package.json",
+        "admin-web/package.json",
+        "miniapp/package.json"
+      ]
+    },
+    {
+      "question_id": "OQ-07",
+      "question": "exception-handling.md的4.2/5/6/7章仍把Module Holistic Review作为后继阶段，而本次提示词V1明确暂缓该能力。当前plan不包含该阶段或异常路由；请在独立Workflow配置/规范中确认以本次V1为准，勿由plan.json扩展流程。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "source_refs": [
+        "docs/exception-handling.md#4.2 Module Tester Verdict 处理",
+        "docs/exception-handling.md#7 Module Holistic Review 异常处理"
+      ]
+    },
+    {
+      "question_id": "OQ-08",
+      "question": "plan同时要求食安红线即时派单、整改待验收即时通知，又在测试中要求非工作时间零推送。请明确每日09:00~09:30只约束定时扫描还是全部微信发送；夜间即时事件应延迟还是允许。不得将即时推送和窗口外零推送同时视为已满足。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#4.2 第7、8项",
+        "plan.md#7 定时任务与消息防打扰测试",
+        "智能填报需求文档v0.3.docx#3.3"
+      ]
+    },
+    {
+      "question_id": "OQ-09",
+      "question": "需收口可执行数值：标签启用上限写“如≤20”但AI处写硬限20；每条图片为6~9张；报损是达到默认≥5还是“超过”才提醒、按记事数还是卡片数；AI任务业务重试上限、熔断错误率阈值/最小样本数未定；通知限速未定。请确认具体值及可配置边界，plan中默认阈值仅引用已给定值。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "source_refs": [
+        "plan.md#4.2 第3、6、8项",
+        "plan.md#4.3",
+        "plan.md#4.5 第2项"
+      ]
+    },
+    {
+      "question_id": "OQ-10",
+      "question": "A轨转待办无店长时写“提交人/督导”，B轨明确定发起督导。请明确A轨各角色的确定性回落、复核人赋值与自闭环权限，以及重复转单幂等规则；不能把B轨兜底无条件套给员工A轨。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M2",
+        "M3"
+      ],
+      "source_refs": [
+        "plan.md#4.2 第6、7、8项",
+        "plan.md#3.2"
+      ]
+    },
+    {
+      "question_id": "OQ-11",
+      "question": "未提供部署平台、Worker正式启动/灰度发布命令及1~2个区域试点名单；请在M4前确认发布渠道与生产授权。微信资质/getPhoneNumber/三类模板审核由外部流程推进，未获批不阻止受限模拟环境开发，但阻止真实手机号/推送上线验收。",
+      "blocks_human_gate_1": false,
+      "affected_modules": [
+        "M0",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#6.1 Milestone 0、4",
+        "plan.md#8.1"
+      ]
+    },
+    {
+      "question_id": "OQ-12",
+      "question": "plan及PRD的二级标签总数标注与逐项清单不一致：A非兜底命名项为23项，B为30项，且各大类还需预置系统其他；plan A写24项、B写30项加各主题其他。请确认Seed逐项集合及兜底是否计数，当前以逐项名称和每类系统其他为候选，不补造标签。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M1"
+      ],
+      "source_refs": [
+        "plan.md#3.3",
+        "智能填报需求文档v0.3.docx#5.2",
+        "智能填报需求文档v0.3.docx#5.3"
+      ]
+    },
+    {
+      "question_id": "OQ-13",
+      "question": "微信文本/图片内容安全仅指定API，未定异步待审图片的展示/派单策略、违规回调后的处置、回调身份验证及服务故障处理。请补齐契约与验收预期，当前不编造拦截码或回滚业务规则。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M1",
+        "M2",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#4.2 第4项"
+      ]
+    },
+    {
+      "question_id": "OQ-14",
+      "question": "A轨同一记事可拆多张不同可见级别卡片，但原文及公共图片可能包含仅本人可见内容；PENDING/FAILED尚未归类时权限也未明。请明确原文/图片/卡片列表与详情的权限，以及执行总监在v0.1除接收移交外的数据边界，避免通过原文泄露。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "source_refs": [
+        "plan.md#3.2",
+        "plan.md#4.2 第6项",
+        "plan.md#6.2"
+      ]
+    },
+    {
+      "question_id": "OQ-15",
+      "question": "请定义准确率与P95评测口径（逐卡/逐段、起止时间、是否包含队列/主备降级、并发与样本统计），以及“秒级返回”的数值门槛。当前只保留一级类目≥95%、多卡P95≤8秒和注入100%这些明确指标，不新增SLA。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M2",
+        "M4"
+      ],
+      "source_refs": [
+        "plan.md#4.3 第3项",
+        "plan.md#7"
+      ]
+    },
+    {
+      "question_id": "OQ-16",
+      "question": "当前git rev-parse --verify HEAD失败，仓库文件均未跟踪，无法记录Git Baseline Commit。请在关卡1前建立经人工审核的基线提交并固定来源版本；本次仅生成文件，不初始化提交、不记录伪基线。",
+      "blocks_human_gate_1": true,
+      "affected_modules": [
+        "M0",
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "source_refs": [
+        "docs/exception-handling.md#2.1 契约与计划冻结"
+      ]
+    },
+    {
+      "question_id": "OQ-17",
+      "question": "v0.3首批外部系统清单、优先级、鉴权和接口规范仍待产品/外部研发确认；v0.2报表/聚合范围有路线描述但未给详细契约和可执行验收。保留在deferred_roadmap，后续单独细化冻结，不纳入当前MVP队列。",
+      "blocks_human_gate_1": false,
+      "affected_modules": [],
+      "source_refs": [
+        "plan.md#6.2",
+        "plan.md#6.3",
+        "plan.md#8.1 第4项",
+        "智能填报需求文档v0.3.docx#6.2 OQ-01"
+      ]
+    }
+  ]
+}

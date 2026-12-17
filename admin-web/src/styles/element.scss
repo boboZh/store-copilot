@@ -1,0 +1,155 @@
+@use './variables.scss' as *;
+
+.el-button + .el-button {
+	margin-left: 8px;
+}
+
+.el-table {
+	thead {
+		font-weight: 700;
+	}
+	tr td:first-of-type,
+	tr th:first-of-type {
+		padding-left: 8px;
+	}
+	tr.hover-row {
+		position: relative;
+		td:first-of-type::before {
+			content: '';
+			width: 4px;
+			height: 100%;
+			background: $base-color-theme;
+			position: absolute;
+			top: 0;
+			left: 0;
+			z-index: 9;
+		}
+	}
+	.el-table__cell {
+		padding: 11px 0;
+	}
+	.table-label {
+		display: inline-block;
+		height: 22px;
+		margin-left: 8px;
+		padding: 3px 6.5px;
+		border-radius: 0.8em;
+		box-sizing: border-box;
+		line-height: 14px;
+		border: 1px solid;
+	}
+}
+
+.el-table {
+	--el-table-border-color: #e1e2ec;
+	--el-table-border: 1px solid #e1e2ec;
+	--el-table-header-bg-color: #{$bg-transparent};
+}
+
+.el-radio-button {
+	--el-radio-button-checked-bg-color: #e8efff;
+	--el-radio-button-checked-text-color: #3f435e;
+	--el-radio-button-checked-border-color: #b4c8fd;
+}
+
+.el-radio-button__inner {
+	font-size: 12px;
+	padding: 8px 12px;
+}
+
+.el-message-box {
+	position: absolute;
+	top: 120px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 312px;
+	&__title {
+		font-weight: 600;
+		font-size: 16px;
+		color: #282c42;
+	}
+	&__btns {
+		padding-top: 8px;
+	}
+}
+
+.el-tree-node__content,
+.el-tree-select__popper .el-select-dropdown__item,
+.el-select-dropdown__item .el-radio {
+	height: 36px;
+	line-height: 36px;
+}
+
+.el-tree {
+	--el-tree-node-hover-bg-color: #f2f6ff;
+	--el-tree-text-color: #5f627d;
+	.is-current .el-tree-node__label {
+		font-weight: 700;
+		color: #567ced;
+	}
+	.is-current .el-tree-node__children .el-tree-node__label {
+		font-weight: normal;
+		color: #5f627d;
+	}
+	background-color: transparent;
+}
+
+.el-tag {
+	padding: 0 7px;
+	height: 22px;
+	&.el-tag--success {
+		--el-tag-bg-color: #d7fae7;
+		--el-tag-border-color: #d7fae7;
+		--el-tag-text-color: #04823d;
+	}
+	&.el-tag--info {
+		--el-tag-bg-color: #ebecf4;
+		--el-tag-border-color: #d5d6e2;
+		--el-tag-text-color: #aaabbd;
+	}
+}
+
+.el-checkbox {
+	--el-checkbox-disabled-input-fill: #e1e2ec;
+	--el-checkbox-disabled-border-color: #acc2fd;
+	--el-checkbox-disabled-checked-icon-color: #567ced;
+	--el-checkbox-disabled-checked-input-fill: #dbe6ff;
+	--el-checkbox-checked-bg-color: #dbe6ff;
+	--el-checkbox-checked-icon-color: #567ced;
+}
+
+:root {
+	--el-color-primary: #567ced;
+	--el-text-color-regular: #3f435e;
+	--el-text-color-secondary: #282c42;
+	--el-border-color: #b4c8fd;
+	--el-fill-color-light: #e8efff;
+	--el-color-warning: #f48e3f;
+	--el-color-info: #5f627d;
+}
+
+// 表单全局样式
+.el-form {
+	.el-form-item.is-required:not(.is-no-asterisk) > .el-form-item__label,
+	.el-form-item.is-required:not(.is-no-asterisk) .el-form-item__label-wrap > .el-form-item__label {
+		position: relative;
+		&:before {
+			position: absolute;
+			left: -10px;
+			top: 60%;
+			transform: translateY(-50%);
+		}
+	}
+}
+
+.el-button.el-button--primary.is-text.is-has-bg {
+	background-color: #e8efff;
+}
+
+.el-popover {
+	& > &__title {
+		color: #3f435e;
+		font-size: 14px;
+		line-height: 24px;
+	}
+}

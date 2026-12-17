@@ -1,0 +1,19 @@
+// Store Copilot 设计变量（uni-app 会自动将 uni.scss 注入各组件样式上下文）
+$sc-primary: #2563eb;
+$sc-primary-soft: #eff6ff;
+$sc-danger: #dc2626; // 食安红线 / 已超期警示红
+$sc-danger-soft: #fef2f2;
+$sc-warning: #d97706;
+$sc-success: #16a34a;
+
+$sc-text-primary: #0f172a;
+$sc-text-secondary: #475569;
+$sc-text-muted: #94a3b8;
+
+$sc-bg-page: #f5f7fa;
+$sc-bg-card: #ffffff;
+$sc-border-color: #e2e8f0;
+
+$sc-radius-sm: 12rpx;
+$sc-radius-md: 20rpx;
+$sc-radius-lg: 28rpx;

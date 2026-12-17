@@ -1,0 +1,28 @@
+{
+  "name": "门店智能协同",
+  "appid": "",
+  "description": "面向连锁零售门店的语音记事与督导巡查协同工具",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "wxce80debca7b67e81",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "postcss": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "lazyCodeLoading": "requiredComponents",
+    "permission": {
+      "scope.record": {
+        "desc": "用于门店日常语音记事与督导巡查语音转文字录入"
+      }
+    }
+  },
+  "uniStatistics": {
+    "enable": false
+  },
+  "vueVersion": "3"
+}

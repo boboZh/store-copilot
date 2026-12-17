@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// 门店生命周期状态（PRD 5.4 固定枚举）
+enum StoreLifecycleStage {
+  PREPARING
+  RAMP_UP
+  REGULAR
+}
+
+/// 风险/情绪倾向（PRD 5.4 固定枚举）
+enum RiskLevel {
+  FOOD_SAFETY_REDLINE
+  NORMAL_ISSUE
+  NEUTRAL
+  POSITIVE
+}
+
+/// 督导巡查方式（PRD 5.4 固定枚举）
+enum InspectMode {
+  ONSITE
+  REMOTE
+}
+
+/// 跟进待办类型（PRD 5.4 固定枚举）
+enum ActionItemType {
+  COMPLIANCE_FIX
+  ACTION_PLAN
+  SOP_SUGGESTION
+  NEW_STORE_PREP
+}
+
+/// 极简 4 态跟进待办状态（PRD 5.4 固定枚举，超期状态不持久化而实时计算）
+enum ActionItemStatus {
+  TODO
+  IN_PROGRESS_OR_VERIFY
+  DONE
+  CLOSED
+}
+
+/// 基础审计日志表（后续业务表均须遵循全表带 tenant_id + 复合索引规范）
+model SystemAuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.VarChar(64)
+  operatorId   String?  @map("operator_id") @db.VarChar(64)
+  operatorName String?  @map("operator_name") @db.VarChar(128)
+  action       String   @db.VarChar(64)
+  resourceType String   @map("resource_type") @db.VarChar(64)
+  resourceId   String?  @map("resource_id") @db.VarChar(64)
+  requestId    String?  @map("request_id") @db.VarChar(64)
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, resourceType, resourceId])
+  @@map("system_audit_logs")
+}

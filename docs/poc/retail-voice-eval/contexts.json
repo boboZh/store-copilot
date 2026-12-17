@@ -1,0 +1,96 @@
+{
+  "dataset_id": "retail-voice-poc-v1",
+  "schema_version": "1.0",
+  "source": "synthetic",
+  "reference_document": "../../../plan.md",
+  "defaults": {
+    "timezone": "Asia/Shanghai",
+    "reference_time": "2026-12-16T10:00:00+08:00",
+    "supervisor": {
+      "ref": "S1",
+      "name": "周宁",
+      "role": "SUPERVISOR"
+    },
+    "inspect_mode": null,
+    "image_urls": []
+  },
+  "contexts": {
+    "operating": {
+      "store_name": "人民路店",
+      "lifecycle_stage": "常规运营期",
+      "store_roster": [
+        {
+          "ref": "U1",
+          "name": "李明",
+          "role": "MANAGER"
+        },
+        {
+          "ref": "U2",
+          "name": "王强",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U3",
+          "name": "陈芳",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U4",
+          "name": "赵敏",
+          "role": "PART_TIME"
+        }
+      ]
+    },
+    "preparing": {
+      "store_name": "万达店",
+      "lifecycle_stage": "筹备期",
+      "store_roster": [
+        {
+          "ref": "U1",
+          "name": "李明",
+          "role": "MANAGER"
+        },
+        {
+          "ref": "U2",
+          "name": "王强",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U3",
+          "name": "陈芳",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U4",
+          "name": "赵敏",
+          "role": "PART_TIME"
+        }
+      ]
+    },
+    "preparing_without_manager": {
+      "store_name": "万达店",
+      "lifecycle_stage": "筹备期",
+      "store_roster": [
+        {
+          "ref": "U2",
+          "name": "王强",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U3",
+          "name": "陈芳",
+          "role": "STAFF"
+        },
+        {
+          "ref": "U4",
+          "name": "赵敏",
+          "role": "PART_TIME"
+        }
+      ]
+    }
+  },
+  "reference_time_overrides": {
+    "A05": "2026-12-16T22:00:00+08:00",
+    "A18": "2026-12-16T14:00:00+08:00"
+  }
+}

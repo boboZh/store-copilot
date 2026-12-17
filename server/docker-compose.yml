@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: store-copilot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-store_copilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-store_copilot_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-store_copilot}
+      TZ: Asia/Shanghai
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-store_copilot} -d ${POSTGRES_DB:-store_copilot}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: store-copilot-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: store-copilot-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      APP_HOST: 0.0.0.0
+      APP_PORT: 3000
+      API_PREFIX: ${API_PREFIX:-api/v1}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-store_copilot}:${POSTGRES_PASSWORD:-store_copilot_dev}@postgres:5432/${POSTGRES_DB:-store_copilot}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-store_copilot:}
+    ports:
+      - '${APP_PORT:-3000}:3000'
+
+volumes:
+  pg_data:
+  redis_data:

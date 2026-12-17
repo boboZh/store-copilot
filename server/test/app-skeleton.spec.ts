@@ -1,0 +1,225 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import { Body, Controller, Get, HttpStatus, Post } from '@nestjs/common';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import { AppModule } from '@/app.module';
+import { requestContext } from '@/common/context/request-context';
+import { SkipResponseWrap } from '@/common/decorators/skip-response-wrap.decorator';
+import { BusinessException } from '@/common/exceptions/business.exception';
+import { ErrorCode } from '@/common/exceptions/error-code.enum';
+import { validateEnv } from '@/config';
+import { PrismaService } from '@/infra/prisma/prisma.service';
+import { RedisService } from '@/infra/redis/redis.service';
+
+class SamplePayloadDto {
+  @IsString()
+  @IsNotEmpty({ message: 'name 不能为空' })
+  name!: string;
+
+  @IsInt({ message: 'count 必须为整数' })
+  @Min(1, { message: 'count 必须大于等于 1' })
+  count!: number;
+}
+
+@Controller('skeleton-probe')
+class SkeletonProbeController {
+  @Post('validate')
+  validate(@Body() dto: SamplePayloadDto) {
+    return dto;
+  }
+
+  @Get('business-error')
+  businessError() {
+    throw new BusinessException(
+      ErrorCode.STORE_SCOPE_DENIED,
+      '无权访问非管辖门店数据',
+      HttpStatus.FORBIDDEN,
+    );
+  }
+
+  @Get('unexpected-error')
+  unexpectedError() {
+    throw new Error('simulated crash');
+  }
+
+  @Get('raw')
+  @SkipResponseWrap()
+  raw() {
+    return { raw: true };
+  }
+}
+
+describe('Server Skeleton (Config, Validation, Response, Exception, Health)', () => {
+  let app: NestFastifyApplication;
+  const prismaMock = {
+    ping: jest.fn<Promise<boolean>, []>(),
+  };
+  const redisMock = {
+    ping: jest.fn<Promise<string>, []>(),
+  };
+
+  beforeAll(async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.DB_CONNECT_ON_BOOT = 'false';
+    process.env.REDIS_CONNECT_ON_BOOT = 'false';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [SkeletonProbeController],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prismaMock)
+      .overrideProvider(RedisService)
+      .useValue(redisMock)
+      .compile();
+
+    const fastifyAdapter = new FastifyAdapter({
+      genReqId: (req: IncomingMessage) => {
+        const incoming = req.headers['x-request-id'];
+        return typeof incoming === 'string' && incoming.trim().length > 0
+          ? incoming.trim()
+          : randomUUID();
+      },
+    });
+
+    app = moduleRef.createNestApplication<NestFastifyApplication>(fastifyAdapter);
+    const fastify = app.getHttpAdapter().getInstance();
+    fastify.addHook('onRequest', (req, reply, done) => {
+      const requestId = String(req.id || randomUUID());
+      reply.header('x-request-id', requestId);
+      requestContext.run({ requestId }, done);
+    });
+    app.setGlobalPrefix('api/v1');
+
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+  });
+
+  beforeEach(() => {
+    prismaMock.ping.mockReset().mockResolvedValue(true);
+    redisMock.ping.mockReset().mockResolvedValue('PONG');
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('validates env schema defaults and rejects invalid values', () => {
+    const valid = validateEnv({});
+    expect(valid.APP_PORT).toBe(3000);
+    expect(valid.TZ).toBe('Asia/Shanghai');
+
+    expect(() => validateEnv({ APP_PORT: '99999' })).toThrow('Invalid environment configuration');
+  });
+
+  it('returns unified response envelope and echoes x-request-id on /health/live', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health/live',
+      headers: { 'x-request-id': 'req-live-001' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['x-request-id']).toBe('req-live-001');
+    const body = res.json();
+    expect(body).toMatchObject({
+      code: ErrorCode.SUCCESS,
+      message: 'OK',
+      requestId: 'req-live-001',
+      data: {
+        status: 'ok',
+      },
+    });
+    expect(typeof body.timestamp).toBe('string');
+  });
+
+  it('reports postgres and redis readiness on /health/ready', async () => {
+    const okRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health/ready',
+    });
+
+    expect(okRes.statusCode).toBe(200);
+    const okBody = okRes.json();
+    expect(okBody.code).toBe(ErrorCode.SUCCESS);
+    expect(okBody.data.status).toBe('ok');
+    expect(okBody.data.info).toMatchObject({
+      postgres: { status: 'up' },
+      redis: { status: 'up' },
+    });
+
+    redisMock.ping.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    const failRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health/ready',
+    });
+
+    expect(failRes.statusCode).toBe(503);
+    const failBody = failRes.json();
+    expect(failBody.code).toBe(ErrorCode.INTERNAL_ERROR);
+    expect(failBody.data).toBeNull();
+  });
+
+  it('validates DTOs, strips/forbids unknown fields, and returns unified validation errors', async () => {
+    const okRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/skeleton-probe/validate',
+      payload: { name: '朝阳店', count: '3' },
+    });
+
+    expect(okRes.statusCode).toBe(201);
+    const okBody = okRes.json();
+    expect(okBody.code).toBe(ErrorCode.SUCCESS);
+    expect(okBody.data).toEqual({ name: '朝阳店', count: 3 });
+
+    const badRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/skeleton-probe/validate',
+      payload: { name: '', count: 0, extraField: 'not-allowed' },
+    });
+
+    expect(badRes.statusCode).toBe(400);
+    const badBody = badRes.json();
+    expect(badBody.code).toBe(ErrorCode.VALIDATION_FAILED);
+    expect(badBody.data).toBeNull();
+    expect(Array.isArray(badBody.details)).toBe(true);
+    expect(badBody.details.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('handles BusinessException and unexpected errors uniformly', async () => {
+    const bizRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/skeleton-probe/business-error',
+    });
+
+    expect(bizRes.statusCode).toBe(403);
+    expect(bizRes.json()).toMatchObject({
+      code: ErrorCode.STORE_SCOPE_DENIED,
+      message: '无权访问非管辖门店数据',
+      data: null,
+    });
+
+    const errRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/skeleton-probe/unexpected-error',
+    });
+
+    expect(errRes.statusCode).toBe(500);
+    expect(errRes.json()).toMatchObject({
+      code: ErrorCode.INTERNAL_ERROR,
+      data: null,
+    });
+  });
+
+  it('supports @SkipResponseWrap decorator', async () => {
+    const rawRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/skeleton-probe/raw',
+    });
+
+    expect(rawRes.statusCode).toBe(200);
+    expect(rawRes.json()).toEqual({ raw: true });
+  });
+});
