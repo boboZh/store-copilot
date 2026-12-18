@@ -27,7 +27,7 @@
     {
       "path": "pages/voice-poc/index",
       "style": {
-        "navigationBarTitleText": "语音流 POC"
+        "navigationBarTitleText": "实时语音转写"
       }
     }
   ],

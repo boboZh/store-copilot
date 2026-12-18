@@ -35,9 +35,16 @@ export const envSchema = z.object({
   BASE_PLATFORM_URL: z.string().default('http://127.0.0.1:4000'),
   VOICE_POC_ENABLED: booleanFromEnv.default(false),
   VOICE_POC_TOKEN: z.string().default(''),
-  DASHSCOPE_API_KEY: z.string().default(''),
-  DASHSCOPE_WS_URL: z.string().url().default('wss://dashscope.aliyuncs.com/api-ws/v1/inference'),
-  DASHSCOPE_VOCABULARY_ID: z.string().default(''),
+  ASR_API_KEY: z.string().trim().default(''),
+  ASR_MODEL_MAJOR: z.string().trim().default(''),
+  ASR_MODEL_FALLBACK: z.string().trim().default(''),
+  MAJOR_VOCABULARY_ID: z.string().trim().default(''),
+  FALLBACK_VOCABULARY_ID: z.string().trim().default(''),
+  DASHSCOPE_WS_URL: z
+    .string()
+    .url()
+    .startsWith('wss://')
+    .default('wss://dashscope.aliyuncs.com/api-ws/v1/inference'),
   AI_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
 });
 

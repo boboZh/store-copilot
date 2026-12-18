@@ -44,6 +44,12 @@
       </template>
       <text v-if="message" class="error">{{ message }}</text>
     </view>
+    <navigator
+      v-if="appConfig.voicePocUrl && appConfig.voicePocToken && !busy"
+      class="footnote"
+      url="/pages/voice-poc/index"
+      >开发调试 · 语音录入</navigator
+    >
     <text class="footnote">如未加入企业，请联系管理员添加成员</text>
   </view>
 </template>

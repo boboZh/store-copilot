@@ -4,8 +4,8 @@
       <text>当前处于离线状态，待网络恢复后可同步数据</text>
     </view>
 
-    <view class="card">
-      <navigator url="/pages/voice-poc/index">打开语音流 POC</navigator>
+    <view v-if="appConfig.voicePocUrl && appConfig.voicePocToken" class="card">
+      <navigator url="/pages/voice-poc/index">语音录入</navigator>
     </view>
 
     <view class="card">

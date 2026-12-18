@@ -9,7 +9,7 @@ export const appConfig = {
     '',
   ),
   clientId: 'store-copilot-mini',
-  voicePocUrl: import.meta.env.VITE_VOICE_POC_WS_URL || '',
-  voicePocToken: import.meta.env.VITE_VOICE_POC_TOKEN || '',
+  voicePocUrl: import.meta.env.DEV ? import.meta.env.VITE_VOICE_POC_WS_URL || '' : '',
+  voicePocToken: import.meta.env.DEV ? import.meta.env.VITE_VOICE_POC_TOKEN || '' : '',
   requestTimeout: Number(import.meta.env.VITE_REQUEST_TIMEOUT || 15000),
 } as const;

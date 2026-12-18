@@ -47,4 +47,4 @@ npm run build       # 构建生产产物
 
 ## 语音流最小 POC
 
-开发开关 `VOICE_POC_ENABLED=true` 注册 `/api/poc/voice`，将小程序 PCM 流内存转发至 Paraformer。默认关闭，生产环境禁止启用。配置、开发令牌边界及验证见 [语音 POC 文档](../docs/poc/uni-app-voice-stream.md)。
+开发开关 `VOICE_POC_ENABLED=true` 注册 `/api/poc/voice`，将小程序 PCM 流在内存中转发至 Fun-ASR，主备模型分别绑定对应的热词表。默认关闭，生产环境禁止启用。配置、开发令牌边界及验证见 [语音 POC 文档](../docs/poc/uni-app-voice-stream.md)。

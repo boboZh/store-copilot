@@ -33,9 +33,10 @@ export function installRecordingCleanup(onError: (message: string) => void): voi
   cleanupErrorListener = onError;
   if (cleanupInstalled) return;
   cleanupInstalled = true;
-  wx.getRecorderManager().onInterruptionBegin(() => interruptListener?.());
-  wx.getRecorderManager().onError(() => interruptListener?.());
-  wx.getRecorderManager().onStop(({ tempFilePath }) => {
+  const manager = wx.getRecorderManager();
+  manager.onInterruptionBegin(() => interruptListener?.());
+  manager.onError(() => interruptListener?.());
+  manager.onStop(({ tempFilePath }) => {
     if (!tempFilePath) return;
     wx.getFileSystemManager().unlink({
       filePath: tempFilePath,

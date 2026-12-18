@@ -73,4 +73,4 @@ npm run format            # Prettier 代码格式化
 
 ## 语音流最小 POC
 
-从工作台进入「打开语音流 POC」。配置、协议、关键代码讲解和真机验收清单见 [语音 POC 文档](../docs/poc/uni-app-voice-stream.md)。使用第三方 RecordApp 采集 PCM，经本项目服务端代理转写；当前不提交业务记录。
+开发版从工作台「语音录入」或登录页「开发调试 · 语音录入」进入。配置、协议、关键代码讲解和真机验收清单见 [语音 POC 文档](../docs/poc/uni-app-voice-stream.md)。使用第三方 RecordApp 采集 PCM，经本项目服务端代理转写；当前不提交业务记录。

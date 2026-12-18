@@ -61,9 +61,16 @@ async function bootstrap(): Promise<void> {
     }
     await registerVoicePoc(fastifyInstance, {
       token: configService.getOrThrow<string>('VOICE_POC_TOKEN'),
-      apiKey: configService.getOrThrow<string>('DASHSCOPE_API_KEY'),
+      apiKey: configService.getOrThrow<string>('ASR_API_KEY'),
       upstreamUrl: configService.getOrThrow<string>('DASHSCOPE_WS_URL'),
-      vocabularyId: configService.get<string>('DASHSCOPE_VOCABULARY_ID'),
+      major: {
+        model: configService.getOrThrow<string>('ASR_MODEL_MAJOR'),
+        vocabularyId: configService.getOrThrow<string>('MAJOR_VOCABULARY_ID'),
+      },
+      backup: {
+        model: configService.getOrThrow<string>('ASR_MODEL_FALLBACK'),
+        vocabularyId: configService.getOrThrow<string>('FALLBACK_VOCABULARY_ID'),
+      },
     });
   }
 
