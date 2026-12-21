@@ -1,0 +1,84 @@
+"""Run with uv run --with openapi-spec-validator python docs/contracts/test_contracts.py."""
+import json
+import re
+import unittest
+from pathlib import Path
+
+import yaml
+from openapi_schema_validator import OAS30Validator
+
+ROOT = Path(__file__).resolve().parent
+IAM = yaml.safe_load((ROOT / "base-platform.yaml").read_text())
+API = yaml.safe_load((ROOT / "openapi.yaml").read_text())
+SCHEMAS = API["components"]["schemas"]
+
+
+def body(operation):
+    return operation["requestBody"]["content"]["application/json"]["schema"]
+
+
+class ContractTests(unittest.TestCase):
+    def test_refresh_round_trip(self):
+        schemas = IAM["components"]["schemas"]
+        refresh = body(IAM["paths"]["/api/auth/refresh"]["post"])
+        for name in ("Token", "Success"):
+            self.assertEqual(schemas[name]["properties"]["refresh_token"],
+                             refresh["properties"]["refresh_token"])
+        token = OAS30Validator(schemas["RefreshToken"])
+        example = (ROOT.parent / "微信小程序登录请求响应契约.md").read_text()
+        login = json.loads(re.search(r"```json\n(.*?)\n```", example, re.S).group(1))
+        token.validate(login["refresh_token"])
+        token.validate("a" * 41 + "_-")
+        for invalid in ("", "x" * 42, "x" * 44, "x" * 42 + "+"):
+            self.assertFalse(token.is_valid(invalid))
+
+    def test_nullable_enums(self):
+        paths = API["paths"]
+        create = body(paths["/api/v1/inspections"]["post"])
+        self.assertIn("inspect_mode", create["required"])
+        patch = body(paths["/api/v1/inspections/{id}/cards/{cardId}"]["patch"])
+        for schema, field, valid in [
+            (create, "inspect_mode", "REMOTE"),
+            (SCHEMAS["Inspection"], "inspect_mode", "ONSITE"),
+            (patch, "suggested_action_type", "ACTION_PLAN"),
+            (SCHEMAS["CardInput"], "suggested_action_type", "COMPLIANCE_FIX"),
+            (SCHEMAS["Card"], "suggested_action_type", "NEW_STORE_PREP"),
+        ]:
+            validator = OAS30Validator(schema["properties"][field])
+            validator.validate(None)
+            validator.validate(valid)
+            self.assertFalse(validator.is_valid("UNKNOWN"))
+
+    def test_transfer_and_rules(self):
+        transfers = API["paths"]["/api/v1/transfers"]
+        preview = transfers["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertIn("version", preview["allOf"][1]["properties"]["data"]["required"])
+        self.assertIn("version", body(transfers["post"])["required"])
+        self.assertIn("409", transfers["post"]["responses"])
+        self.assertIn("canDefer", SCHEMAS["Action"]["required"])
+        limit = OAS30Validator(SCHEMAS["Rule"]["properties"]["tag_limit"])
+        limit.validate(20)
+        self.assertFalse(limit.is_valid(21))
+
+    def test_confirmation_conflict_recovery(self):
+        paths = API["paths"]
+        confirm = paths["/api/v1/inspections/{id}/confirm"]["post"]
+        self.assertTrue({"403", "409"} <= confirm["responses"].keys())
+        patch = paths["/api/v1/inspections/{id}/cards/{cardId}"]["patch"]
+        body_schema = body(patch)
+        OAS30Validator(body_schema).validate(
+            {"assignee_user_id": "00000000-0000-4000-8000-000000000001"}
+        )
+
+    def test_retry_and_notice(self):
+        retry = API["paths"]["/api/v1/inspections/{id}/retry"]["post"]
+        self.assertEqual(retry.get("security", API["security"]), [{"Bearer": []}])
+        self.assertTrue({"200", "409", "503"} <= retry["responses"].keys())
+        self.assertEqual(retry["parameters"][0]["schema"]["format"], "uuid")
+        OAS30Validator(SCHEMAS["Scene"]).validate("HANDOVER_ASSIGNED")
+        for name in ("ActionInput", "Action"):
+            self.assertIn("free_keywords", SCHEMAS[name]["required"])
+
+
+if __name__ == "__main__":
+    unittest.main()

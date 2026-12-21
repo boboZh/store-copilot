@@ -1,0 +1,3907 @@
+openapi: 3.0.3
+info:
+  title: Store Copilot · 业务 API
+  version: 0.1.2
+  description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
+security:
+  - Bearer: []
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: 当前在职身份、有效门店与权限，无绑定返回 403
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getMeResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/regions:
+    get:
+      operationId: getRegions
+      summary: 区域列表
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getRegionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postRegions
+      summary: 新增区域
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                parent_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 0
+                status:
+                  $ref: '#/components/schemas/Active'
+              required:
+                - name
+                - parent_id
+                - sort_order
+                - status
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postRegionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/regions/{id}:
+    patch:
+      operationId: patchRegionsId
+      summary: 更新区域
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                parent_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 0
+                status:
+                  $ref: '#/components/schemas/Active'
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchRegionsIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    delete:
+      operationId: deleteRegionsId
+      summary: 删除空区域
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/deleteRegionsIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/stores:
+    get:
+      operationId: getStores
+      summary: 门店列表
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getStoresResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postStores
+      summary: 新增门店
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                store_code:
+                  type: string
+                  minLength: 1
+                region_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                lifecycle_stage:
+                  $ref: '#/components/schemas/StoreLifecycleStage'
+                status:
+                  $ref: '#/components/schemas/Active'
+              required:
+                - name
+                - store_code
+                - region_id
+                - lifecycle_stage
+                - status
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postStoresResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}:
+    patch:
+      operationId: patchStoresId
+      summary: 更新门店
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                store_code:
+                  type: string
+                  minLength: 1
+                region_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                lifecycle_stage:
+                  $ref: '#/components/schemas/StoreLifecycleStage'
+                status:
+                  $ref: '#/components/schemas/Active'
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchStoresIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/user-store-roles:
+    get:
+      operationId: getUserStoreRoles
+      summary: 成员绑定列表
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getUserStoreRolesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postUserStoreRoles
+      summary: 新增成员绑定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                store_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                role_code:
+                  $ref: '#/components/schemas/Role'
+                status:
+                  $ref: '#/components/schemas/Active'
+              required:
+                - user_id
+                - store_id
+                - role_code
+                - status
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postUserStoreRolesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/user-store-roles/{id}:
+    patch:
+      operationId: patchUserStoreRolesId
+      summary: 更新成员绑定
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                store_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                role_code:
+                  $ref: '#/components/schemas/Role'
+                status:
+                  $ref: '#/components/schemas/Active'
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchUserStoreRolesIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/supervisor-scopes:
+    get:
+      operationId: getSupervisorScopes
+      summary: 督导范围列表
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getSupervisorScopesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postSupervisorScopes
+      summary: 新增督导范围
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                scope_type:
+                  $ref: '#/components/schemas/Scope'
+                scope_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              required:
+                - user_id
+                - scope_type
+                - scope_id
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postSupervisorScopesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/supervisor-scopes/{id}:
+    patch:
+      operationId: patchSupervisorScopesId
+      summary: 更新督导范围
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                scope_type:
+                  $ref: '#/components/schemas/Scope'
+                scope_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchSupervisorScopesIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    delete:
+      operationId: deleteSupervisorScopesId
+      summary: 解除管辖
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/deleteSupervisorScopesIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/members:
+    get:
+      operationId: getMembers
+      summary: 搜索底座成员
+      parameters:
+        - in: query
+          name: keyword
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getMembersResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/transfers:
+    get:
+      operationId: previewTransfers
+      summary: 企业管理员预览原人员在指定门店和职责下的全部未结事项
+      parameters:
+        - in: query
+          name: source_user_id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: query
+          name: store_id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: query
+          name: kind
+          required: true
+          schema: {type: string, enum: [ASSIGNEE, REVIEWER, PENDING_INSPECTION]}
+      responses:
+        '200':
+          description: 预览成功，空集合不可提交
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        properties:
+                          ids:
+                            type: array
+                            uniqueItems: true
+                            items: {type: string, format: uuid}
+                          version: {type: string, minLength: 1}
+                        required: [ids, version]
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postTransfers
+      summary: 批量交接，复核和待确认巡查仅转督导或总监
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                  minLength: 1
+                  description: 预览返回的不透明版本，绑定租户、管理员、原人员、门店、职责和完整事项快照。失效或范围变化返回 409。
+                kind:
+                  type: string
+                  enum:
+                    - ASSIGNEE
+                    - REVIEWER
+                    - PENDING_INSPECTION
+                ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+                  minItems: 1
+                target_user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              required:
+                - version
+                - kind
+                - ids
+                - target_user_id
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postTransfersResponse'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/tags:
+    get:
+      operationId: getTags
+      summary: 租户标签树，包含停用项
+      parameters:
+        - in: query
+          name: workstream
+          schema:
+            $ref: '#/components/schemas/Stream'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getTagsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/tag-items:
+    post:
+      operationId: postTagItems
+      summary: 新增标签
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                category_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                name:
+                  type: string
+                  minLength: 1
+                prompt_hint:
+                  type: string
+                  minLength: 1
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 0
+                status:
+                  $ref: '#/components/schemas/TagStatus'
+              required:
+                - category_id
+                - name
+                - prompt_hint
+                - sort_order
+                - status
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postTagItemsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/tag-items/{id}:
+    patch:
+      operationId: patchTagItemsId
+      summary: 更新或启停标签，禁止禁用兜底项
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                prompt_hint:
+                  type: string
+                  minLength: 1
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 0
+                status:
+                  $ref: '#/components/schemas/TagStatus'
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchTagItemsIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/free-keywords:
+    get:
+      operationId: getFreeKeywords
+      summary: 高频自由词
+      parameters:
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getFreeKeywordsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/free-keywords/{id}/promote:
+    post:
+      operationId: postFreeKeywordsIdPromote
+      summary: 同类转正
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                prompt_hint:
+                  type: string
+                  minLength: 1
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 0
+                status:
+                  $ref: '#/components/schemas/TagStatus'
+              required:
+                - name
+                - prompt_hint
+                - sort_order
+                - status
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postFreeKeywordsIdPromoteResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/rules:
+    get:
+      operationId: getRules
+      summary: 预警阈值
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getRulesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      operationId: putRules
+      summary: 更新阈值
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rule'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/putRulesResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/files/presign:
+    post:
+      operationId: postFilesPresign
+      summary: 申请私有图片上传地址
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                biz_type:
+                  type: string
+                  enum:
+                    - MEMO
+                    - INSPECTION
+                    - ACTION
+                content_type:
+                  type: string
+                  minLength: 1
+                  pattern: ^image/.+$
+                size_bytes:
+                  type: integer
+                  minimum: 1
+                  maximum: 5242880
+              required:
+                - biz_type
+                - content_type
+                - size_bytes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postFilesPresignResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memos:
+    get:
+      operationId: getMemos
+      summary: 可见记事，按卡片裁剪
+      parameters:
+        - in: query
+          name: store_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: tag_item_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: from
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getMemosResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postMemos
+      summary: 租户内按 client_msg_id 幂等提交
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                client_msg_id:
+                  type: string
+                  minLength: 1
+                store_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                content_text:
+                  type: string
+                  minLength: 1
+                handover_target_user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                  nullable: true
+              required:
+                - client_msg_id
+                - store_id
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postMemosResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memos/{id}:
+    get:
+      operationId: getMemosId
+      summary: 记事详情，仅作者可见完整原文和原图
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getMemosIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memos/{id}/retry:
+    post:
+      operationId: postMemosIdRetry
+      summary: 失败后重试
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postMemosIdRetryResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memos/{id}/cards:
+    post:
+      operationId: postMemosIdCards
+      summary: 手动归类
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                category_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                tag_item_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+                free_keywords:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                summary:
+                  type: string
+                  minLength: 1
+                risk_level:
+                  $ref: '#/components/schemas/RiskLevel'
+              required:
+                - category_id
+                - tag_item_ids
+                - free_keywords
+                - summary
+                - risk_level
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postMemosIdCardsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memo-cards/{id}/ack:
+    post:
+      operationId: postMemoCardsIdAck
+      summary: 交接已阅
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postMemoCardsIdAckResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/memo-cards/{id}/actions:
+    post:
+      operationId: postMemoCardsIdActions
+      summary: 设备、筹备、客诉转待办
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionInput'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postMemoCardsIdActionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections:
+    get:
+      operationId: getInspections
+      summary: 管辖巡查
+      parameters:
+        - in: query
+          name: store_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: tag_item_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: from
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: ai_status
+          schema:
+            $ref: '#/components/schemas/InspectionStatus'
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getInspectionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postInspections
+      summary: 幂等提交，方式为 null 时才允许 AI 回填
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                client_msg_id:
+                  type: string
+                  minLength: 1
+                store_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                raw_text:
+                  type: string
+                  minLength: 1
+                inspect_mode:
+                  type: string
+                  enum:
+                    - ONSITE
+                    - REMOTE
+                    - null
+                  nullable: true
+              required:
+                - client_msg_id
+                - store_id
+                - raw_text
+                - inspect_mode
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postInspectionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/pending-confirm-summary:
+    get:
+      operationId: getInspectionsPendingConfirmSummary
+      summary: 待确认摘要
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getInspectionsPendingConfirmSummaryResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}:
+    get:
+      operationId: getInspectionsId
+      summary: 巡查详情，处理中按 1.5 至 3 秒退避轮询
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getInspectionsIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}/retry:
+    post:
+      operationId: postInspectionsIdRetry
+      summary: 重试原巡查的 AI 解析
+      description: 仅同租户、仍管辖该店的当前负责督导可操作。原子地将 FAILED 改为 PROCESSING，保留原始输入，重复提交或状态冲突返回 409。投递和回写规则见契约 README。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 已接受重试，返回原巡查
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postInspectionsResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}/cards:
+    post:
+      operationId: postInspectionsIdCards
+      summary: 人工补卡
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CardInput'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postInspectionsIdCardsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}/cards/{cardId}:
+    patch:
+      operationId: patchInspectionsIdCardsCardId
+      summary: 修改或剔除未确认卡
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: path
+          name: cardId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                category_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                tag_item_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+                free_keywords:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                risk_level:
+                  $ref: '#/components/schemas/RiskLevel'
+                summary:
+                  type: string
+                  minLength: 1
+                generate_action:
+                  type: boolean
+                suggested_action_type:
+                  type: string
+                  enum:
+                    - COMPLIANCE_FIX
+                    - ACTION_PLAN
+                    - SOP_SUGGESTION
+                    - NEW_STORE_PREP
+                    - null
+                  nullable: true
+                assignee_user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                  nullable: true
+                target_user_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+                deadline_at:
+                  type: string
+                  minLength: 1
+                  format: date-time
+                  nullable: true
+                evidence_image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                card_status:
+                  type: string
+                  enum:
+                    - DISCARDED
+              minProperties: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchInspectionsIdCardsCardIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}/confirm:
+    post:
+      operationId: postInspectionsIdConfirm
+      summary: 事务 CAS 确认，仅有效生单卡派单，重复返回 409，行动计划必须指定复盘日
+      description: 仅限仍有本店权限的当前负责人。未指定时优先在职店长，无店长时仅允许当前管辖督导自留。交接后不回派原提交人。指定人失效或无合格兜底人时整批回滚，修改卡片后重试。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postInspectionsIdConfirmResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions:
+    get:
+      operationId: getActions
+      summary: 执行与督导视图
+      parameters:
+        - in: query
+          name: store_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: tag_item_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: from
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: view
+          schema:
+            type: string
+            enum:
+              - MINE
+              - ATTENTION
+              - FOLLOWING
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/ActionItemStatus'
+        - in: query
+          name: action_type
+          schema:
+            $ref: '#/components/schemas/ActionItemType'
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getActionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: postActions
+      summary: 新建独立待办或下一轮
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionInput'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}:
+    get:
+      operationId: getActionsId
+      summary: 待办详情
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getActionsIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/logs:
+    get:
+      operationId: getActionsIdLogs
+      summary: 流转记录
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getActionsIdLogsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/progress:
+    post:
+      operationId: postActionsIdProgress
+      summary: 记录进展
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+              required:
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdProgressResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/submit-verify:
+    post:
+      operationId: postActionsIdSubmitVerify
+      summary: 提交整改
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+                image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  minItems: 1
+              required:
+                - content_text
+                - image_urls
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdSubmitVerifyResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/approve:
+    post:
+      operationId: postActionsIdApprove
+      summary: 验收通过
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+              required:
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdApproveResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/reject:
+    post:
+      operationId: postActionsIdReject
+      summary: 打回
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+              required:
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdRejectResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/transfer:
+    post:
+      operationId: postActionsIdTransfer
+      summary: 改派
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+                assignee_user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              required:
+                - content_text
+                - assignee_user_id
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdTransferResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/close:
+    post:
+      operationId: postActionsIdClose
+      summary: 关闭并记录原因
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+              required:
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdCloseResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/complete:
+    post:
+      operationId: postActionsIdComplete
+      summary: 完成或自闭环
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+                image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+              required:
+                - content_text
+                - image_urls
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdCompleteResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/defer:
+    post:
+      operationId: postActionsIdDefer
+      summary: 延期，食安红线必须说明原因
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                deadline_at:
+                  type: string
+                  minLength: 1
+                  format: date-time
+                reason:
+                  type: string
+                  minLength: 1
+              required:
+                - deadline_at
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdDeferResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/sop/high-frequency-alerts:
+    get:
+      operationId: getSopHighFrequencyAlerts
+      summary: 管辖区未提报的高频问题
+      parameters:
+        - in: query
+          name: store_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: tag_item_id
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+        - in: query
+          name: from
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            minLength: 1
+            format: date-time
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getSopHighFrequencyAlertsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/sop/promote:
+    post:
+      operationId: postSopPromote
+      summary: 整改或客诉一键提报，重复返回 409
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                biz_type:
+                  type: string
+                  enum:
+                    - MEMO_CARD
+                    - ACTION_ITEM
+                biz_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                description:
+                  type: string
+                  minLength: 1
+              required:
+                - biz_type
+                - biz_id
+                - title
+                - description
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postSopPromoteResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/sop/export:
+    post:
+      operationId: postSopExport
+      summary: 导出建议池，文件返回短效下载地址
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                format:
+                  type: string
+                  enum:
+                    - TEXT
+                    - XLSX
+                    - PDF
+                action_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+                  minItems: 1
+              required:
+                - format
+                - action_ids
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postSopExportResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/notifications:
+    get:
+      operationId: getNotifications
+      summary: 站内提醒
+      parameters:
+        - in: query
+          name: is_read
+          schema:
+            type: boolean
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/getNotificationsResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/notifications/{id}/read:
+    post:
+      operationId: postNotificationsIdRead
+      summary: 标为已读
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postNotificationsIdReadResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    RiskLevel:
+      type: string
+      enum:
+        - FOOD_SAFETY_REDLINE
+        - NORMAL_ISSUE
+        - NEUTRAL
+        - POSITIVE
+    ActionItemStatus:
+      type: string
+      enum:
+        - TODO
+        - IN_PROGRESS_OR_VERIFY
+        - DONE
+        - CLOSED
+    ActionItemType:
+      type: string
+      enum:
+        - COMPLIANCE_FIX
+        - ACTION_PLAN
+        - SOP_SUGGESTION
+        - NEW_STORE_PREP
+    Role:
+      type: string
+      enum:
+        - PART_TIME
+        - STAFF
+        - MANAGER
+        - SUPERVISOR
+        - DIRECTOR
+    StoreLifecycleStage:
+      type: string
+      enum:
+        - PREPARING
+        - RAMP_UP
+        - REGULAR
+    Scene:
+      type: string
+      enum:
+        - FOOD_SAFETY_DISPATCH
+        - VERIFY_PENDING
+        - OVERDUE_ALERT
+        - DUE_SOON
+        - REVIEW_DAY
+        - VERIFY_REJECTED
+        - FOOD_SAFETY_COMPLAINT
+        - LOSS_FREQ_ALERT
+        - HANDOVER_ASSIGNED
+    MemoStatus:
+      type: string
+      enum:
+        - PENDING
+        - SUCCESS
+        - FAILED
+        - MANUAL
+    InspectionStatus:
+      type: string
+      enum:
+        - PROCESSING
+        - PENDING_CONFIRM
+        - CONFIRMED
+        - FAILED
+    CardStatus:
+      type: string
+      enum:
+        - PENDING_CONFIRM
+        - CONFIRMED
+        - DISCARDED
+    Route:
+      type: string
+      enum:
+        - HANDOVER
+        - STORE_ACTION
+        - PRODUCT_POOL
+        - PREP_ACTION
+        - ARCHIVE
+    Stream:
+      type: string
+      enum:
+        - A
+        - B
+    TagStatus:
+      type: string
+      enum:
+        - ENABLED
+        - DISABLED
+    Active:
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
+    Scope:
+      type: string
+      enum:
+        - REGION
+        - STORE
+    Source:
+      type: string
+      enum:
+        - MEMO
+        - INSPECTION
+        - MANUAL
+    LogType:
+      type: string
+      enum:
+        - PROGRESS
+        - SUBMIT_VERIFY
+        - APPROVE
+        - REJECT
+        - DEFER
+        - TRANSFER
+        - CLOSE
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: integer
+          minimum: 1
+          enum:
+            - 10000
+            - 10001
+            - 10002
+            - 10003
+            - 10004
+            - 10005
+            - 10006
+            - 10007
+            - 20001
+            - 20002
+            - 30001
+            - 30002
+            - 50000
+            - 50001
+            - 50002
+            - 50003
+        message:
+          type: string
+          minLength: 1
+        requestId:
+          type: string
+          minLength: 1
+        timestamp:
+          type: string
+          minLength: 1
+          format: date-time
+        data:
+          type: object
+          nullable: true
+          enum:
+            - null
+        details: {}
+      required:
+        - code
+        - message
+        - requestId
+        - timestamp
+        - data
+    Id:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+      required:
+        - id
+    Image:
+      type: object
+      additionalProperties: false
+      properties:
+        object_key:
+          type: string
+          minLength: 1
+        signed_url:
+          type: string
+          minLength: 1
+          format: uri
+        expires_at:
+          type: string
+          minLength: 1
+          format: date-time
+      required:
+        - object_key
+        - signed_url
+        - expires_at
+    Region:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        parent_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        sort_order:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/Active'
+        path:
+          type: string
+          minLength: 1
+      required:
+        - id
+        - name
+        - parent_id
+        - sort_order
+        - status
+        - path
+    Store:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        store_code:
+          type: string
+          minLength: 1
+        region_id:
+          type: string
+          minLength: 1
+          format: uuid
+        lifecycle_stage:
+          $ref: '#/components/schemas/StoreLifecycleStage'
+        status:
+          $ref: '#/components/schemas/Active'
+      required:
+        - id
+        - name
+        - store_code
+        - region_id
+        - lifecycle_stage
+        - status
+    RoleBinding:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        role_code:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/Active'
+        user_name_snapshot:
+          type: string
+          minLength: 1
+      required:
+        - id
+        - user_id
+        - store_id
+        - role_code
+        - status
+        - user_name_snapshot
+    SupervisorScope:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        scope_type:
+          $ref: '#/components/schemas/Scope'
+        scope_id:
+          type: string
+          minLength: 1
+          format: uuid
+      required:
+        - id
+        - user_id
+        - scope_type
+        - scope_id
+    Rule:
+      type: object
+      additionalProperties: false
+      properties:
+        loss_days:
+          type: integer
+          minimum: 1
+        loss_count:
+          type: integer
+          minimum: 1
+        sop_days:
+          type: integer
+          minimum: 1
+        sop_stores:
+          type: integer
+          minimum: 1
+        sop_count:
+          type: integer
+          minimum: 1
+        tag_limit:
+          type: integer
+          maximum: 20
+          minimum: 1
+      required:
+        - loss_days
+        - loss_count
+        - sop_days
+        - sop_stores
+        - sop_count
+        - tag_limit
+    Tag:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        prompt_hint:
+          type: string
+          minLength: 1
+          nullable: true
+        sort_order:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/TagStatus'
+        is_default_other:
+          type: boolean
+      required:
+        - id
+        - category_id
+        - name
+        - prompt_hint
+        - sort_order
+        - status
+        - is_default_other
+    MemoCard:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        canPromoteToSop:
+          type: boolean
+        hitHighFrequency:
+          type: boolean
+        promotedSopId:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        summary:
+          type: string
+          minLength: 1
+        routing_target:
+          $ref: '#/components/schemas/Route'
+        action_item_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        handover_acked_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        is_manual_classified:
+          type: boolean
+        extracted_entities:
+          type: object
+          readOnly: true
+          description: >-
+            本卡首次通过校验的 AI 完整结构化结果，由服务端在建卡时写入。
+            首次写入后不得覆盖或清空，包括编辑、确认、剔除及重试。
+            手动新增或无快照时为 {}。当前内容以卡片业务字段为准。
+      required:
+        - id
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - canPromoteToSop
+        - hitHighFrequency
+        - promotedSopId
+        - summary
+        - routing_target
+        - action_item_id
+        - handover_acked_at
+        - is_manual_classified
+        - extracted_entities
+    Memo:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        created_at:
+          type: string
+          minLength: 1
+          format: date-time
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        ai_status:
+          $ref: '#/components/schemas/MemoStatus'
+        creator_name_snapshot:
+          type: string
+          minLength: 1
+        content_text:
+          type: string
+          minLength: 1
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemoCard'
+      required:
+        - id
+        - created_at
+        - store_id
+        - ai_status
+        - creator_name_snapshot
+        - cards
+    CardInput:
+      type: object
+      additionalProperties: false
+      properties:
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        summary:
+          type: string
+          minLength: 1
+        generate_action:
+          type: boolean
+        suggested_action_type:
+          type: string
+          enum:
+            - COMPLIANCE_FIX
+            - ACTION_PLAN
+            - SOP_SUGGESTION
+            - NEW_STORE_PREP
+            - null
+          nullable: true
+        assignee_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        target_user_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        evidence_image_urls:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - summary
+        - generate_action
+        - suggested_action_type
+        - assignee_user_id
+        - target_user_ids
+        - deadline_at
+        - evidence_image_urls
+    Card:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        summary:
+          type: string
+          minLength: 1
+        generate_action:
+          type: boolean
+        suggested_action_type:
+          type: string
+          enum:
+            - COMPLIANCE_FIX
+            - ACTION_PLAN
+            - SOP_SUGGESTION
+            - NEW_STORE_PREP
+            - null
+          nullable: true
+        assignee_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        target_user_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        evidence_image_urls:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        card_status:
+          $ref: '#/components/schemas/CardStatus'
+        action_item_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        assignee_name_snapshot:
+          type: string
+          minLength: 1
+          nullable: true
+        extracted_entities:
+          type: object
+          readOnly: true
+          description: >-
+            本卡首次通过校验的 AI 完整结构化结果，由服务端在建卡时写入。
+            首次写入后不得覆盖或清空，包括编辑、确认、剔除及重试。
+            手动新增或无快照时为 {}。当前内容以卡片业务字段为准。
+      required:
+        - id
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - summary
+        - generate_action
+        - suggested_action_type
+        - assignee_user_id
+        - target_user_ids
+        - deadline_at
+        - evidence_image_urls
+        - card_status
+        - action_item_id
+        - assignee_name_snapshot
+        - extracted_entities
+    Inspection:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        created_at:
+          type: string
+          minLength: 1
+          format: date-time
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        inspect_mode:
+          type: string
+          enum:
+            - ONSITE
+            - REMOTE
+            - null
+          nullable: true
+        supervisor_name_snapshot:
+          type: string
+          minLength: 1
+        raw_text:
+          type: string
+          minLength: 1
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        ai_status:
+          $ref: '#/components/schemas/InspectionStatus'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+        confirmed_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+      required:
+        - id
+        - created_at
+        - store_id
+        - inspect_mode
+        - supervisor_name_snapshot
+        - raw_text
+        - images
+        - ai_status
+        - cards
+        - confirmed_at
+    ActionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        action_type:
+          $ref: '#/components/schemas/ActionItemType'
+        assignee_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        reviewer_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        evidence_image_urls:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+        - store_id
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - title
+        - description
+        - action_type
+        - assignee_user_id
+        - reviewer_user_id
+        - deadline_at
+        - evidence_image_urls
+    Action:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        action_type:
+          $ref: '#/components/schemas/ActionItemType'
+        assignee_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        reviewer_user_id:
+          type: string
+          minLength: 1
+          format: uuid
+        deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        evidence_image_urls:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        canDefer:
+          type: boolean
+          readOnly: true
+          description: 当前用户有该店访问权，且为未闭环非 SOP 任务的创建人或复核人。提交延期时服务端重新校验。
+        canPromoteToSop:
+          type: boolean
+        hitHighFrequency:
+          type: boolean
+        promotedSopId:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          minLength: 1
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ActionItemStatus'
+        source_type:
+          $ref: '#/components/schemas/Source'
+        source_id:
+          type: string
+          minLength: 1
+          format: uuid
+          nullable: true
+        creator_name_snapshot:
+          type: string
+          minLength: 1
+        assignee_name_snapshot:
+          type: string
+          minLength: 1
+        reviewer_name_snapshot:
+          type: string
+          minLength: 1
+        original_deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        defer_count:
+          type: integer
+          minimum: 0
+        is_overdue:
+          type: boolean
+        completed_at:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        close_reason:
+          type: string
+          minLength: 1
+          nullable: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+      required:
+        - id
+        - store_id
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - title
+        - description
+        - action_type
+        - assignee_user_id
+        - reviewer_user_id
+        - deadline_at
+        - evidence_image_urls
+        - canDefer
+        - canPromoteToSop
+        - hitHighFrequency
+        - promotedSopId
+        - created_at
+        - status
+        - source_type
+        - source_id
+        - creator_name_snapshot
+        - assignee_name_snapshot
+        - reviewer_name_snapshot
+        - original_deadline_at
+        - defer_count
+        - is_overdue
+        - completed_at
+        - close_reason
+        - images
+    Log:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        created_at:
+          type: string
+          minLength: 1
+          format: date-time
+        log_type:
+          $ref: '#/components/schemas/LogType'
+        operator_name_snapshot:
+          type: string
+          minLength: 1
+        content_text:
+          type: string
+          minLength: 1
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        meta:
+          type: object
+      required:
+        - id
+        - created_at
+        - log_type
+        - operator_name_snapshot
+        - content_text
+        - images
+        - meta
+    Notice:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        created_at:
+          type: string
+          minLength: 1
+          format: date-time
+        title:
+          type: string
+          minLength: 1
+        is_read:
+          type: boolean
+        scene:
+          $ref: '#/components/schemas/Scene'
+        biz_type:
+          type: string
+          enum:
+            - MEMO_CARD
+            - INSPECTION_CARD
+            - ACTION_ITEM
+        biz_id:
+          type: string
+          minLength: 1
+          format: uuid
+      required:
+        - id
+        - created_at
+        - title
+        - is_read
+        - scene
+        - biz_type
+        - biz_id
+    getMeResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                tenant_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                roles:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RoleBinding'
+                stores:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Store'
+                permissions:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+              required:
+                - user_id
+                - tenant_id
+                - roles
+                - stores
+                - permissions
+    getRegionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Region'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postRegionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Region'
+    patchRegionsIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Region'
+    getStoresResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Store'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postStoresResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Store'
+    patchStoresIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Store'
+    getUserStoreRolesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RoleBinding'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postUserStoreRolesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/RoleBinding'
+    patchUserStoreRolesIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/RoleBinding'
+    getSupervisorScopesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SupervisorScope'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postSupervisorScopesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SupervisorScope'
+    patchSupervisorScopesIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SupervisorScope'
+    deleteRegionsIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Id'
+    deleteSupervisorScopesIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Id'
+    getMembersResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      user_id:
+                        type: string
+                        minLength: 1
+                        format: uuid
+                      name:
+                        type: string
+                        minLength: 1
+                    required:
+                      - user_id
+                      - name
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postTransfersResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                transferred:
+                  type: integer
+                  minimum: 0
+              required:
+                - transferred
+    getTagsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  workstream:
+                    $ref: '#/components/schemas/Stream'
+                  name:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tag'
+                required:
+                  - id
+                  - workstream
+                  - name
+                  - code
+                  - items
+    postTagItemsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Tag'
+    patchTagItemsIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Tag'
+    getFreeKeywordsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: string
+                        minLength: 1
+                        format: uuid
+                      category_id:
+                        type: string
+                        minLength: 1
+                        format: uuid
+                      keyword:
+                        type: string
+                        minLength: 1
+                      hit_count:
+                        type: integer
+                        minimum: 1
+                    required:
+                      - id
+                      - category_id
+                      - keyword
+                      - hit_count
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postFreeKeywordsIdPromoteResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Tag'
+    getRulesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Rule'
+    putRulesResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Rule'
+    postFilesPresignResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                object_key:
+                  type: string
+                  minLength: 1
+                upload_url:
+                  type: string
+                  minLength: 1
+                  format: uri
+                expires_at:
+                  type: string
+                  minLength: 1
+                  format: date-time
+              required:
+                - object_key
+                - upload_url
+                - expires_at
+    getMemosResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Memo'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postMemosResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Memo'
+    getMemosIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Memo'
+    postMemosIdRetryResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Memo'
+    postMemosIdCardsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/MemoCard'
+    postMemoCardsIdAckResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Id'
+    postMemoCardsIdActionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    getInspectionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Inspection'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postInspectionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Inspection'
+    getInspectionsPendingConfirmSummaryResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                latest_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                  nullable: true
+              required:
+                - count
+                - latest_id
+    getInspectionsIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Inspection'
+    postInspectionsIdCardsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Card'
+    patchInspectionsIdCardsCardIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Card'
+    postInspectionsIdConfirmResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                inspection_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                action_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    format: uuid
+                  uniqueItems: true
+              required:
+                - inspection_id
+                - action_ids
+    getActionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Action'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postActionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    getActionsIdResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    getActionsIdLogsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Log'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postActionsIdProgressResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdSubmitVerifyResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdApproveResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdRejectResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdTransferResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdCloseResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdCompleteResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postActionsIdDeferResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    getSopHighFrequencyAlertsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tag_item_id:
+                        type: string
+                        minLength: 1
+                        format: uuid
+                      store_count:
+                        type: integer
+                        minimum: 1
+                      hit_count:
+                        type: integer
+                        minimum: 1
+                    required:
+                      - tag_item_id
+                      - store_count
+                      - hit_count
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postSopPromoteResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
+    postSopExportResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    text:
+                      type: string
+                      minLength: 1
+                  required:
+                    - text
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    download_url:
+                      type: string
+                      minLength: 1
+                      format: uri
+                    expires_at:
+                      type: string
+                      minLength: 1
+                      format: date-time
+                  required:
+                    - download_url
+                    - expires_at
+    getNotificationsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Notice'
+                next_cursor:
+                  type: string
+                  minLength: 1
+                  nullable: true
+              required:
+                - items
+                - next_cursor
+    postNotificationsIdReadResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Id'
+    Envelope:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: integer
+          enum:
+            - 0
+        message:
+          type: string
+          minLength: 1
+        requestId:
+          type: string
+          minLength: 1
+        timestamp:
+          type: string
+          minLength: 1
+          format: date-time
+        data: {}
+      required:
+        - code
+        - message
+        - requestId
+        - timestamp
+        - data
+  responses:
+    Failure:
+      description: 400 参数错误，401 会话失效，403 越权，404 不存在，409 冲突，429 限流，503 授权状态不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AuthStateUnavailable:
+      description: AUTH_STATE_UNAVAILABLE，code=50003，details.reason=AUTH_STATE_UNAVAILABLE，禁止放行
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

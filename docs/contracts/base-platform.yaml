@@ -1,0 +1,637 @@
+openapi: 3.0.3
+info:
+  title: Store Copilot · IAM POC
+  version: 0.1.2
+  description: IAM POC 小程序手机号绑定流程。登录与绑定仅 SUCCESS 返回令牌。禁止回传微信标识、手机号和密钥。
+security: []
+paths:
+  /api/auth/wechat/login:
+    post:
+      summary: 新 wx.login code 登录，选租户或小程序切租户时附 tenant_id
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Success'
+                  - $ref: '#/components/schemas/Selection'
+                  - $ref: '#/components/schemas/Binding'
+        '400':
+          $ref: '#/components/responses/Wechat400'
+        '401':
+          $ref: '#/components/responses/Wechat401'
+        '403':
+          $ref: '#/components/responses/Wechat403'
+        '409':
+          $ref: '#/components/responses/Wechat409'
+        '429':
+          $ref: '#/components/responses/Wechat429'
+        '502':
+          $ref: '#/components/responses/Wechat502'
+        '503':
+          $ref: '#/components/responses/Wechat503'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/auth/wechat/bind:
+    post:
+      summary: 首次绑定，两个一次性 code 必须不同，禁止附带 Authorization
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Bind'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Success'
+                  - $ref: '#/components/schemas/Selection'
+        '400':
+          $ref: '#/components/responses/Wechat400'
+        '401':
+          $ref: '#/components/responses/Wechat401'
+        '403':
+          $ref: '#/components/responses/Wechat403'
+        '409':
+          $ref: '#/components/responses/Wechat409'
+        '429':
+          $ref: '#/components/responses/Wechat429'
+        '502':
+          $ref: '#/components/responses/Wechat502'
+        '503':
+          $ref: '#/components/responses/Wechat503'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/auth/refresh:
+    post:
+      summary: 串行刷新，原子替换令牌对，禁止重放
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                refresh_token:
+                  $ref: '#/components/schemas/RefreshToken'
+              required:
+                - refresh_token
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/auth/logout:
+    post:
+      summary: 撤销当前会话
+      security:
+        - Bearer: []
+      responses:
+        '204':
+          description: 会话已退出
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/auth/switch-tenant:
+    post:
+      summary: 仅 Web BFF，独立 sid，原会话保留
+      security:
+        - Basic: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                subject_token:
+                  type: string
+                  minLength: 1
+                tenant_id:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              required:
+                - subject_token
+                - tenant_id
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        default:
+          $ref: '#/components/responses/Failure'
+  /internal/iam/auth-state:
+    post:
+      summary: 仅服务间回源，404 按会话撤销处理，其余故障拒绝访问
+      security:
+        - Internal: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                accountId:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                tenantId:
+                  type: string
+                  minLength: 1
+                  format: uuid
+                productCode:
+                  type: string
+                  minLength: 1
+                sid:
+                  type: string
+                  minLength: 1
+                  format: uuid
+              required:
+                - accountId
+                - tenantId
+                - productCode
+                - sid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthState'
+        default:
+          $ref: '#/components/responses/Failure'
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    Basic:
+      type: http
+      scheme: basic
+    Internal:
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Token
+  schemas:
+    Login:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: ^[!-~]+$
+        tenant_id:
+          type: string
+          minLength: 1
+          format: uuid
+      required:
+        - code
+    Bind:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: ^[!-~]+$
+        phone_code:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: ^[!-~]+$
+        tenant_id:
+          type: string
+          minLength: 1
+          format: uuid
+      required:
+        - code
+        - phone_code
+    RefreshToken:
+      type: string
+      minLength: 43
+      maxLength: 43
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    Token:
+      type: object
+      additionalProperties: false
+      properties:
+        access_token:
+          type: string
+          minLength: 1
+        refresh_token:
+          $ref: '#/components/schemas/RefreshToken'
+        token_type:
+          type: string
+          enum:
+            - Bearer
+        expires_in:
+          type: integer
+          minimum: 1
+        scope:
+          type: string
+      required:
+        - access_token
+        - refresh_token
+        - token_type
+        - expires_in
+        - scope
+    Success:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - SUCCESS
+        access_token:
+          type: string
+          minLength: 1
+        refresh_token:
+          $ref: '#/components/schemas/RefreshToken'
+        token_type:
+          type: string
+          enum:
+            - Bearer
+        expires_in:
+          type: integer
+          minimum: 1
+        scope:
+          type: string
+      required:
+        - status
+        - access_token
+        - refresh_token
+        - token_type
+        - expires_in
+        - scope
+    Selection:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - TENANT_SELECTION_REQUIRED
+        tenants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              tenant_id:
+                type: string
+                minLength: 1
+                format: uuid
+              tenant_name:
+                type: string
+                minLength: 1
+            required:
+              - tenant_id
+              - tenant_name
+          minItems: 1
+      required:
+        - status
+        - tenants
+    Binding:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - BINDING_REQUIRED
+      required:
+        - status
+    AuthState:
+      type: object
+      additionalProperties: false
+      properties:
+        account:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  minLength: 1
+                version:
+                  type: integer
+                  minimum: 1
+              required:
+                - status
+                - version
+            - $ref: '#/components/schemas/Guarded'
+        tenant:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  minLength: 1
+                version:
+                  type: integer
+                  minimum: 1
+              required:
+                - status
+                - version
+            - $ref: '#/components/schemas/Guarded'
+        membership:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  minLength: 1
+                version:
+                  type: integer
+                  minimum: 1
+              required:
+                - status
+                - version
+            - $ref: '#/components/schemas/Guarded'
+        entitlement:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  minLength: 1
+                version:
+                  type: integer
+                  minimum: 1
+                expiresAt:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+              required:
+                - status
+                - version
+                - expiresAt
+            - $ref: '#/components/schemas/Guarded'
+        session:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  minLength: 1
+                idleExpiresAt:
+                  type: integer
+                  minimum: 1
+                absoluteExpiresAt:
+                  type: integer
+                  minimum: 1
+              required:
+                - status
+                - idleExpiresAt
+                - absoluteExpiresAt
+            - $ref: '#/components/schemas/Guarded'
+      required:
+        - account
+        - tenant
+        - membership
+        - entitlement
+        - session
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+      required:
+        - code
+    Guarded:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - BLOCKED
+            - REVOKED
+        operationId:
+          type: string
+          minLength: 1
+      required:
+        - status
+  responses:
+    Wechat400:
+      description: INVALID_WECHAT_REQUEST
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - INVALID_WECHAT_REQUEST
+            required:
+              - code
+    Wechat401:
+      description: INVALID_WECHAT_CODE INVALID_WECHAT_PHONE_CODE INVALID_BINDING_TOKEN INVALID_SESSION
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - INVALID_WECHAT_CODE
+                  - INVALID_WECHAT_PHONE_CODE
+                  - INVALID_BINDING_TOKEN
+                  - INVALID_SESSION
+            required:
+              - code
+    Wechat403:
+      description: WECHAT_ACCESS_DENIED WECHAT_LOGIN_BLOCKED
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - WECHAT_ACCESS_DENIED
+                  - WECHAT_LOGIN_BLOCKED
+            required:
+              - code
+    Wechat409:
+      description: WECHAT_BINDING_CONFLICT
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - WECHAT_BINDING_CONFLICT
+            required:
+              - code
+    Wechat429:
+      description: WECHAT_RATE_LIMITED
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - WECHAT_RATE_LIMITED
+            required:
+              - code
+    Wechat502:
+      description: WECHAT_EXCHANGE_FAILED
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - WECHAT_EXCHANGE_FAILED
+            required:
+              - code
+    Wechat503:
+      description: WECHAT_NOT_CONFIGURED WECHAT_LOGIN_UNAVAILABLE
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum:
+              - no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum:
+                  - WECHAT_NOT_CONFIGURED
+                  - WECHAT_LOGIN_UNAVAILABLE
+            required:
+              - code
+    Failure:
+      description: 拒绝或服务不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
