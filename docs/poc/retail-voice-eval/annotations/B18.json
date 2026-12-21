@@ -2,15 +2,13 @@
   "transcript": "万达店今天电话筹备会确认，净水设备还没到，我周宁自己负责对接工程，明天下午三点前给出到货时间。人员方面还差一名兼职，现有人员的收银培训也没完成，让李明周五下班前分别反馈招聘和培训进度，两个问题都要能单独看结果。",
   "input_hash": "2f7e78f46fb885741c5536abe2416fe3c677a4ce369c94fc059f501c2af76045",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "REMOTE",
     "cards": [
       {
         "category": "新店开业支持",
-        "tags": [
-          "跨部门对接"
-        ],
+        "tags": ["跨部门对接"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "净水设备未到，周宁对接工程并反馈到货时间。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "新店开业支持",
-        "tags": [
-          "招培进度"
-        ],
+        "tags": ["招培进度"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "还缺一名兼职，李明反馈招聘进度。",
         "generate_action": true,
@@ -38,9 +34,7 @@
       },
       {
         "category": "新店开业支持",
-        "tags": [
-          "招培进度"
-        ],
+        "tags": ["招培进度"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "现有人员收银培训未完成，李明反馈培训进度。",
         "generate_action": true,

@@ -2,15 +2,13 @@
   "transcript": "今天现场巡店，午高峰突然来了几个大单，陈芳主动协调出餐，现场没有乱，值得表扬。她还能带着赵敏一起做，讲解也清楚，可以作为储备人才继续观察。这两点只留评价记录，不生成整改，也不安排截止日期。",
   "input_hash": "15ec0d11fa49b92e36479e94cc38d4aa4111e888f6b0caf745f2e127d07c182e",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "人员与梯队",
-        "tags": [
-          "工作状态/正向表扬"
-        ],
+        "tags": ["工作状态/正向表扬"],
         "risk_level": "POSITIVE",
         "summary": "午高峰突遇多个大单，陈芳主动协调出餐，现场保持有序，予以表扬。",
         "generate_action": false,
@@ -19,15 +17,11 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U3"
-        ]
+        "target_refs": ["U3"]
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "储备人才"
-        ],
+        "tags": ["储备人才"],
         "risk_level": "POSITIVE",
         "summary": "陈芳能带赵敏一起操作，讲解清楚，可作为储备人才继续观察。",
         "generate_action": false,
@@ -36,9 +30,7 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U3"
-        ]
+        "target_refs": ["U3"]
       }
     ]
   }

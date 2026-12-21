@@ -18,7 +18,12 @@ request.interceptors.response.use(
 		if (axios.isAxiosError(error)) {
 			const status = error.response?.status
 			if (status === 401) localStorage.removeItem('accessToken')
-			ElMessage.error(status === 401 ? '请登录后重试' : status === 403 ? '暂无操作权限' : '请求失败，请稍后重试')
+			const messages: Record<number, string> = {
+				401: '请登录后重试',
+				403: '暂无操作权限',
+				409: '数据已变化，请重新核对后提交',
+			}
+			ElMessage.error((status && messages[status]) || '请求失败，请稍后重试')
 		}
 		return Promise.reject(error)
 	},

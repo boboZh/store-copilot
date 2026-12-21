@@ -1,7 +1,6 @@
 """模型适配层。调用接口仅接收 messages 和 schema。"""
 
 import asyncio
-import json
 import os
 import time
 from urllib.parse import urlsplit
@@ -12,16 +11,23 @@ from dotenv import load_dotenv
 from dataset import ROOT, encode
 
 
+MODEL_KEYS = {
+    "primary": "TEXT_MODEL_MAJOR",
+    "backup": "TEXT_MODEL_FALLBACK_1",
+    "backup2": "TEXT_MODEL_FALLBACK_2",
+}
+
+
 def configure(role, mock):
     if mock:
         return {"name": "mock-" + role, "provider": "MOCK"}, "", []
     load_dotenv(ROOT.parents[2] / "server" / ".env", override=False, interpolate=False)
     prefix = "EVAL_" + role.upper() + "_"
     env = os.getenv
-    model = env(prefix + "MODEL") or env(
-        "TEXT_MODEL_MAJOR" if role == "primary" else "TEXT_MODEL_FALLBACK"
-    )
-    key = env(prefix + "API_KEY") or env("TEXT-API-KEY") or env("DASHSCOPE_API_KEY")
+    model = env(prefix + "MODEL") or env(MODEL_KEYS[role])
+    if role == "backup" and not model:
+        model = env("TEXT_MODEL_FALLBACK")
+    key = env(prefix + "API_KEY") or env("TEXT_API_KEY") or env("DASHSCOPE_API_KEY")
     url = (env(prefix + "BASE_URL") or env("TEXT_BASE_URL", "")).rstrip("/")
     mode = env(prefix + "FORMAT", "json_schema")
     problems = []
@@ -42,16 +48,13 @@ def configure(role, mock):
         problems.append(prefix + "API_KEY")
     if mode not in ("json_schema", "json_object"):
         problems.append(prefix + "FORMAT")
-    stream = env(prefix + "STREAM", "1")
-    if stream not in ("0", "1"):
-        problems.append(prefix + "STREAM")
     return (
         dict(
             name=model,
             provider="chat.completions",
             url=url,
             format=mode,
-            stream=stream == "1",
+            stream=False,
         ),
         key,
         problems,
@@ -89,9 +92,7 @@ class RequestFailure(Exception):
     pass
 
 
-async def chat(session, config, key, messages, spec):
-    if config["provider"] == "MOCK":
-        return mock_output(messages, spec)
+def request_body(config, messages, spec):
     fmt = {"type": config["format"]}
     if fmt["type"] == "json_schema":
         fmt["json_schema"] = dict(name="retail", strict=True, schema=spec)
@@ -99,11 +100,17 @@ async def chat(session, config, key, messages, spec):
         model=config["name"],
         messages=messages,
         response_format=fmt,
-        stream=config["stream"],
+        stream=False,
     )
-    if config["stream"]:
-        body["stream_options"] = {"include_usage": True}
-    start = time.monotonic()
+    if config.get("enable_thinking") is False:
+        body["enable_thinking"] = False
+    return body
+
+
+async def chat(session, config, key, messages, spec):
+    if config["provider"] == "MOCK":
+        return mock_output(messages, spec)
+    body = request_body(config, messages, spec)
     async with session.post(
         config["url"] + "/chat/completions",
         json=body,
@@ -113,37 +120,29 @@ async def chat(session, config, key, messages, spec):
         if not 200 <= response.status < 300:
             await response.read()
             raise RequestFailure("http_" + str(response.status))
-        if not config["stream"]:
-            data = await response.json(content_type=None)
-            return (
-                data["choices"][0]["message"]["content"] or "",
-                data.get("usage"),
-                None,
-            )
-        usage, first, done = None, None, False
-        content = []
-        async for line in response.content:
-            if not line.startswith(b"data:"):
-                continue
-            payload = line[5:].strip()
-            if payload == b"[DONE]":
-                done = True
-                continue
-            chunk = json.loads(payload)
-            if "error" in chunk:
-                raise RequestFailure("stream_error")
-            if chunk.get("usage"):
-                usage = chunk["usage"]
-            if chunk.get("choices"):
-                delta = chunk["choices"][0]["delta"]
-                if first is None and (
-                    delta.get("content") or delta.get("reasoning_content")
-                ):
-                    first = (time.monotonic() - start) * 1000
-                content.append(delta.get("content") or "")
-        if not done:
-            raise RequestFailure("stream_incomplete")
-        return "".join(content), usage, first
+        data = await response.json(content_type=None)
+        return data["choices"][0]["message"]["content"] or "", data.get("usage"), None
+
+
+def token_usage(usage):
+    if not isinstance(usage, dict):
+        return None
+    counts = {
+        k: usage[k]
+        for k in ("prompt_tokens", "completion_tokens")
+        if type(usage.get(k)) is int
+    }
+    details = usage.get("prompt_tokens_details")
+    cached = details.get("cached_tokens") if isinstance(details, dict) else None
+    if type(cached) is int:
+        counts["cached_tokens"] = cached
+    completion = usage.get("completion_tokens_details")
+    reasoning = usage.get("reasoning_tokens")
+    if isinstance(completion, dict):
+        reasoning = completion.get("reasoning_tokens", reasoning)
+    if type(reasoning) is int and reasoning >= 0:
+        counts["reasoning_tokens"] = reasoning
+    return counts
 
 
 async def invoke(call, timeout, retries, save, previous=None):
@@ -172,7 +171,6 @@ async def invoke(call, timeout, retries, save, previous=None):
             "timeout",
             "network",
             "http_429",
-            "stream_incomplete",
         ) or (error and error.startswith("http_5"))
         more = bool(retryable and len(attempts) < retries)
         attempts.append(
@@ -180,15 +178,7 @@ async def invoke(call, timeout, retries, save, previous=None):
                 ms=(end - before) * 1000,
                 first_ms=first,
                 error=error,
-                usage=(
-                    {
-                        k: usage.get(k)
-                        for k in ("prompt_tokens", "completion_tokens")
-                        if type(usage.get(k)) is int
-                    }
-                    if isinstance(usage, dict)
-                    else None
-                ),
+                usage=token_usage(usage),
                 retry=more,
             )
         )

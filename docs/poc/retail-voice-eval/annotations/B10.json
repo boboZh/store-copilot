@@ -2,15 +2,13 @@
   "transcript": "今天现场抽问，两位同事都说不清桂花米乳的主要卖点，先记录新品介绍的培训缺口，归档就行。经营上让李明安排每天试饮和推荐，下周三复盘顾客接受情况，这个要跟进，别把培训记录和经营行动混成一张卡。",
   "input_hash": "9a49224f6674a57b5edda3768895ec6d6bf0ca32d9ccc79f5cd72aa11c130803",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "人员与梯队",
-        "tags": [
-          "培训缺口"
-        ],
+        "tags": ["培训缺口"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "两位同事说不清新品桂花米乳的主要卖点。",
         "generate_action": false,
@@ -23,9 +21,7 @@
       },
       {
         "category": "产品与库存",
-        "tags": [
-          "新品上架/推销"
-        ],
+        "tags": ["新品上架/推销"],
         "risk_level": "NEUTRAL",
         "summary": "李明安排每天试饮和推荐桂花米乳，下周三复盘顾客接受情况。",
         "generate_action": true,

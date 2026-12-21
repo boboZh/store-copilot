@@ -2,14 +2,12 @@
   "transcript": "有位顾客反映昨晚来取餐的时候，问了两遍订单进度都没人回应，觉得我们态度不好。她说的是昨晚八点左右，我现在还没核实到具体是哪位同事，先不要直接记到王强名下。",
   "input_hash": "a1191cc5370cd2932f93a9054536997ca94164ecf95bd1aa2da9ffdb0ebd76ca",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "客诉反馈",
-        "tags": [
-          "服务态度客诉"
-        ],
+        "tags": ["服务态度客诉"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "顾客反映昨晚20点左右取餐时两次询问进度无人回应，对服务态度不满，涉事人员尚未核实。",
         "free_keywords": []

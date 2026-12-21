@@ -2,15 +2,13 @@
   "transcript": "今天到万达新店看现场，这家店目前还没正式任命店长。试营业前的岗位安排还没定，明天下午五点前需要给出方案，这件事先由我跟进。另外，门头验收还没约上时间，也先记到我这里，我周五下班前联系工程确认。",
   "input_hash": "ee9399985a3316f282a786cdc0a5df8e9b175556d89f56e3c9e32d62922d8750",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "新店开业支持",
-        "tags": [
-          "开业运营辅导"
-        ],
+        "tags": ["开业运营辅导"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "新店尚未任命店长，试营业前岗位安排未定，由周宁跟进并给出方案。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "新店开业支持",
-        "tags": [
-          "跨部门对接"
-        ],
+        "tags": ["跨部门对接"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "门头验收尚未约定时间，周宁联系工程确认。",
         "generate_action": true,

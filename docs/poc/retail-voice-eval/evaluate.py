@@ -8,7 +8,7 @@ import sys
 import aiohttp
 
 from dataset import ROOT, annotations, dataset, digest, parse, read, write
-from providers import chat, configure, invoke
+from providers import MODEL_KEYS, chat, configure, invoke, request_body
 from performance import validate_prices
 from reporting import compare, jsonl, report
 
@@ -70,13 +70,12 @@ def options(argv):
     modes.add_argument("--rescore")
     modes.add_argument("--failed-only")
     modes.add_argument("--compare", nargs=2)
+    parser.add_argument("--no-thinking", action="store_true", help="关闭思考，all 跳过 glm-5.4")
     parser.add_argument("--mock", action="store_true")
     parser.add_argument(
         "--exploratory", action=argparse.BooleanOptionalAction, default=None
     )
-    parser.add_argument(
-        "--model", choices=["primary", "backup", "all"], default="primary"
-    )
+    parser.add_argument("--model", choices=[*MODEL_KEYS, "all"], default="primary")
     parser.add_argument("--workflow", choices=["A", "B"])
     parser.add_argument("--ids")
     parser.add_argument("--limit", type=int)
@@ -103,6 +102,8 @@ def reviewed(answers, sid):
 
 def main(argv=None):
     args = options(argv)
+    if args.no_thinking and (args.resume or args.failed_only or args.rescore or args.compare or args.mock):
+        raise ValueError("--no-thinking 仅用于新建 API 评测，历史任务沿用原思考配置")
     if args.compare:
         return compare(*map(history, args.compare))
     parent = args.resume or args.failed_only or args.rescore
@@ -150,7 +151,14 @@ def main(argv=None):
                 raise ValueError("没有符合条件的历史结果")
         if not args.rescore:
             for role, cfg in meta["models"].items():
+                if cfg.get("stream"):
+                    if args.resume:
+                        raise ValueError("旧流式任务不能原地续跑，请新建非流式评测或使用 --failed-only")
+                    # failed-only 写入新目录，保留原任务的流式快照。
+                    cfg["stream"] = False
                 current, secrets[role], missing = configure(role, meta["mock"])
+                if cfg.get("enable_thinking") is False:
+                    current["enable_thinking"] = False
                 if cfg != current or missing:
                     raise ValueError(f"{role} 配置缺失或与快照不一致")
     else:
@@ -174,15 +182,29 @@ def main(argv=None):
         cases = {i: cases[i] for i in ids}
         answers = {i: answers[i] for i in ids if i in answers}
         models = {}
-        for role in (["primary", "backup"] if args.model == "all" else [args.model]):
-            models[role], secrets[role], missing = configure(role, args.mock)
+        for role in (MODEL_KEYS if args.model == "all" else [args.model]):
+            config, key, missing = configure(role, args.mock)
+            if args.model == "all" and role == "backup2" and not config["name"]:
+                continue
+            if args.no_thinking:
+                if config["name"] == "glm-5.4":
+                    if args.model != "all":
+                        raise ValueError("glm-5.4 不支持关闭思考")
+                    print("跳过", role, "glm-5.4 不支持关闭思考")
+                    continue
+                config["enable_thinking"] = False
+            models[role], secrets[role] = config, key
             if missing:
                 print("缺少或无效配置", *missing)
                 if not args.dry_run:
                     raise ValueError("未发起请求")
+        if not models:
+            raise ValueError("没有可评测的模型")
         prices = read(ROOT / "prices.json")
         validate_prices(prices)
         if args.dry_run:
+            for role, config in models.items():
+                print(role, config["name"] or "未配置")
             print(
                 versions,
                 len(ids),
@@ -225,6 +247,14 @@ def main(argv=None):
         write(path / "inputs.json", cases)
         write(path / "answers.json", answers)
         write(path / "metadata.json", meta)
+    if not args.rescore and not meta["mock"]:
+        # 同一任务的各次尝试共用请求体。仅保存 JSON，不记录鉴权头。
+        prompts = {}
+        for job in meta["jobs"]:
+            case = cases[job["id"]]
+            cfg = meta["models"][job["model"]]
+            prompts[job_id(job)] = request_body(cfg, case["messages"], case["schema"])
+        write(path / "prompts.json", prompts)
     print("MOCK" if meta["mock"] else "API", path, flush=True)
     if args.rescore:
         for record in records:

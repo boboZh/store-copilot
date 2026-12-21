@@ -80,12 +80,12 @@ JSONL 比 Markdown 表格更适合脚本读取，也避免 CSV 中逗号、引�
 
 ### 本批拆卡标准答案
 
-50 条样本共 80 张卡，A 轨 29 张，B 轨 51 张。全部标记为 `reviewed`。标签取自项目根目录 `plan.md` 的预置字典。按可独立跟进的事项拆分，同一事项的补充、纠正合并到原卡，以最终口述为准。评测按事项匹配，忽略顺序，按语义核对摘要。
+50 条样本共 79 张卡，A 轨 28 张，B 轨 51 张。全部标记为 `reviewed`。评分使用独立标注和 `dictionary.json`。原始 samples.jsonl 的历史答案不随复核改写。按可独立跟进的事项拆分，同一事项的补充、纠正合并到原卡，以最终口述为准。评测按事项匹配，忽略顺序，按语义核对摘要。
 
 - `expected.cards[]` 使用 `category`、`tags`、`risk_level`、`summary` 和 `free_keywords` 表示一级分类、二级标签数组、风险、关键事实与自由词。A 轨默认不派单。仅使用“其他”标签时保留 `free_keywords`，缺省等同于空数组。
 - B 轨的 `expected.inspect_mode` 按整段口述判断。卡片用 `generate_action`、`suggested_action_type`、`assignee_ref` 和 `deadline_at` 描述待办建议。7 张仅归档，后三项为空。44 张建议跟进，责任人短编号取自上下文，无法匹配时留空。
 - `deadline_at` 对经营行动计划表示复盘时间，另用 `execution_due_at` 记录明确到日期的执行要求。其他待办使用最终交付期限。日期按东八区当天 23:59:59 补齐，各日“下班前”统一按 21:00 处理。B16 未定复盘日，B23 清纸箱的责任人、冷柜维修的期限分别留空。
-- 复核时请关注风险和类型的判断。本批将 A05 过期及疑似变质原料标为食安红线，A09 冷柜故障未确认原料受损，标为一般异常。B20 和 B25 的流程建议未明确发生违反既有 SOP 的行为，归入“标准与食安 / 其他”，待办类型为 `SOP_SUGGESTION`。B25 的偏甜反馈归入“产品与库存 / 产品口味/品质”。
+- 复核时请关注风险和类型的判断。本批将 A05 过期及疑似变质原料标为食安红线，A09 冷柜故障未确认原料受损，标为一般异常。B20 的流程建议归入“标准与食安 / 其他”，B25 的交班建议归入“其他巡查事项 / 其他”，待办类型均为 `SOP_SUGGESTION`。B25 的偏甜反馈归入“产品与库存 / 产品口味/品质”。
 
 ## 上下文加载规则
 
@@ -187,39 +187,48 @@ dry-run 校验输入、所有标注、Prompt 占位符、标签及价格，列�
 
 Schema cards-v1 由 [dataset.py](dataset.py) 按工作流及人员生成，实例保存在 inputs.json。所有字段必须出现，禁止额外键。A/B 都有 category、tags、risk_level、summary、free_keywords。标签非空且属于该类，其他须附自由词。A 不派单。B 顶层 inspect_mode，每卡增加 generate_action、suggested_action_type、assignee_ref、target_refs、deadline_at、execution_due_at。target_refs 是被评价人集合，和单个执行人分开。归档不派单，类型、执行人和时间为 null。行动计划用 deadline_at 表示复盘，execution_due_at 为 PoC 对 extracted_entities 中执行要求的显式表达。日期用带秒的东八区 ISO 时间。按原话评测 AI 建议，不执行确认下发。
 
-[工作流 A](prompts/v1/A.md) 和 [工作流 B](prompts/v1/B.md) 可复制到 prompts/v2 后用 --prompt v2 回归，保留三个双花括号占位符。plan-v1 为 plan.md §3 预置字典快照，保留各类“其他”，调整后更新 version。上下文只按白名单注入，原文转义后单独放 user。后续 ASR 可在 dataset() 组装前替换 transcript，另建数据集版本与标注，保持原稿独立。
+[工作流 A](prompts/v1/A.md) 和 [工作流 B](prompts/v1/B.md) 可复制到 prompts/v2 后用 --prompt v2 回归，保留三个双花括号占位符。plan-v2 在 plan-v1 的基础上将 A 轨「下架品余量」移至「报损与库存」。A15 同步调整。旧快照的标签归属不同，不能直接用旧字典验证新标注。上下文只按白名单注入，原文转义后单独放 user。后续 ASR 可在 dataset() 组装前替换 transcript，另建数据集版本与标注，保持原稿独立。
+
+### 拆卡粒度与用户确认
+
+- A20 保留两张。已到设备待验收和未到设备待补送有不同的跟进结果。A22 将同一批新员工到岗和培训情况合成一张进度备忘，保留缺员异常及未培训内容。B09 无人时设备常开归能耗，风幕机异响报修归「标准与食安 / 设备维保」。
+- v0.1 以 AI 首次输出计分，用户手动修订不回填模型分数。用户可编辑、补卡、剔除。A20 若只生成一张，用户可保留验收内容，另加补送卡。若希望合并，先把两项事实写入保留卡，再剔除另一张。成功出卡后不提供 AI 重新生成，技术失败重试另计。
+- v0.2 候选功能允许针对选中草稿补充拆卡要求，例如「验收和明天补送分开记」。结合原文和当前草稿预览新结果，用户确认后仅替换选中草稿。取消或失败保留原稿，已确认卡和已派待办不变。
 
 ### 待确认清单
 
 - plan.md 文字称 A 有 24 个预置标签，逐项列出的是 23 个，当前按列出的名称，另加各类“其他”。需确认是否少列一项。
-- A01 的成组交接与 A20、A22 的独立事项如何划分，B14 同一人的两项正向表现是否分卡。B24 已处理事项目前不另建历史卡。
-- A05 已隔离的过期原料与 A09 冷柜异常的红线边界，B20、B25 流程优化选“标准与食安 / 其他”，B21 协调类跟进暂用合规整改，均待确认。
+- A01 的成组交接如何划分，B14 同一人的两项正向表现是否分卡。B24 已处理事项目前不另建历史卡。
+- A05 已隔离的过期原料与 A09 冷柜异常的红线边界，B20 流程优化选“标准与食安 / 其他”，B21 协调类跟进暂用合规整改，均待确认。
 - B15 训练对象与带教者的评价归属，B22 复核人是否需独立提取。无唯一执行人暂留空，多人分工按独立交付拆分。未点名暂不套用确认页店长/筹备期督导兜底，B23 未匹配姓名保持空。
 - 明天或周五下班前暂沿用 21:00，周五前按周五当天结束。B03、B15 多节点取最终交付，经营行动计划分执行和复盘。需确认门店营业时间和是否另记中间节点。
 
 ### 真实模型配置与运行
 
-同名进程变量优先于项目 server/.env。主、备分别使用 EVAL_PRIMARY_、EVAL_BACKUP_ 前缀，以下为配置表。选用自己的可信 HTTPS 业务空间，只填基础路径，程序追加 /chat/completions。不要在地址、模型名或命令行放凭据。不同供应商务必显式分配各自密钥，避免共用回退配置。
+同名进程变量优先于项目 server/.env。主模型、备模型 1、备模型 2 分别使用 EVAL_PRIMARY_、EVAL_BACKUP_、EVAL_BACKUP2_ 前缀，以下为配置表。选用自己的可信 HTTPS 业务空间，只填基础路径，程序追加 /chat/completions。不要在地址、模型名或命令行放凭据。不同供应商务必显式分配各自密钥，避免共用回退配置。
 
 |后缀|取值与缺省行为|
 |---|---|
-|MODEL|主回退 TEXT_MODEL_MAJOR，备回退 TEXT_MODEL_FALLBACK，不把 TEXT_MODEL_AGGREGATION 当备用|
+|MODEL|primary 读取 TEXT_MODEL_MAJOR，backup 读取 TEXT_MODEL_FALLBACK_1（兼容 TEXT_MODEL_FALLBACK），backup2 读取 TEXT_MODEL_FALLBACK_2，不把 TEXT_MODEL_AGGREGATION 当备用|
 |BASE_URL|回退 TEXT_BASE_URL，例如百炼业务空间的 OpenAI 兼容地址，末尾为 /compatible-mode/v1|
-|API_KEY|回退 TEXT-API-KEY，再回退 DASHSCOPE_API_KEY，不复用 ASR 凭据|
+|API_KEY|回退 TEXT_API_KEY，再回退 DASHSCOPE_API_KEY，不复用 ASR 凭据|
 |FORMAT|默认 json_schema 严格模式，确认模型只支持 JSON 对象时可设 json_object|
-|STREAM|默认 1，要求 SSE 和 stream_options.include_usage，0 为非流式|
 
-参照百炼[结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output)和[流式输出](https://help.aliyun.com/zh/model-studio/stream)。模型、地域、思考模式与 JSON Schema 子集的兼容性需按实际部署确认。其他生成参数使用服务端默认值，不自动降级或切备。以下除 dry-run 外会发送文本和上下文，可能计费。请先完成人工审核和 Prompt 检查。
+参照百炼[结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output)。文本拆卡固定发送 `stream: false`，一次接收完整 JSON 后再校验和计分，旧的 `EVAL_*_STREAM` 配置不再生效。模型、地域、思考模式与 JSON Schema 子集的兼容性需按实际部署确认。其他生成参数使用服务端默认值，不自动降级或切备。以下除 dry-run 外会发送文本和上下文，可能计费。请先完成人工审核和 Prompt 检查。
 
 ```bash
 python evaluate.py --dry-run --model all
 python evaluate.py --model primary --ids A25,B22 --retries 0
 python evaluate.py --model backup --workflow B --limit 5
-python evaluate.py --model all --ids A01,A25,B22,B25
+python evaluate.py --model backup2 --workflow B --limit 5
+# 诊断完整响应耗时，单次最多等 60 秒，保持业务目标不变
+python evaluate.py --model all --ids A01,A25,B16,B22,B25 --timeout 60 --retries 0
 python evaluate.py --model all --repeat 3 --concurrency 2 --timeout 10 --retries 1
 ```
 
-默认 primary、全量、一轮、总并发 1、单次超时 10 秒、最多重试一次。超时、网络错误、流中断、429 和 5xx 采用指数退避，最多可配 5 次重试。格式错误保留原文，单独重跑。
+`--model all` 独立评测主模型与备模型 1，配置了备模型 2 时一并评测。Mock 的 all 固定模拟三路。三路各跑 50 条一轮共 150 次业务请求，重试另计。
+
+默认 primary、全量、一轮、总并发 1、单次超时 10 秒、最多重试一次。超时、网络错误、429 和 5xx 采用指数退避，最多可配 5 次重试。格式错误保留原文，单独重跑。
 
 ```bash
 python evaluate.py --resume RUN_ID
@@ -228,7 +237,7 @@ python evaluate.py --rescore RUN_ID --no-exploratory
 python evaluate.py --compare RUN_ID_1 RUN_ID_2
 ```
 
-用实际目录名替换 RUN_ID。历史模式继承源任务的模型、Mock 标记、参数、输入、价格和范围。resume 沿用原标注，按角色、轮次、ID 跳过已写完的记录，勿并行恢复同一目录。failed-only 仅重跑已落盘的 API/JSON/Schema 失败项，新建目录。两者针对真实运行可能付费。进程被杀时尚未收到完整响应的请求可能重复计费。rescore 使用当前独立标注与历史输入，新建目录，不访问 API。compare 离线按相同角色展示两次大类准确率、P95、成本及共同任务的新增/修复错误。禁止跨 Mock/API 或探索/人工口径比较。不同标注、卡片编号或任务集会影响差异判断。
+用实际目录名替换 RUN_ID。旧流式任务可离线重评分，或用 `--failed-only` 在新目录非流式重跑失败项。为避免混合计时，旧流式任务不支持原地续跑。其余历史模式继承源任务的模型、Mock 标记、参数、输入、价格和范围。resume 沿用原标注，按角色、轮次、ID 跳过已写完的记录，勿并行恢复同一目录。failed-only 仅重跑已落盘的 API/JSON/Schema 失败项，新建目录。两者针对真实运行可能付费。进程被杀时尚未收到完整响应的请求可能重复计费。rescore 使用当前独立标注与历史输入，新建目录，不访问 API。compare 离线按相同角色展示两次大类准确率、P95、成本及共同任务的新增/修复错误。禁止跨 Mock/API 或探索/人工口径比较。不同标注、卡片编号或任务集会影响差异判断。
 
 ### 报告与指标
 
@@ -238,13 +247,43 @@ results/ 已忽略。metadata.json 记录参数、版本与哈希，inputs.json 
 - 摘要小写去标点后取连续双字符集合，Dice = 2 × 交集大小 / 两集合大小之和。低于 0.20 无边，用 SciPy 最大权一对一匹配，不使用类别、标签、人员或日期。低于 0.35 或比同行/列其他候选优势小于 0.08 的配对仍计分并标 uncertain。未配对双方分别为漏拆、多拆，多拆与已配对或更早多拆摘要相似度 ≥ 0.85 另计疑似重复。以上是可调整的启发式参数，非验收门槛。复查 matrix、pairs、missing、extra 和原文，特别注意同义改写、合卡、数字、否定、事实遗漏与幻觉。摘要及自由词语义不自动判分。
 - 数量完全正确率为卡数相同的有效输出次数 / 计分请求数。卡片 P、R 分别为配对数除以预测、标准卡数。标签以每对卡的标签集合交集累计命中，分母分别累计预测、标准标签数。F1 = 2 × 命中 / (预测数 + 标准数)。overall 标签含多拆、漏拆，matched 仅配对。均微平均。
 - 分类、风险、B 轨生单判断/类型/执行人/执行截止 due/复盘 review_at/评价对象的准确率为完全一致数 / 适用数。双方皆空跳过，单边为空计错，false 是有效判断。matched 只计配对，overall 另将漏卡非空字段计错，多拆由 Precision 反映。各类按标准类别分母。巡查方式按 B 轨计分请求逐段比较。
-- 单调时钟记录每次请求至完整接收的 attempt_ms，first_ms 为首个非空思考或正文增量，非流式未知。latency_ms 为业务总耗时，含重试、退避，排除并发排队，恢复时累加已存尝试耗时，不计停机。失败与超时仍参与，分位点用最近秩法。failed 为最终失败，failed_attempts 包含重试前失败。
-- prices.json 默认空。按模型名配置 currency 与 tiers，每档按 max_input 上限递增，最后可用 null 无上限。首个命中档对整次计费，fixed 为可选单次固定费，input、output 为每百万 Token 价格。示意结构仅用于测试，不能用作报价。
+- 单调时钟记录每次请求至完整接收的 attempt_ms，新任务的 first_ms 固定为空。latency_ms 为业务总耗时，含重试、退避，排除并发排队，恢复时累加已存尝试耗时，不计停机。失败与超时仍参与，分位点用最近秩法。failed 为最终失败，failed_attempts 包含重试前失败。
 
-```json
-{"mock-example":{"currency":"TEST","tiers":[{"max_input":null,"input":1,"output":2,"fixed":0}]}}
+### 关闭思考的对照评测
+
+新建评测默认沿用服务端思考设置。追加 `--no-thinking` 会在非流式请求体中发送 `enable_thinking: false`。根据[百炼思考模式说明](https://help.aliyun.com/zh/model-studio/deep-thinking)，当前两款 Qwen 支持关闭，glm-5.4 仅支持思考模式，all 会跳过它，单独指定时会提示不支持。历史任务继承快照中的思考设置。未返回推理 Token 时记为未知。
+
+```bash
+python evaluate.py --model all --ids A01,A25,B16,B22,B25 --timeout 60 --retries 0 --no-thinking
 ```
 
-Token 总量和均值按全部尝试，coverage 给出有用量的次数及总次数，observed 为已知小计。缺用量或价格则对应总成本未知。平均费用为总成本 / 尝试次数，每千次预估为总成本 / 业务请求数 × 1000，另列分轮成本。缓存优惠等特殊规则需扩展 performance.py。
+### 完整响应诊断
+
+上面的五样本诊断命令只将本次超时调到 60 秒，关闭重试。项目目标见 [plan.md](../../../plan.md#L320)。每个模型单独用最近秩法计算业务 P95，只有 5 条时取最大值。超时记录反映客户端等待时间，无法据此推算模型最终完成时间。response_ms 只统计成功收到完整响应的尝试。
+
+真实请求发出前，运行目录中的 prompts.json 按「角色_轮次_样本 ID」保存完整请求体，包括展开后的 system、user 消息及实际 response_format，不含鉴权头。重试共用同一份提示词。提示词可能包含门店上下文和原文，请按原始数据管理。报告的逐次诊断表列出耗时和输入、输出、推理 Token。reasoning_tokens 优先读取 completion_tokens_details 中的值，兼容 usage 下的同名字段。缺失时记为未知，返回 0 时保留 0。推理用量不重复计费，不记录思维链正文。
+
+### 模型价格与成本估算
+
+按 2026-12-21 提供的模型广场截图，`prices.json` 采用在线调用原价，单位为人民币元 / 百万 Token。Qwen3.7-Plus 只提供了输入 ≤ 256K 的档位，按 256 × 1024 Token 计算，超出后成本未知。
+
+| 模型 | 输入 | 缓存命中输入 | 输出 |
+| --- | ---: | ---: | ---: |
+| qwen3.8-flash | 0.8 | 0.1 | 2.7 |
+| qwen3.7-plus | 2 | 0.4 | 8 |
+| glm-5.4 | 8 | 2 | 28 |
+
+截图中 Plus 在线限时八折对应 1.6 / 0.32 / 6.4，未标明到期时间，默认不套用。以下特殊价格仅供参考，Batch 两列按输入 / 输出列示。
+
+| 模型 | Batch File | Batch Chat 限时五折后 | 5 分钟显式缓存创建原价 | 显式缓存命中原价 |
+| --- | ---: | ---: | ---: | ---: |
+| qwen3.8-flash | 0.4 / 1.35 | 0.4 / 1.35 | 1.25 | 0.1 |
+| qwen3.7-plus | 1 / 4 | 1 / 4 | 2.5 | 0.2 |
+
+Plus 显式缓存创建与命中限时八折后为 2 和 0.16。GLM 的 Web Search 为 4 元 / 千次，Code Interpreter、Web Extractor 和 Web Fetch 限时免费。评测未使用这些工具。
+
+按模型名配置 currency 与 tiers，每档按 max_input 上限递增，最后可用 null 表示无限制。按完整输入量选首个命中档，fixed 为可选单次固定费。仅对 usage.prompt_tokens_details.cached_tokens 指明的输入部分使用 cached_input，缺少命中明细或缓存单价时按普通输入价估算。输出按 output 计费。
+
+Token 总量和均值按全部尝试，coverage 给出有用量的次数及总次数，observed 为已知小计。缺用量或价格则对应总成本未知。平均费用为总成本 / 尝试次数，每千次预估为总成本 / 业务请求数 × 1000，另列分轮成本。
 
 只观察 overall.category ≥ 95% 与业务 P95 ≤ 8 秒。M0 为模拟文本，未完成审核、请求失败、配对存疑或覆盖不足时不判通过。真实验收另需 50～100 条真实业务语料，不能外推到 ASR 或完整链路。

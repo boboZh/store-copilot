@@ -2,14 +2,12 @@
   "transcript": "大杯杯盖现在只剩两袋，按今天中午这个速度，可能撑不到晚高峰。小杯杯盖还有很多，缺的是大杯的，麻烦店长关注一下补货。",
   "input_hash": "ec071dc43dd92b8a84d1fff2e9f950dde324f862821e593d06828062fc0b8e7b",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "报损与库存",
-        "tags": [
-          "库存告急/缺货"
-        ],
+        "tags": ["库存告急/缺货"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "大杯杯盖仅剩两袋，按午间用量可能撑不到晚高峰，请店长关注补货。小杯杯盖充足。",
         "free_keywords": []

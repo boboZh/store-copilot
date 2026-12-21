@@ -2,15 +2,13 @@
   "transcript": "今天到人民路店现场巡查，先记几个事。冷藏柜里有一盒已经过期的鲜奶，还和正常原料放在一起，李明今天中午十二点前完成隔离和排查。后仓的新旧纸杯顺序也放反了，王强今天下班前整理好。新品桂花米乳有顾客说偏甜，但目前只是口味反馈，不是食安客诉，让李明汇总一周意见，下周三复盘。陈芳今天高峰主动补位，值得表扬，只留记录。还有，我想提个交接流程优化建议，把晚班缺货情况放到交班时统一核对，这条由我整理，下周三前提到建议池。哦，补充一下，鲜奶过期的是一盒，不是整箱，别把数量记大了。",
   "input_hash": "6297f0a02e6b2e1b9093c36ddc019738fa6498a050f74b621eedf394a507fc68",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "效期/食安红线"
-        ],
+        "tags": ["效期/食安红线"],
         "risk_level": "FOOD_SAFETY_REDLINE",
         "summary": "冷藏柜内一盒过期鲜奶与正常原料混放，李明须隔离并排查。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "标准与食安",
-        "tags": [
-          "先进先出(FIFO)"
-        ],
+        "tags": ["先进先出(FIFO)"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "后仓新旧纸杯摆放顺序颠倒，王强按先进先出整理。",
         "generate_action": true,
@@ -38,9 +34,7 @@
       },
       {
         "category": "产品与库存",
-        "tags": [
-          "产品口味/品质"
-        ],
+        "tags": ["产品口味/品质"],
         "risk_level": "NEUTRAL",
         "summary": "有顾客反映新品桂花米乳偏甜，李明需汇总一周口味反馈，下周三复盘。",
         "generate_action": true,
@@ -53,9 +47,7 @@
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "工作状态/正向表扬"
-        ],
+        "tags": ["工作状态/正向表扬"],
         "risk_level": "POSITIVE",
         "summary": "陈芳高峰主动补位，予以表扬。",
         "generate_action": false,
@@ -64,21 +56,14 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U3"
-        ]
+        "target_refs": ["U3"]
       },
       {
-        "category": "标准与食安",
-        "tags": [
-          "其他"
-        ],
+        "category": "其他巡查事项",
+        "tags": ["其他"],
         "risk_level": "NEUTRAL",
         "summary": "周宁拟在交班时统一核对晚班缺货情况，需整理建议并提交建议池。",
-        "free_keywords": [
-          "流程优化",
-          "晚班缺货交接"
-        ],
+        "free_keywords": ["流程优化", "晚班缺货交接"],
         "generate_action": true,
         "suggested_action_type": "SOP_SUGGESTION",
         "assignee_ref": "S1",

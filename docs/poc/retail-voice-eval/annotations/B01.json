@@ -2,15 +2,13 @@
   "transcript": "今天到人民路店现场看了一圈，操作台下面有两盒已经过期的奶油，还和在用原料放在一起。李明今天中午十二点前完成隔离和全面排查，提交处理说明。另外，赵敏发现问题后主动停用了这批原料，这一点做得好，单独表扬记录，不用给她派任务。",
   "input_hash": "8baab6c9bb12ccfc8bc43d184159626210574d032247101bcbb5ff3b430548b9",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "效期/食安红线"
-        ],
+        "tags": ["效期/食安红线"],
         "risk_level": "FOOD_SAFETY_REDLINE",
         "summary": "操作台下两盒过期奶油与在用原料混放，李明须隔离、全面排查并提交处理说明。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "工作状态/正向表扬"
-        ],
+        "tags": ["工作状态/正向表扬"],
         "risk_level": "POSITIVE",
         "summary": "赵敏发现问题后主动停用该批原料，予以表扬。",
         "generate_action": false,
@@ -34,9 +30,7 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U4"
-        ]
+        "target_refs": ["U4"]
       }
     ]
   }

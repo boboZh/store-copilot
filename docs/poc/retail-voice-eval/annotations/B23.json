@@ -2,15 +2,13 @@
   "transcript": "今天现场巡店，门口堆着几箱空纸箱，麻烦小刘明天清走，我只知道大家这么叫他，系统里是哪位我没核实，先别随便匹配。还有，冷柜门封条松了，让王强联系维修，什么时候能修好还不知道，先把这个未确定的时间留给确认页补。",
   "input_hash": "62b477bce39604f39d42458133020b0e65e2a264547743e11f1aa13b10dd940b",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "周日清/卫生"
-        ],
+        "tags": ["周日清/卫生"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "门口堆放几箱空纸箱，请小刘明天清走，人员身份待核实。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "标准与食安",
-        "tags": [
-          "设备维保"
-        ],
+        "tags": ["设备维保"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "冷柜门封条松动，王强需联系维修，修复时间未定。",
         "generate_action": true,

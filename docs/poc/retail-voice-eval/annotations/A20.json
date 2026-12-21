@@ -2,23 +2,19 @@
   "transcript": "万达新店今天收到了两台咖啡机和六箱纸杯，咖啡机外包装完好，还没通电验收。原计划一起到的净水设备没送到，送货师傅说要明天补送。",
   "input_hash": "e4e28ca28c1de34b82a1c3bf9f9d4ab111de93bc5197ba6c532ceca7f86b8b1e",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "新店筹备",
-        "tags": [
-          "物料/设备到货"
-        ],
+        "tags": ["物料/设备到货"],
         "risk_level": "NEUTRAL",
         "summary": "万达新店已收到两台咖啡机和六箱纸杯，咖啡机外包装完好，尚未通电验收。",
         "free_keywords": []
       },
       {
         "category": "新店筹备",
-        "tags": [
-          "物料/设备到货"
-        ],
+        "tags": ["物料/设备到货"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "净水设备未按计划同批送达，送货方说明天补送。",
         "free_keywords": []

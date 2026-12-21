@@ -2,21 +2,16 @@
   "transcript": "今天现场巡店，物业通知下周三上午检修电梯，送货可能受影响，让李明周五前和配送方确认到货安排。另外，门店和物业的紧急联系人名单还是旧版，陈芳明天下班前核对更新。先作为其他巡查事项记录，不要归成设备已经发生故障。",
   "input_hash": "25f1a382d3a34de74edc9f89511fa93fe04f5e971d76280d6257a3333db0ba1a",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "其他巡查事项",
-        "tags": [
-          "其他"
-        ],
+        "tags": ["其他"],
         "risk_level": "NEUTRAL",
         "summary": "下周三上午物业检修电梯可能影响送货，李明与配送方确认到货安排。",
-        "free_keywords": [
-          "物业检修",
-          "配送协调"
-        ],
+        "free_keywords": ["物业检修", "配送协调"],
         "generate_action": true,
         "suggested_action_type": "COMPLIANCE_FIX",
         "assignee_ref": "U1",
@@ -26,14 +21,10 @@
       },
       {
         "category": "其他巡查事项",
-        "tags": [
-          "其他"
-        ],
+        "tags": ["其他"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "门店和物业的紧急联系人名单仍为旧版，陈芳核对更新。",
-        "free_keywords": [
-          "紧急联系人"
-        ],
+        "free_keywords": ["紧急联系人"],
         "generate_action": true,
         "suggested_action_type": "COMPLIANCE_FIX",
         "assignee_ref": "U3",

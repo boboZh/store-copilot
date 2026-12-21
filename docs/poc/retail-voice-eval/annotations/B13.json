@@ -2,15 +2,13 @@
   "transcript": "现场发现旧版礼盒已经下架，但后仓还有七盒，让李明这周五前反馈清库安排，我们下周三再复盘处理结果。还有，前台两个价签仍然是旧版礼盒的，王强今天下班前撤下并检查一遍其他价签。",
   "input_hash": "d9532a2d2ad834a36372dcc53cecab2499b7ad6d9664290542fd95822e3c9a81",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "产品与库存",
-        "tags": [
-          "下架清库"
-        ],
+        "tags": ["下架清库"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "旧版礼盒已下架，后仓余7盒，李明周五前反馈清库安排，下周三复盘处理结果。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "标准与食安",
-        "tags": [
-          "陈列规范"
-        ],
+        "tags": ["陈列规范"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "前台仍有两个旧版礼盒价签，王强撤下并检查其他价签。",
         "generate_action": true,

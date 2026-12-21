@@ -2,14 +2,12 @@
   "transcript": "李明，我今天早班已经把前台和操作台清理好了，外卖打包袋放在收银台下面第二层。下午接班的时候看一下，保温柜里的两盘面包是九点半补进去的，别跟后面新出的混了。",
   "input_hash": "399523169c36b3a9c395145b02b7bc2dafa197b10c9936997e80558e02d3a32c",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "日常交接",
-        "tags": [
-          "班次交接"
-        ],
+        "tags": ["班次交接"],
         "risk_level": "NEUTRAL",
         "summary": "早班已清理前台和操作台，外卖打包袋在收银台下第二层。李明下午接班时须将保温柜内09:30补入的两盘面包与后续出炉的分开。",
         "free_keywords": []

@@ -2,15 +2,13 @@
   "transcript": "今天现场聊下来，李明最近能根据高峰调整岗位，这方面有进步，记录表扬。赵敏独立打包还是容易漏东西，让王强带她练习，周五下班前完成演练。另外，陈芳说连续上晚班有点吃不消，让李明明天和她沟通排班，周五给我反馈，不要直接判断她要离职。",
   "input_hash": "32cc94ed2cb4510dc45176d0d7105a5101438dd532c2041b5ccea5a8094353cf",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "人员与梯队",
-        "tags": [
-          "排班调度能力"
-        ],
+        "tags": ["排班调度能力"],
         "risk_level": "POSITIVE",
         "summary": "李明能根据高峰调整岗位，排班调度能力有进步，予以表扬。",
         "generate_action": false,
@@ -19,15 +17,11 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U1"
-        ]
+        "target_refs": ["U1"]
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "团队带教"
-        ],
+        "tags": ["团队带教"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "赵敏独立打包容易遗漏，王强带她完成打包演练。",
         "generate_action": true,
@@ -36,15 +30,11 @@
         "deadline_at": "2026-12-18T21:00:00+08:00",
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U4"
-        ]
+        "target_refs": ["U4"]
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "人员稳定/流失风险"
-        ],
+        "tags": ["人员稳定/流失风险"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "陈芳反映连续上晚班吃不消，李明明天与她沟通排班，周五反馈。",
         "generate_action": true,
@@ -53,9 +43,7 @@
         "deadline_at": "2026-12-18T23:59:59+08:00",
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U3"
-        ]
+        "target_refs": ["U3"]
       }
     ]
   }

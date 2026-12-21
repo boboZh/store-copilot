@@ -2,15 +2,13 @@
   "transcript": "今天现场复查，前几天那批过期奶油已经全部处理完，不要再新开一次食安整改。现在需要跟进的是后仓地面有积水，让李明今天下班前处理。另外，新品试饮安排还没落实，让他十二月十八日前启动，十二月二十三日和我复盘效果。",
   "input_hash": "b229aa0d7709412a2ff17f6e3284137ca238d6aaf311585d9d53d6c2b4bbae2a",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "周日清/卫生"
-        ],
+        "tags": ["周日清/卫生"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "后仓地面有积水，李明需处理。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "产品与库存",
-        "tags": [
-          "新品上架/推销"
-        ],
+        "tags": ["新品上架/推销"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "新品试饮尚未落实，李明12月18日前启动，12月23日复盘效果。",
         "generate_action": true,

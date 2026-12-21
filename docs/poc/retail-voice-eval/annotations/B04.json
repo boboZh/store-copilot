@@ -2,15 +2,13 @@
   "transcript": "我在店里看到价签和商品位置对不上，陈芳今天下午两点前逐个核对。刚才高峰时段只有一台收银机在用，排队到了门口，李明这周五前调整高峰岗位安排，下周三我们复盘排队有没有改善。",
   "input_hash": "f2490a50f5080572b162e47f30b214c16f3e8e738bb6722149df09438cc589cd",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "陈列规范"
-        ],
+        "tags": ["陈列规范"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "价签与商品位置不符，陈芳逐个核对。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "标准与食安",
-        "tags": [
-          "出餐/收银效率"
-        ],
+        "tags": ["出餐/收银效率"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "高峰仅一台收银机在用，队伍排到门口。李明周五前调整高峰岗位，下周三复盘排队改善情况。",
         "generate_action": true,

@@ -82,6 +82,30 @@ def jsonl(path, rows):
     tmp.replace(path)
 
 
+def diagnostics(path, predictions):
+    lines = ["", "## 逐次请求诊断", ""]
+    if (path / "prompts.json").exists():
+        lines.extend(["[完整提示词和请求体](prompts.json) 按模型角色、轮次、样本 ID 查询。", ""])
+    lines.extend([
+        "业务 P95 含失败及重试，8 秒为项目目标。超时耗时只表示等到取消所用的时间。"
+        "response_ms 仅统计完整接收的成功调用。推理 Token 属于输出，未返回的用量显示为 —。",
+        "",
+        "|模型角色|轮次|样本|尝试|状态|耗时 (ms)|输入 Token|输出 Token|推理 Token|",
+        "|---|---:|---|---:|---|---:|---:|---:|---:|",
+    ])
+    for row in predictions:
+        for index, attempt in enumerate(row["attempts"], 1):
+            usage = attempt["usage"] or {}
+            values = [
+                row["model"], row["round"], row["id"], index,
+                attempt["error"] or "成功", f'{attempt["ms"]:.1f}',
+                usage.get("prompt_tokens", "—"), usage.get("completion_tokens", "—"),
+                usage.get("reasoning_tokens", "—"),
+            ]
+            lines.append("|" + "|".join(map(str, values)) + "|")
+    return lines
+
+
 def report(path, meta, cases, answers, predictions):
     rows = [
         score(p, cases[p["id"]], answers.get(p["id"]), meta["exploratory"])
@@ -159,6 +183,7 @@ def report(path, meta, cases, answers, predictions):
             )
             + "|"
         )
+    lines.extend(diagnostics(path, predictions))
     for role, data in summary.items():
         groups = {k: v for k, v in data.items() if k != "round_cost"}
         main = groups["all"]

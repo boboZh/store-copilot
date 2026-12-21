@@ -2,15 +2,13 @@
   "transcript": "我现在在人民路店后仓，新到的牛奶放在外侧，早到的反而压在里面，让王强今天下班前按先进先出重新整理。另一个问题是面粉直接放在地上，陈芳今天下午三点前把它们移到货架上，这两件事分开跟进。",
   "input_hash": "e82c857092e373373151db3706847e88f03c0b205d3ad7dd2360e91a4b065477",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "先进先出(FIFO)"
-        ],
+        "tags": ["先进先出(FIFO)"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "后仓新到牛奶放在外侧，早到的压在里面，王强按先进先出重新整理。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "标准与食安",
-        "tags": [
-          "产品存储合规"
-        ],
+        "tags": ["产品存储合规"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "面粉直接放在地上，陈芳需将其移至货架。",
         "generate_action": true,

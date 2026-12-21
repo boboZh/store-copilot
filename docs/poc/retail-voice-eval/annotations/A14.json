@@ -2,14 +2,12 @@
   "transcript": "榴莲味曲奇这周一直卖得慢，其他口味都补过两次了，它还剩第一批的十几盒。有顾客说味道太重，也有人嫌价格高，先留个动销反馈。",
   "input_hash": "500dbd00badfec17eca3d62961554df6642340e4d0930e52bc4bf3d86dffefa1",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "产品与动销反馈",
-        "tags": [
-          "滞销/难卖"
-        ],
+        "tags": ["滞销/难卖"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "榴莲味曲奇本周动销慢，首批还剩十几盒，其他口味已补两次。顾客提到味道重、价格高。",
         "free_keywords": []

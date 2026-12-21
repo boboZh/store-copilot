@@ -24,10 +24,12 @@ def charge(usage, pricing):
         return None
     for tier in pricing["tiers"]:
         if tier["max_input"] is None or n <= tier["max_input"]:
-            return (
-                tier.get("fixed", 0)
-                + (n * tier["input"] + m * tier["output"]) / 1_000_000
-            )
+            cached = usage.get("cached_tokens", 0)
+            if type(cached) is not int or not 0 <= cached <= n:
+                return None
+            input_cost = (n - cached) * tier["input"]
+            input_cost += cached * tier.get("cached_input", tier["input"])
+            return tier.get("fixed", 0) + (input_cost + m * tier["output"]) / 1_000_000
     return None
 
 
@@ -37,6 +39,7 @@ def performance(rows, pricing):
     total = sum(fees) if fees and None not in fees else None
     result = dict(
         latency_ms=distribution([r["latency_ms"] for r in rows]),
+        response_ms=distribution([a["ms"] for a in attempts if not a["error"]]),
         attempt_ms=distribution([a["ms"] for a in attempts]),
         first_ms=distribution(
             [a["first_ms"] for a in attempts if a["first_ms"] is not None]
@@ -50,7 +53,7 @@ def performance(rows, pricing):
         per_attempt=total / len(fees) if total is not None else None,
         per_1000=total * 1000 / len(rows) if total is not None else None,
     )
-    for key in ("prompt_tokens", "completion_tokens"):
+    for key in ("prompt_tokens", "completion_tokens", "reasoning_tokens"):
         counts = [(a["usage"] or {}).get(key) for a in attempts]
         known = [n for n in counts if n is not None]
         result[key] = dict(
@@ -79,7 +82,7 @@ def validate_prices(prices):
                 if upper <= previous:
                     raise ValueError
                 previous = upper
-                for v in (tier["input"], tier["output"], tier.get("fixed", 0)):
+                for v in (tier["input"], tier["output"], tier.get("cached_input", 0), tier.get("fixed", 0)):
                     if type(v) not in (float, int) or v < 0 or not math.isfinite(v):
                         raise ValueError
         except (ValueError, KeyError, TypeError):

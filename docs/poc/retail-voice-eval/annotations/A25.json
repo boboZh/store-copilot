@@ -2,32 +2,26 @@
   "transcript": "交接一下，晚班用的纸袋我已经补满了。对了，二号收银机今天又卡了两次，重启以后暂时正常。还有一位顾客说新品太甜，这是口味建议，他没有投诉，也没要求退款。嗯，纸袋补满的是小号，大号还差一包。",
   "input_hash": "ac83b87ea94e6de7268a5e0e60191ec1e6d6f525e1aba3fa6f6750074f02b9eb",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "日常交接",
-        "tags": [
-          "物资/备料提醒"
-        ],
+        "tags": ["物资/备料提醒"],
         "risk_level": "NEUTRAL",
         "summary": "晚班小号纸袋已补满，大号还差一包。",
         "free_keywords": []
       },
       {
         "category": "设备与现场异常",
-        "tags": [
-          "收银/IT 故障"
-        ],
+        "tags": ["收银/IT 故障"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "二号收银机今天卡顿两次，重启后暂时正常。",
         "free_keywords": []
       },
       {
         "category": "产品与动销反馈",
-        "tags": [
-          "新品顾客反馈"
-        ],
+        "tags": ["新品顾客反馈"],
         "risk_level": "NEUTRAL",
         "summary": "一位顾客觉得新品偏甜，仅提口味建议，未投诉或要求退款。",
         "free_keywords": []

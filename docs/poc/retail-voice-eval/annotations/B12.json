@@ -2,15 +2,13 @@
   "transcript": "我今天到店试了原味吐司，口感比标准样偏干，让李明明天上午十点前核查制作过程，反馈原因。大杯杯盖也快断货了，陈芳今天下午两点前确认补货到店时间。这是两个问题，不要把杯盖缺货当成吐司品质的原因。",
   "input_hash": "04ed0d5a6b08726491aca1bf895164312c9314a2aa7e5bf1cc00571780962227",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "产品与库存",
-        "tags": [
-          "产品口味/品质"
-        ],
+        "tags": ["产品口味/品质"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "原味吐司比标准样偏干，李明核查制作过程并反馈原因。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "产品与库存",
-        "tags": [
-          "订货/缺货"
-        ],
+        "tags": ["订货/缺货"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "大杯杯盖快断货，陈芳确认补货到店时间。",
         "generate_action": true,

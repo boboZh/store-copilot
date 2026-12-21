@@ -2,14 +2,12 @@
   "transcript": "今天盘点原味曲奇，系统上是二十四盒，实际数出来只有二十一盒。我和陈芳又各数了一遍，还是少三盒，暂时没找到原因，先记个盘点差异。",
   "input_hash": "56bdffd6cb1e4df745e565da9bcc02813afd3b4b5982965806461c94332d4e7e",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "报损与库存",
-        "tags": [
-          "盘点差异"
-        ],
+        "tags": ["盘点差异"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "原味曲奇账面24盒，实盘21盒，两人复点后仍少3盒，原因未明。",
         "free_keywords": []

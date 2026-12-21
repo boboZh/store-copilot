@@ -2,14 +2,12 @@
   "transcript": "晚班注意一下，明天早班要用的纸杯还在后仓右手边，没搬到前台。奶茶杯盖已经补满了，吸管还差一盒，交班前记得补一下。",
   "input_hash": "c9b9f09b23ead1e92301fb56efd762282c0d0da1da4a86ea1846d12b874e24d5",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "日常交接",
-        "tags": [
-          "物资/备料提醒"
-        ],
+        "tags": ["物资/备料提醒"],
         "risk_level": "NEUTRAL",
         "summary": "明早用的纸杯仍在后仓右侧，尚未搬到前台。奶茶杯盖已满，晚班交班前还需补一盒吸管。",
         "free_keywords": []

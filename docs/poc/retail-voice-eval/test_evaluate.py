@@ -9,7 +9,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 import evaluate
 from dataset import ROOT, annotations, dataset, encode, parse, read, write
 from performance import distribution, performance, charge
-from providers import chat, invoke, RequestFailure
+from providers import chat, invoke, RequestFailure, token_usage
 from scoring import score, ratios, align
 
 
@@ -37,7 +37,17 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(len(self.cases), 50)
         self.assertEqual(len(self.answers), 50)
         self.assertEqual(
-            sum(len(a["expected"]["cards"]) for a in self.answers.values()), 80
+            sum(len(a["expected"]["cards"]) for a in self.answers.values()), 79
+        )
+
+    def test_reviewed_card_boundaries(self):
+        tags = self.cases["A15"]["tags"]
+        self.assertEqual([k for k, v in tags.items() if "下架品余量" in v], ["报损与库存"])
+        self.assertEqual(len(self.answers["A20"]["expected"]["cards"]), 2)
+        self.assertEqual(len(self.answers["A22"]["expected"]["cards"]), 1)
+        self.assertEqual(
+            [card["tags"] for card in self.answers["B09"]["expected"]["cards"]],
+            [["能耗/维修异常"], ["设备维保"]],
         )
 
     def test_context(self):
@@ -154,6 +164,82 @@ class EvaluationTests(unittest.TestCase):
     def test_percentile(self):
         self.assertEqual(distribution(range(1, 51))["p95"], 48)
 
+    def test_model_prices(self):
+        prices = read(ROOT / "prices.json")
+        usage = token_usage(dict(
+            prompt_tokens=1000, completion_tokens=100,
+            prompt_tokens_details={"cached_tokens": 400},
+        ))
+        self.assertAlmostEqual(charge(usage, prices["qwen3.8-flash"]), 0.00079)
+        self.assertAlmostEqual(charge(usage, prices["glm-5.4"]), 0.0084)
+        plus = prices["qwen3.7-plus"]
+        self.assertAlmostEqual(charge(usage, plus), 0.00216)
+        self.assertIsNone(charge(dict(usage, cached_tokens=1001), plus))
+        self.assertIsNone(charge(dict(usage, prompt_tokens=262145), plus))
+        self.assertAlmostEqual(
+            charge(dict(prompt_tokens=262144, completion_tokens=0), plus), 0.524288
+        )
+
+    def test_diagnostic_usage(self):
+        self.assertEqual(token_usage({"reasoning_tokens": 0})["reasoning_tokens"], 0)
+        self.assertNotIn("reasoning_tokens", token_usage({}))
+        usage = token_usage(dict(
+            prompt_tokens=100, completion_tokens=60,
+            completion_tokens_details={"reasoning_tokens": 40},
+        ))
+        attempt = dict(ms=15000, usage=usage, error=None, first_ms=None)
+        expired = dict(attempt, ms=60000, usage=None, error="timeout")
+        rows = [dict(latency_ms=a["ms"], attempts=[a], error=a["error"])
+                for a in (attempt, expired)]
+        stats = performance(rows, None)
+        self.assertEqual(stats["response_ms"]["p95"], 15000)
+        self.assertEqual(stats["latency_ms"]["p95"], 60000)
+        self.assertEqual(stats["reasoning_tokens"]["coverage"], [1, 2])
+        self.assertEqual(stats["reasoning_tokens"]["observed"], 40)
+        self.assertIsNone(stats["reasoning_tokens"]["total"])
+
+    def test_no_thinking(self):
+        env = dict(TEXT_MODEL_MAJOR="qwen3.8-flash", TEXT_MODEL_FALLBACK_1="qwen3.7-plus",
+                   TEXT_MODEL_FALLBACK_2="glm-5.4", TEXT_API_KEY="fixture",
+                   TEXT_BASE_URL="https://example.invalid/v1")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            evaluate, "RESULTS", Path(tmp)
+        ), patch("providers.load_dotenv"), patch.dict("os.environ", env, clear=True), patch.object(
+            evaluate, "chat", return_value=("{}", None, None)
+        ) as call:
+            path = evaluate.main(["--model", "all", "--ids", "A01", "--no-thinking"])
+            prompts = read(path / "prompts.json")
+            self.assertEqual(set(prompts), {"primary_1_A01", "backup_1_A01"})
+            for body in prompts.values():
+                self.assertIs(body["enable_thinking"], False)
+            evaluate.main(["--resume", path.name])
+            with self.assertRaisesRegex(ValueError, "不支持关闭思考"):
+                evaluate.main(["--model", "backup2", "--no-thinking"])
+            self.assertEqual(call.await_count, 2)
+
+    def test_diagnostic_prompt(self):
+        cfg = dict(provider="chat", name="demo", url="https://example.invalid",
+                   format="json_schema", stream=False)
+        usage = dict(prompt_tokens=100, completion_tokens=60,
+                     completion_tokens_details={"reasoning_tokens": 40})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            evaluate, "RESULTS", Path(tmp)
+        ), patch.object(evaluate, "configure", return_value=(cfg, "test-secret", [])), patch.object(
+            evaluate, "chat", return_value=("{}", usage, None)
+        ) as call:
+            path = evaluate.main(["--ids", "A01", "--timeout", "60", "--retries", "0"])
+            call.assert_awaited_once()
+            self.assertEqual(read(path / "metadata.json")["timeout"], 60)
+            body = read(path / "prompts.json")["primary_1_A01"]
+            self.assertNotIn("enable_thinking", body)
+            self.assertNotIn("test-secret", encode(body))
+            self.assertEqual(body["messages"], self.cases["A01"]["messages"])
+            self.assertEqual(body["response_format"]["json_schema"]["schema"],
+                             self.cases["A01"]["schema"])
+            report = (path / "report.md").read_text()
+            self.assertIn("(prompts.json)", report)
+            self.assertIn("|100|60|40|", report)
+
     def test_cost(self):
         price = dict(
             currency="TEST",
@@ -186,15 +272,14 @@ class EvaluationTests(unittest.TestCase):
             result["latency_ms"], sum(a["ms"] for a in result["attempts"])
         )
 
-    def test_stream(self):
+    def test_complete_response(self):
         session = MagicMock()
         resp = session.post.return_value.__aenter__.return_value
         resp.status = 200
-        resp.content.__aiter__.return_value = [
-            b'data: {"choices":[{"delta":{"content":"{}"}}]}',
-            b'data: {"choices":[],"usage":{"prompt_tokens":12}}',
-            b"data: [DONE]",
-        ]
+        resp.json.return_value = {
+            "choices": [{"message": {"content": "{}"}}],
+            "usage": {"prompt_tokens": 12},
+        }
         cfg = dict(
             provider="chat",
             name="demo",
@@ -205,13 +290,17 @@ class EvaluationTests(unittest.TestCase):
         raw, usage, first = asyncio.run(chat(session, cfg, "", [], {}))
         self.assertEqual(raw, "{}")
         self.assertEqual(usage["prompt_tokens"], 12)
-        self.assertIsNotNone(first)
+        self.assertIsNone(first)
+        body = session.post.call_args.kwargs["json"]
+        self.assertIs(body["stream"], False)
+        self.assertNotIn("stream_options", body)
+        resp.json.assert_awaited_once()
         self.assertTrue(
             session.post.call_args.kwargs["json"]["response_format"]["json_schema"][
                 "strict"
             ]
         )
-        resp.content.__aiter__.return_value = []
+        resp.status = 429
         with self.assertRaises(RequestFailure):
             asyncio.run(chat(session, cfg, "", [], {}))
 
@@ -230,6 +319,36 @@ class EvaluationTests(unittest.TestCase):
             path = evaluate.main(["--mock", "--ids", "A01,B25", "--limit", "1"])
             calls.assert_awaited_once()
             self.assertEqual(read(path / "metadata.json")["ids"], ["B25"])
+
+    def test_numbered_models(self):
+        env = dict(
+            EVAL_PRIMARY_STREAM="1",
+            TEXT_MODEL_MAJOR="main",
+            TEXT_MODEL_FALLBACK="legacy",
+            TEXT_MODEL_FALLBACK_1="first",
+            TEXT_MODEL_FALLBACK_2="second",
+            TEXT_BASE_URL="https://example.invalid/v1",
+            TEXT_API_KEY="fixture",
+        )
+        with patch("providers.load_dotenv"), patch.dict("os.environ", env, clear=True):
+            for role, name in (
+                ("primary", "main"),
+                ("backup", "first"),
+                ("backup2", "second"),
+            ):
+                cfg, key, missing = evaluate.configure(role, False)
+                self.assertEqual((cfg["name"], key, missing), (name, "fixture", []))
+                self.assertIs(cfg["stream"], False)
+                self.assertNotIn(key, encode(cfg))
+            with patch.dict(
+                "os.environ", TEXT_MODEL_FALLBACK_1="", TEXT_MODEL_FALLBACK_2=""
+            ):
+                self.assertEqual(
+                    evaluate.configure("backup", False)[0]["name"], "legacy"
+                )
+                self.assertIn(
+                    "EVAL_BACKUP2_MODEL", evaluate.configure("backup2", False)[2]
+                )
 
     def test_history(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -250,7 +369,7 @@ class EvaluationTests(unittest.TestCase):
                 ]
             )
             self.assertEqual(
-                len((path / "predictions.jsonl").read_text().splitlines()), 8
+                len((path / "predictions.jsonl").read_text().splitlines()), 12
             )
             self.assertIn("MOCK", (path / "report.md").read_text())
             file = next((path / "records").glob("*.json"))
@@ -273,7 +392,7 @@ class EvaluationTests(unittest.TestCase):
                 },
             ):
                 formal = evaluate.main(["--rescore", path.name, "--no-exploratory"])
-            self.assertEqual(len(evaluate.stored(formal)), 4)
+            self.assertEqual(len(evaluate.stored(formal)), 6)
             with self.assertRaises(ValueError):
                 evaluate.main(["--compare", path.name, formal.name])
 

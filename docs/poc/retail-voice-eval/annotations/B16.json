@@ -2,15 +2,13 @@
   "transcript": "今天电话和李明聊了下午客流偏少的问题，准备先试试写字楼方向的试饮邀请，由他负责组织。这个行动计划要跟进，不过复盘是哪天我们还没商量，先留空，等我确认，不要帮我定成今天或者明天。",
   "input_hash": "db910f50853da54cd864b6265ba58ecf0082a57cf81c1e0e90103693276fb318",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "REMOTE",
     "cards": [
       {
         "category": "经营与成本",
-        "tags": [
-          "营收/客流异常"
-        ],
+        "tags": ["营收/客流异常"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "下午客流偏少，李明组织面向写字楼的试饮邀请，复盘日期待督导确认。",
         "generate_action": true,

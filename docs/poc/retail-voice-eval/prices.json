@@ -1,1 +1,20 @@
-{}
+{
+  "qwen3.8-flash": {
+    "currency": "CNY",
+    "tiers": [
+      {"max_input": null, "input": 0.8, "cached_input": 0.1, "output": 2.7}
+    ]
+  },
+  "qwen3.7-plus": {
+    "currency": "CNY",
+    "tiers": [
+      {"max_input": 262144, "input": 2, "cached_input": 0.4, "output": 8}
+    ]
+  },
+  "glm-5.4": {
+    "currency": "CNY",
+    "tiers": [
+      {"max_input": null, "input": 8, "cached_input": 2, "output": 28}
+    ]
+  }
+}

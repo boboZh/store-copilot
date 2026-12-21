@@ -2,15 +2,13 @@
   "transcript": "今天现场看饮品制作，王强漏做了规定的计时步骤，这不是要求改配方，是现有流程没执行到位，明天上午十点前完成纠正并演示一遍。另外，他对计时要求的理解还不清楚，单独记录一个培训缺口，先归档，不额外生成一张培训待办。",
   "input_hash": "d649e2b8c3a08331b7066e71f140c31832e4b54f44367771228b1b1b0d1492f1",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "inspect_mode": "ONSITE",
     "cards": [
       {
         "category": "标准与食安",
-        "tags": [
-          "SOP 执行偏差"
-        ],
+        "tags": ["SOP 执行偏差"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "王强制作饮品时漏做规定的计时步骤，需按现有流程纠正并演示一次。",
         "generate_action": true,
@@ -23,9 +21,7 @@
       },
       {
         "category": "人员与梯队",
-        "tags": [
-          "培训缺口"
-        ],
+        "tags": ["培训缺口"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "王强对饮品制作的计时要求理解不清。",
         "generate_action": false,
@@ -34,9 +30,7 @@
         "deadline_at": null,
         "free_keywords": [],
         "execution_due_at": null,
-        "target_refs": [
-          "U2"
-        ]
+        "target_refs": ["U2"]
       }
     ]
   }

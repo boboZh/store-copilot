@@ -2,14 +2,12 @@
   "transcript": "今天有五位顾客试了新出的桂花米乳，四位说香味挺好，一位觉得偏甜。其中两位问能不能做少糖，我只是把反馈记下来，还没有改制作配方。",
   "input_hash": "b6a4ce577dc7e7c5a129ac6394379c1ffa54edb9d9b8b153fdb61ff9bf7ab1e7",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "产品与动销反馈",
-        "tags": [
-          "新品顾客反馈"
-        ],
+        "tags": ["新品顾客反馈"],
         "risk_level": "NEUTRAL",
         "summary": "5位顾客试饮新品桂花米乳，4位认可香味，1位觉得偏甜，其中2位询问少糖选项。配方未改。",
         "free_keywords": []

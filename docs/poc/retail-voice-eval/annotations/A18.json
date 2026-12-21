@@ -2,14 +2,12 @@
   "transcript": "中午有个外卖订单，顾客说下单四十分钟还没收到。我们查到店里十二点十分就交给骑手了，具体卡在哪一段还不知道，顾客希望有人给他解释一下。",
   "input_hash": "5391221976898021fcfdbf8281d52d7b625d78a1b35e2d8c692780d09ec6d443",
   "source": "AI candidate",
-  "annotation_status": "pending",
+  "annotation_status": "reviewed",
   "expected": {
     "cards": [
       {
         "category": "客诉反馈",
-        "tags": [
-          "出餐/配送客诉"
-        ],
+        "tags": ["出餐/配送客诉"],
         "risk_level": "NORMAL_ISSUE",
         "summary": "午间外卖顾客称下单40分钟未收到餐，希望得到解释。门店12:10已交骑手，延误环节未明。",
         "free_keywords": []
