@@ -61,3 +61,485 @@ model SystemAuditLog {
   @@index([tenantId, resourceType, resourceId])
   @@map("system_audit_logs")
 }
+
+enum Active {
+  ACTIVE
+  DISABLED
+}
+
+enum Role {
+  PART_TIME
+  STAFF
+  MANAGER
+  SUPERVISOR
+  DIRECTOR
+}
+
+enum Scope {
+  REGION
+  STORE
+}
+
+enum Stream {
+  A
+  B
+}
+
+enum TagStatus {
+  ENABLED
+  DISABLED
+}
+
+enum Biz {
+  MEMO_CARD
+  INSPECTION_CARD
+  ACTION_ITEM
+}
+
+enum KeywordStatus {
+  PENDING
+  PROMOTED
+  IGNORED
+}
+
+enum MemoStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  MANUAL
+}
+
+enum Route {
+  HANDOVER
+  STORE_ACTION
+  PRODUCT_POOL
+  PREP_ACTION
+  ARCHIVE
+}
+
+enum InspectionStatus {
+  PROCESSING
+  PENDING_CONFIRM
+  CONFIRMED
+  FAILED
+}
+
+enum CardStatus {
+  PENDING_CONFIRM
+  CONFIRMED
+  DISCARDED
+}
+
+enum Source {
+  MEMO
+  INSPECTION
+  MANUAL
+}
+
+enum LogType {
+  PROGRESS
+  SUBMIT_VERIFY
+  APPROVE
+  REJECT
+  DEFER
+  TRANSFER
+  CLOSE
+}
+
+enum Channel {
+  IN_APP
+  WECHAT_SUBSCRIBE
+}
+
+enum Scene {
+  FOOD_SAFETY_DISPATCH
+  VERIFY_PENDING
+  OVERDUE_ALERT
+  DUE_SOON
+  REVIEW_DAY
+  VERIFY_REJECTED
+  FOOD_SAFETY_COMPLAINT
+  LOSS_FREQ_ALERT
+  HANDOVER_ASSIGNED
+}
+
+enum Delivery {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model Region {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.VarChar(64)
+  parentId  String?  @map("parent_id") @db.Uuid
+  path      String
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  status    Active   @default(ACTIVE)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  parent    Region?  @relation("RegionParent", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  children  Region[] @relation("RegionParent")
+  stores    Store[]  @relation("StoreRegion")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, parentId, sortOrder])
+  @@index([tenantId, path(ops: raw("text_pattern_ops"))])
+  @@map("regions")
+}
+
+model Store {
+  id             String              @id @default(uuid()) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.VarChar(64)
+  regionId       String              @map("region_id") @db.Uuid
+  storeCode      String              @map("store_code")
+  name           String
+  lifecycleStage StoreLifecycleStage @map("lifecycle_stage")
+  status         Active              @default(ACTIVE)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  region         Region              @relation("StoreRegion", fields: [tenantId, regionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  roles          UserStoreRole[]     @relation("UserStoreRoleStore")
+  memos          VoiceMemo[]         @relation("VoiceMemoStore")
+  inspections    InspectionSession[] @relation("InspectionSessionStore")
+  actions        ActionItem[]        @relation("ActionItemStore")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storeCode])
+  @@index([tenantId, regionId, status])
+  @@map("stores")
+}
+
+model UserStoreRole {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.VarChar(64)
+  userId           String   @map("user_id")
+  userNameSnapshot String   @map("user_name_snapshot")
+  storeId          String   @map("store_id") @db.Uuid
+  roleCode         Role     @map("role_code")
+  status           Active   @default(ACTIVE)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  store            Store    @relation("UserStoreRoleStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, storeId, roleCode])
+  @@index([tenantId, storeId, status])
+  @@map("user_store_roles")
+}
+
+model SupervisorScope {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.VarChar(64)
+  userId    String   @map("user_id")
+  scopeType Scope    @map("scope_type")
+  scopeId   String   @map("scope_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, scopeType, scopeId])
+  @@map("supervisor_scopes")
+}
+
+model TagCategory {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.VarChar(64)
+  workstream      Stream
+  code            String
+  name            String
+  isSystemFixed   Boolean          @default(true) @map("is_system_fixed")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  items           TagItem[]        @relation("TagItemCategory")
+  keywords        TagFreeKeyword[] @relation("TagFreeKeywordCategory")
+  memoCards       MemoCard[]       @relation("MemoCardCategory")
+  inspectionCards InspectionCard[] @relation("InspectionCardCategory")
+  actions         ActionItem[]     @relation("ActionItemCategory")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, workstream, code])
+  @@map("tag_categories")
+}
+
+model TagItem {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.VarChar(64)
+  categoryId       String           @map("category_id") @db.Uuid
+  name             String
+  promptHint       String?          @map("prompt_hint")
+  status           TagStatus        @default(ENABLED)
+  sortOrder        Int              @default(0) @map("sort_order")
+  isDefaultOther   Boolean          @default(false) @map("is_default_other")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  category         TagCategory      @relation("TagItemCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  relations        BizTagRelation[] @relation("BizTagRelationTagItem")
+  promotedKeywords TagFreeKeyword[] @relation("TagFreeKeywordPromotedTag")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, categoryId, name])
+  @@unique([tenantId, categoryId, id])
+  @@index([tenantId, categoryId, status, sortOrder])
+  @@map("tag_items")
+}
+
+model BizTagRelation {
+  tenantId  String   @map("tenant_id") @db.VarChar(64)
+  bizType   Biz      @map("biz_type")
+  bizId     String   @map("biz_id") @db.Uuid
+  tagItemId String   @map("tag_item_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  tagItem   TagItem  @relation("BizTagRelationTagItem", fields: [tenantId, tagItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, bizType, bizId, tagItemId])
+  @@index([tenantId, bizType, tagItemId])
+  @@map("biz_tag_relations")
+}
+
+model TagFreeKeyword {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.VarChar(64)
+  categoryId    String        @map("category_id") @db.Uuid
+  keyword       String
+  hitCount      Int           @default(1) @map("hit_count")
+  promotedTagId String?       @map("promoted_tag_id") @db.Uuid
+  status        KeywordStatus @default(PENDING)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  category      TagCategory   @relation("TagFreeKeywordCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  promotedTag   TagItem?      @relation("TagFreeKeywordPromotedTag", fields: [tenantId, categoryId, promotedTagId], references: [tenantId, categoryId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, categoryId, keyword])
+  @@index([tenantId, categoryId, hitCount])
+  @@map("tag_free_keywords")
+}
+
+model VoiceMemo {
+  id                     String              @id @default(uuid()) @db.Uuid
+  tenantId               String              @map("tenant_id") @db.VarChar(64)
+  clientMsgId            String              @map("client_msg_id")
+  storeId                String              @map("store_id") @db.Uuid
+  storeLifecycleSnapshot StoreLifecycleStage @map("store_lifecycle_snapshot")
+  imageUrls              Json                @default("[]") @map("image_urls") @db.JsonB
+  aiRetryCount           Int                 @default(0) @map("ai_retry_count")
+  aiErrorMsg             String?             @map("ai_error_msg")
+  creatorUserId          String              @map("creator_user_id")
+  creatorNameSnapshot    String              @map("creator_name_snapshot")
+  handoverTargetUserId   String?             @map("handover_target_user_id")
+  contentText            String              @map("content_text")
+  aiStatus               MemoStatus          @default(PENDING) @map("ai_status")
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  store                  Store               @relation("VoiceMemoStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  cards                  MemoCard[]          @relation("MemoCardMemo")
+  updatedAt              DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, clientMsgId])
+  @@index([tenantId, aiStatus, updatedAt])
+  @@index([tenantId, storeId, createdAt])
+  @@index([tenantId, creatorUserId, createdAt])
+  @@map("voice_memos")
+}
+
+model MemoCard {
+  id                 String      @id @default(uuid()) @db.Uuid
+  tenantId           String      @map("tenant_id") @db.VarChar(64)
+  categoryId         String      @map("category_id") @db.Uuid
+  freeKeywords       Json        @default("[]") @map("free_keywords") @db.JsonB
+  riskLevel          RiskLevel   @map("risk_level")
+  /// 本卡首次通过校验的 AI 结构化结果，仅建卡时写入，之后不得覆盖或清空。手动建卡保留 {}。
+  extractedEntities  Json        @default("{}") @map("extracted_entities") @db.JsonB
+  summary            String
+  actionItemId       String?     @map("action_item_id") @db.Uuid
+  memoId             String      @map("memo_id") @db.Uuid
+  routingTarget      Route       @map("routing_target")
+  isManualClassified Boolean     @default(false) @map("is_manual_classified")
+  handoverAckedAt    DateTime?   @map("handover_acked_at") @db.Timestamptz(3)
+  handoverAckedBy    String?     @map("handover_acked_by")
+  promotedSopId      String?     @map("promoted_sop_id") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  category           TagCategory @relation("MemoCardCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  actionItem         ActionItem? @relation("MemoCardActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  memo               VoiceMemo   @relation("MemoCardMemo", fields: [tenantId, memoId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  promotedSop        ActionItem? @relation("MemoCardPromotedSop", fields: [tenantId, promotedSopId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, memoId])
+  @@index([tenantId, categoryId, riskLevel])
+  @@map("memo_cards")
+}
+
+model InspectionSession {
+  revision               BigInt              @default(0)
+  id                     String              @id @default(uuid()) @db.Uuid
+  tenantId               String              @map("tenant_id") @db.VarChar(64)
+  clientMsgId            String              @map("client_msg_id")
+  storeId                String              @map("store_id") @db.Uuid
+  storeLifecycleSnapshot StoreLifecycleStage @map("store_lifecycle_snapshot")
+  imageUrls              Json                @default("[]") @map("image_urls") @db.JsonB
+  aiRetryCount           Int                 @default(0) @map("ai_retry_count")
+  aiErrorMsg             String?             @map("ai_error_msg")
+  supervisorUserId       String              @map("supervisor_user_id")
+  supervisorNameSnapshot String              @map("supervisor_name_snapshot")
+  /// 首次提交的方式（可为空）与提交人，独立于 AI 回填及后续交接。
+  submittedInspectMode   InspectMode?        @map("submitted_inspect_mode")
+  submittedByUserId      String              @map("submitted_by_user_id")
+  inspectMode            InspectMode?        @map("inspect_mode")
+  rawText                String              @map("raw_text")
+  aiStatus               InspectionStatus    @default(PROCESSING) @map("ai_status")
+  confirmedAt            DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  store                  Store               @relation("InspectionSessionStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  cards                  InspectionCard[]    @relation("InspectionCardSession")
+  updatedAt              DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, clientMsgId])
+  @@index([tenantId, aiStatus, updatedAt])
+  @@index([tenantId, supervisorUserId, aiStatus])
+  @@index([tenantId, storeId, createdAt])
+  @@map("inspection_sessions")
+}
+
+model InspectionCard {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  tenantId             String                 @map("tenant_id") @db.VarChar(64)
+  categoryId           String                 @map("category_id") @db.Uuid
+  freeKeywords         Json                   @default("[]") @map("free_keywords") @db.JsonB
+  riskLevel            RiskLevel              @map("risk_level")
+  /// 本卡首次通过校验的 AI 结构化结果，仅建卡时写入，之后不得覆盖或清空。手动建卡保留 {}。
+  extractedEntities    Json                   @default("{}") @map("extracted_entities") @db.JsonB
+  summary              String
+  actionItemId         String?                @map("action_item_id") @db.Uuid
+  sessionId            String                 @map("session_id") @db.Uuid
+  generateAction       Boolean                @default(false) @map("generate_action")
+  suggestedActionType  ActionItemType?        @map("suggested_action_type")
+  assigneeUserId       String?                @map("assignee_user_id")
+  assigneeNameSnapshot String?                @map("assignee_name_snapshot")
+  deadlineAt           DateTime?              @map("deadline_at") @db.Timestamptz(3)
+  evidenceImageUrls    Json                   @default("[]") @map("evidence_image_urls") @db.JsonB
+  cardStatus           CardStatus             @default(PENDING_CONFIRM) @map("card_status")
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  category             TagCategory            @relation("InspectionCardCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  actionItem           ActionItem?            @relation("InspectionCardActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  session              InspectionSession      @relation("InspectionCardSession", fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targets              InspectionCardTarget[] @relation("InspectionCardTargetCard")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, sessionId, cardStatus])
+  @@index([tenantId, categoryId, riskLevel])
+  @@map("inspection_cards")
+}
+
+model InspectionCardTarget {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.VarChar(64)
+  cardId           String         @map("card_id") @db.Uuid
+  userId           String         @map("user_id")
+  userNameSnapshot String         @map("user_name_snapshot")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  card             InspectionCard @relation("InspectionCardTargetCard", fields: [tenantId, cardId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cardId, userId])
+  @@index([tenantId, userId])
+  @@map("inspection_card_targets")
+}
+
+model ActionItem {
+  revision               BigInt              @default(0)
+  id                    String           @id @default(uuid()) @db.Uuid
+  tenantId              String           @map("tenant_id") @db.VarChar(64)
+  storeId               String           @map("store_id") @db.Uuid
+  sourceType            Source           @map("source_type")
+  sourceId              String?          @map("source_id") @db.Uuid
+  categoryId            String           @map("category_id") @db.Uuid
+  freeKeywords          Json             @default("[]") @map("free_keywords") @db.JsonB
+  actionType            ActionItemType   @map("action_type")
+  status                ActionItemStatus @default(TODO)
+  riskLevel             RiskLevel        @map("risk_level")
+  title                 String
+  description           String
+  evidenceImageUrls     Json             @default("[]") @map("evidence_image_urls") @db.JsonB
+  creatorUserId         String           @map("creator_user_id")
+  creatorNameSnapshot   String           @map("creator_name_snapshot")
+  assigneeUserId        String           @map("assignee_user_id")
+  assigneeNameSnapshot  String           @map("assignee_name_snapshot")
+  reviewerUserId        String           @map("reviewer_user_id")
+  reviewerNameSnapshot  String           @map("reviewer_name_snapshot")
+  originalDeadlineAt    DateTime?        @map("original_deadline_at") @db.Timestamptz(3)
+  deadlineAt            DateTime?        @map("deadline_at") @db.Timestamptz(3)
+  deferCount            Int              @default(0) @map("defer_count")
+  completedAt           DateTime?        @map("completed_at") @db.Timestamptz(3)
+  closeReason           String?          @map("close_reason")
+  promotedSopId         String?          @map("promoted_sop_id") @db.Uuid
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  sourceMemoCards       MemoCard[]       @relation("MemoCardActionItem")
+  promotedComplaints    MemoCard[]       @relation("MemoCardPromotedSop")
+  sourceInspectionCards InspectionCard[] @relation("InspectionCardActionItem")
+  store                 Store            @relation("ActionItemStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  category              TagCategory      @relation("ActionItemCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  promotedSop           ActionItem?      @relation("ActionItemPromotedSop", fields: [tenantId, promotedSopId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  promotedActions       ActionItem[]     @relation("ActionItemPromotedSop")
+  logs                  ActionItemLog[]  @relation("ActionItemLogActionItem")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, storeId, status, deadlineAt])
+  @@index([tenantId, assigneeUserId, status, deadlineAt])
+  @@index([tenantId, reviewerUserId, status, deadlineAt])
+  @@index([tenantId, status, deadlineAt])
+  @@index([tenantId, sourceType, sourceId])
+  @@map("action_items")
+}
+
+model ActionItemLog {
+  id                   String     @id @default(uuid()) @db.Uuid
+  tenantId             String     @map("tenant_id") @db.VarChar(64)
+  actionItemId         String     @map("action_item_id") @db.Uuid
+  logType              LogType    @map("log_type")
+  operatorUserId       String     @map("operator_user_id")
+  operatorNameSnapshot String     @map("operator_name_snapshot")
+  contentText          String     @map("content_text")
+  imageUrls            Json       @default("[]") @map("image_urls") @db.JsonB
+  meta                 Json       @default("{}") @db.JsonB
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  actionItem           ActionItem @relation("ActionItemLogActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, actionItemId, createdAt])
+  @@map("action_item_logs")
+}
+
+model NotificationLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.VarChar(64)
+  userId     String    @map("user_id")
+  channel    Channel
+  scene      Scene
+  bizType    Biz       @map("biz_type")
+  bizId      String    @map("biz_id") @db.Uuid
+  bizDate    DateTime  @map("biz_date") @db.Date
+  title      String
+  isRead     Boolean   @default(false) @map("is_read")
+  sendStatus Delivery  @default(PENDING) @map("send_status")
+  errorMsg   String?   @map("error_msg")
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, channel, scene, bizId, bizDate])
+  @@index([tenantId, userId, channel, isRead, createdAt])
+  @@map("notification_logs")
+}
+
+model TenantRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.VarChar(64)
+  lossDays  Int      @default(7) @map("loss_days")
+  lossCount Int      @default(5) @map("loss_count")
+  sopDays   Int      @default(30) @map("sop_days")
+  sopStores Int      @default(2) @map("sop_stores")
+  sopCount  Int      @default(3) @map("sop_count")
+  tagLimit  Int      @default(20) @map("tag_limit")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId])
+  @@map("tenant_rules")
+}
