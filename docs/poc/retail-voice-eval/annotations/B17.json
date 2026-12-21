@@ -1,0 +1,41 @@
+{
+  "transcript": "今天在万达新店现场做开业前演练，收银和出餐衔接不顺，李明明天下午四点前再组织两轮模拟接单。开业赠品的领取规则也没讲清楚，陈芳周五下班前把活动流程演练一遍。这两项都按新店开业支持跟进。",
+  "input_hash": "00c088c6151e3a21bd1456f4207630d361fd4bb1250fc16d2c343b5270db7796",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "ONSITE",
+    "cards": [
+      {
+        "category": "新店开业支持",
+        "tags": [
+          "开业运营辅导"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "开业前演练收银与出餐衔接不顺，李明再组织两轮模拟接单。",
+        "generate_action": true,
+        "suggested_action_type": "NEW_STORE_PREP",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-17T16:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      },
+      {
+        "category": "新店开业支持",
+        "tags": [
+          "开业活动执行"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "开业赠品领取规则未讲清，陈芳演练一遍活动流程。",
+        "generate_action": true,
+        "suggested_action_type": "NEW_STORE_PREP",
+        "assignee_ref": "U3",
+        "deadline_at": "2026-12-18T21:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      }
+    ]
+  }
+}

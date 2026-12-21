@@ -1,0 +1,19 @@
+{
+  "transcript": "刚才一位顾客拿回一杯饮品，说里面有一小块硬塑料，杯子和剩下的饮品都留在店里了。我已经请店长过来，顾客暂时没有说身体不舒服，这个情况需要重点跟进。",
+  "input_hash": "4580c035a34f457b2bd4084097f9d524690fa415a0827f0666c88650f45ddf74",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "客诉反馈",
+        "tags": [
+          "食安/异物客诉"
+        ],
+        "risk_level": "FOOD_SAFETY_REDLINE",
+        "summary": "顾客反映饮品中有一小块硬塑料，暂未报告身体不适。杯子和剩余饮品已留店，已请店长过来跟进。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "transcript": "后仓冷藏柜从早上开始降不下来温度，显示十二度，门已经关严了。我先把里面的奶和奶油转到另一台正常的冷藏柜，故障柜暂时没有继续放货。",
+  "input_hash": "776f9b066106f225ca81486637a61ec125e7e9b43774814afc6b3a75e3f2d1fe",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "设备与现场异常",
+        "tags": [
+          "制餐/冷链设备故障"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "后仓冷藏柜早上起无法降温，门已关严，显示12℃。奶和奶油已转移至正常冷藏柜，故障柜暂停放货。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

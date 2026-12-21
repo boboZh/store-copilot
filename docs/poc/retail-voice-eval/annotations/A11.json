@@ -1,0 +1,19 @@
+{
+  "transcript": "门口左边那扇玻璃门的闭门器好像松了，关门的时候会突然弹回来。刚才差点碰到顾客，我先贴了提醒，麻烦安排人过来看一下。",
+  "input_hash": "e5d8708a6e43d44aacdb9002361e1f2ead9a845bcd87237e98b8dc7197fe08b5",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "设备与现场异常",
+        "tags": [
+          "门店设施维修"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "门口左侧玻璃门闭门器疑似松动，关门突然回弹，险些碰到顾客。已贴提醒，请安排检查。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "transcript": "万达店周六开业要用的试吃小杯已经到了，优惠券还没印好。印刷店说周五下午能送，我担心来不及分装，想请店长再确认一下交付时间。",
+  "input_hash": "63abc7ee9d917777d655dfe2cf7be54e087e7d03e45f51a137f489a9ecd21973",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "新店筹备",
+        "tags": [
+          "开业活动筹备"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "周六开业用试吃小杯已到，优惠券尚未印好，印刷店预计周五下午送达。担心分装时间不足，请店长确认交付时间。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

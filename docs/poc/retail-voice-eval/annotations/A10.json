@@ -1,0 +1,19 @@
+{
+  "transcript": "今天开店发现后厨洗手池下面一直滴水，不开水龙头也滴，地上已经湿了一片。我放了警示牌，阀门也先关了，前台用水目前正常。",
+  "input_hash": "7a0e37d2fed530fd82fc2e631214a4931dbb2fb60c9528e9781970340917652f",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "设备与现场异常",
+        "tags": [
+          "水电/能耗异常"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "后厨洗手池下方在龙头关闭时仍滴水，地面已湿。已放警示牌并关阀，前台用水正常。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

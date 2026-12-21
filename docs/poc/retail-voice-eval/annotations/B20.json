@@ -1,0 +1,29 @@
+{
+  "transcript": "今天远程复盘，店长说同一批外卖同时来单时，打包交接容易漏核对。现有步骤执行起来也有点绕，我想提一条流程优化建议，增加一个交接核对提示，由我整理后提交评审，下周三前完成。先收集建议，不代表新流程已经批准。",
+  "input_hash": "b8ea4f0d3069651467449da0a98f32f45694a407a39ced61a018dce3476a0533",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "REMOTE",
+    "cards": [
+      {
+        "category": "标准与食安",
+        "tags": [
+          "其他"
+        ],
+        "risk_level": "NEUTRAL",
+        "summary": "集中来单时外卖打包交接容易漏核对。周宁拟增加交接核对提示，需整理建议并提交评审。",
+        "free_keywords": [
+          "流程优化",
+          "外卖打包交接"
+        ],
+        "generate_action": true,
+        "suggested_action_type": "SOP_SUGGESTION",
+        "assignee_ref": "S1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "target_refs": []
+      }
+    ]
+  }
+}

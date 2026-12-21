@@ -1,0 +1,26 @@
+{
+  "transcript": "今天现场看到后仓原料没按先进先出摆放，这件事让王强明天处理。等一下，王强明天休息，改成陈芳负责，截止也不是明天，是今天下班前。李明负责检查结果，不要再给王强留一张重复任务。",
+  "input_hash": "be0121704b28dbc1cbcda8961caa0a8a4ed9b621cd6b9764bf4a9638a38af2ff",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "ONSITE",
+    "cards": [
+      {
+        "category": "标准与食安",
+        "tags": [
+          "先进先出(FIFO)"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "后仓原料未按先进先出摆放，由陈芳整理，李明检查结果。",
+        "generate_action": true,
+        "suggested_action_type": "COMPLIANCE_FIX",
+        "assignee_ref": "U3",
+        "deadline_at": "2026-12-16T21:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      }
+    ]
+  }
+}

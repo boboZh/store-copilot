@@ -1,0 +1,19 @@
+{
+  "transcript": "顾客看到门口海报写第二杯半价，结账却没有优惠。我们查了一下，是旧海报没撤，活动昨天已经结束了，顾客对这个解释不满意，希望店长联系他。",
+  "input_hash": "572ba76f06aa096dad04345187cc3e35d2f81635daef526d54bd20fa628ea25d",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "客诉反馈",
+        "tags": [
+          "价格/活动客诉"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "第二杯半价活动昨天结束，旧海报未撤，顾客结账未获优惠，对解释不满，希望店长联系。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

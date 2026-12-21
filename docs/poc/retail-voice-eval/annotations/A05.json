@@ -1,0 +1,19 @@
+{
+  "transcript": "闭店检查发现后仓有三盒鲜奶已经过了保质期，还有一盒开封奶闻起来不太对。我都单独隔离出来了，没有再拿去制作，具体数量和批次我拍了照片。",
+  "input_hash": "c1eaedb8291a516cb8bc960771f2d2d371acccd3303891fb28283044bf51093c",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "报损与库存",
+        "tags": [
+          "过期/变质报损"
+        ],
+        "risk_level": "FOOD_SAFETY_REDLINE",
+        "summary": "闭店发现后仓三盒鲜奶过期，另有一盒开封奶气味异常。均已隔离，未再用于制作，已拍照记录数量和批次。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

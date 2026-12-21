@@ -1,0 +1,41 @@
+{
+  "transcript": "电话复盘发现，这周晚间面包剩得多，李明先调整最后一炉的制作数量，下周三看报损有没有下降。还有，下午三点顾客少的时候排了四个人，晚高峰反而只有两个人，他明天下班前给我一版调整后的排班，下周三一起复盘。",
+  "input_hash": "1e271cc1f701d2f9ba185932035dc804e456cc7fb4219e811dcd11c8690bc648",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "REMOTE",
+    "cards": [
+      {
+        "category": "经营与成本",
+        "tags": [
+          "报损偏高"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "本周晚间面包剩余较多，李明调整最后一炉制作量，下周三复盘报损变化。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "free_keywords": [],
+        "target_refs": []
+      },
+      {
+        "category": "经营与成本",
+        "tags": [
+          "排班/人效"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "下午三点低峰排了4人，晚高峰仅2人。李明明天下班前提交调整后的排班，下周三复盘。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": "2026-12-17T21:00:00+08:00",
+        "free_keywords": [],
+        "target_refs": []
+      }
+    ]
+  }
+}

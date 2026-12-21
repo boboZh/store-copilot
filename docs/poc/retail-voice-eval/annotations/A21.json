@@ -1,0 +1,19 @@
+{
+  "transcript": "万达新店的门头尺寸，物业给的版本和设计图对不上。我已经把两个版本发到筹备群，等工程和设计确认后才能让厂家制作，先别按旧尺寸下单。",
+  "input_hash": "a10fd1cb2feaf33865389447837a40f0ff8d3623666cbd0f6f8f81c96874e664",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "新店筹备",
+        "tags": [
+          "跨部门对接"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "门头尺寸的物业版本与设计图不符，两版已发筹备群。待工程和设计确认后再制作，暂停按旧尺寸下单。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

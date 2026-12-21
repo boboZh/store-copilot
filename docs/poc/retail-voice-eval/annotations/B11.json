@@ -1,0 +1,41 @@
+{
+  "transcript": "今天电话复盘，人民路店的榴莲曲奇卖得慢，但其他门店有卖得好的情况，暂时不能说产品本身不行。李明这周先调整陈列位置，下周三反馈顾客接受度。另外，店里另一款燕麦饼干连续几周都难卖，请他整理拟下架建议，同样下周三讨论，先不执行下架。",
+  "input_hash": "09c0dfc25ef6f73048996fa1f69340e4ab85bb684ff51a9dc8f3d38e9fe11fb6",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "REMOTE",
+    "cards": [
+      {
+        "category": "产品与库存",
+        "tags": [
+          "区域动销难易度"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "榴莲曲奇本店动销慢，其他门店有畅销情况，原因未定。李明本周调整陈列位置，下周三反馈顾客接受度。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "free_keywords": [],
+        "target_refs": []
+      },
+      {
+        "category": "产品与库存",
+        "tags": [
+          "滞销/拟下架"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "燕麦饼干连续几周难卖，李明整理拟下架建议，下周三讨论，暂不下架。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "free_keywords": [],
+        "target_refs": []
+      }
+    ]
+  }
+}

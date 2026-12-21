@@ -1,0 +1,19 @@
+{
+  "transcript": "今天这批原味吐司有三位顾客说比昨天干，我自己也试了一片，边上确实偏硬。外包装没有破，日期也是今天的，想请店长帮忙看看是不是烘烤时间的问题。",
+  "input_hash": "2250059764ab763457822bfb59b92d4965f1abdb54805d3494e1d83393226987",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "产品与动销反馈",
+        "tags": [
+          "产品口味/品质"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "3位顾客反映本批原味吐司比昨天干，试吃发现边缘偏硬。包装完好，日期为今天，请店长核查烘烤时间是否有关。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

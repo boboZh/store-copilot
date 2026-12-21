@@ -1,0 +1,19 @@
+{
+  "transcript": "刚才搬货的时候，我没拿稳，把两瓶玻璃装果汁碰碎了，都是三百毫升那款。现场已经清理干净，旁边的商品检查过，没有沾上玻璃，这个先记一下操作破损。",
+  "input_hash": "932f255273a7b10adbd24c236469b96193f9fa8b9569bdbd0a67d6d344b559ce",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "报损与库存",
+        "tags": [
+          "操作破损"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "搬货时碰碎两瓶300毫升玻璃装果汁，现场已清理，检查未发现旁边商品沾上玻璃。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

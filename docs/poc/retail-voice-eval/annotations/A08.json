@@ -1,0 +1,19 @@
+{
+  "transcript": "二号收银机今天扫会员码一直转圈，普通商品扫码是正常的。我重启了一次还是这样，现在先让顾客到一号机结账，别把两台都算成坏了。",
+  "input_hash": "4a3fc37b91e16e0b6c70ce2e6d4810ba7e64bb9f89e8a3606b556eefce72e228",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "设备与现场异常",
+        "tags": [
+          "收银/IT 故障"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "二号收银机扫会员码持续加载，重启无效，普通商品扫码正常。暂用一号机结账。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

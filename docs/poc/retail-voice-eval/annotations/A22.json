@@ -1,0 +1,28 @@
+{
+  "transcript": "万达新店原定今天到岗的六个人，实际来了五个，还有一位说明天到。今天只完成了基础卫生培训，收银操作还没讲，别记成全部培训完成了。",
+  "input_hash": "82e549b75a9cf57e13da5cd144d561d38d7ddd0732114142909898390a43c900",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "新店筹备",
+        "tags": [
+          "人员到岗/培训"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "计划今天到岗6人，实到5人，另1人说明天到。",
+        "free_keywords": []
+      },
+      {
+        "category": "新店筹备",
+        "tags": [
+          "人员到岗/培训"
+        ],
+        "risk_level": "NEUTRAL",
+        "summary": "仅完成基础卫生培训，收银操作尚未培训。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

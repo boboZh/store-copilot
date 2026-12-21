@@ -1,0 +1,19 @@
+{
+  "transcript": "通知一下，明天早班提前半小时到店，七点半集合。哎，不对，我看错群消息了，是八点集合，大家按八点来，别记成七点半。",
+  "input_hash": "660e0357606d1b8bffb31dc6b93822313645692e327fd9d35ae9b5939f951601",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "日常交接",
+        "tags": [
+          "临时通知"
+        ],
+        "risk_level": "NEUTRAL",
+        "summary": "明天早班08:00集合。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

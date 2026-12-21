@@ -1,0 +1,22 @@
+{
+  "transcript": "我个人记一下，下周找个时间整理一下自己的工作笔记，把最近学的几种饮品配方再复习一遍。这个不用交接，也不用安排别人处理。",
+  "input_hash": "c8c7770785b6bbfd92fa4a69dae0726a60d3b99c59a5d773bce95d8f5345d723",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "其他备忘",
+        "tags": [
+          "其他"
+        ],
+        "risk_level": "NEUTRAL",
+        "summary": "下周自行整理工作笔记并复习近期所学饮品配方。",
+        "free_keywords": [
+          "工作笔记",
+          "配方复习"
+        ]
+      }
+    ]
+  }
+}

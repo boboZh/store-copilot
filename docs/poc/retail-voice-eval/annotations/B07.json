@@ -1,0 +1,26 @@
+{
+  "transcript": "我远程看了门店反馈，最近顾客大多只买单杯，搭配的小点心很少带出去。让李明试一周饮品加点心的推荐方式，下周三复盘效果。不是让他擅自改价格，也不是要求做新的优惠活动，先把推荐动作落实。",
+  "input_hash": "692145f70a6fa9bac35c1fbc45607780b9c747b920e9197582b3f4bbef772d44",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "REMOTE",
+    "cards": [
+      {
+        "category": "经营与成本",
+        "tags": [
+          "客单价/连带"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "顾客多买单杯，点心连带少。李明试行一周饮品搭配点心推荐，下周三复盘，不调价或新增优惠。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "free_keywords": [],
+        "target_refs": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "transcript": "上周通知下架的旧版礼盒，后仓还剩七盒，前台已经没有陈列了。它们都在保质期内，我先集中放到后仓左边，等店长确认后续怎么处理。",
+  "input_hash": "a01278210fe50b751f4bc08de4a14aa4450a95c2fdde53805778211217e79379",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "cards": [
+      {
+        "category": "产品与动销反馈",
+        "tags": [
+          "下架品余量"
+        ],
+        "risk_level": "NEUTRAL",
+        "summary": "旧版礼盒上周通知下架，前台已撤，剩余7盒均在保质期内，集中放在后仓左侧，待店长确认处理方式。",
+        "free_keywords": []
+      }
+    ]
+  }
+}

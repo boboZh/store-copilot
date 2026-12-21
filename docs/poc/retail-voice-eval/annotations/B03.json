@@ -1,0 +1,41 @@
+{
+  "transcript": "今天现场检查，排水沟边上有明显积垢，李明安排今天闭店后清理，明天上午十点前给我看结果。烤箱的维护记录也连续两周没填，王强明天下班前核实有没有实际做保养，不能只把表补上。",
+  "input_hash": "b8a6da1ebcdf2759037d487d88202a0e2c159e5446f8981670ee05391edfe0ea",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "ONSITE",
+    "cards": [
+      {
+        "category": "标准与食安",
+        "tags": [
+          "周日清/卫生"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "排水沟边明显积垢，李明需安排今天闭店后清理，明早反馈结果。",
+        "generate_action": true,
+        "suggested_action_type": "COMPLIANCE_FIX",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-17T10:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      },
+      {
+        "category": "标准与食安",
+        "tags": [
+          "设备维保"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "烤箱维护记录连续两周未填，王强核实是否实际保养，不能仅补记录。",
+        "generate_action": true,
+        "suggested_action_type": "COMPLIANCE_FIX",
+        "assignee_ref": "U2",
+        "deadline_at": "2026-12-17T21:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      }
+    ]
+  }
+}

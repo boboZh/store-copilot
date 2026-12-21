@@ -1,0 +1,41 @@
+{
+  "transcript": "今天到店发现，后仓没人的时候照明和排风都一直开着，让李明今天下班前明确开关检查责任，下周三复盘执行情况。另外，门口风幕机有异响，王强明天下午五点前联系维修并反馈检查结果，先不要判断一定要换机器。",
+  "input_hash": "d1851240d8d49c78f9df9dcdc4933200822cfff13a119e3f77bdab740702db64",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "ONSITE",
+    "cards": [
+      {
+        "category": "经营与成本",
+        "tags": [
+          "能耗/维修异常"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "后仓无人时照明和排风仍常开，李明今天下班前明确开关检查责任，下周三复盘执行情况。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": "2026-12-16T21:00:00+08:00",
+        "free_keywords": [],
+        "target_refs": []
+      },
+      {
+        "category": "经营与成本",
+        "tags": [
+          "能耗/维修异常"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "门口风幕机有异响，王强联系维修并反馈检查结果，是否更换待查。",
+        "generate_action": true,
+        "suggested_action_type": "COMPLIANCE_FIX",
+        "assignee_ref": "U2",
+        "deadline_at": "2026-12-17T17:00:00+08:00",
+        "free_keywords": [],
+        "execution_due_at": null,
+        "target_refs": []
+      }
+    ]
+  }
+}

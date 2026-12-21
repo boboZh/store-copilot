@@ -1,0 +1,41 @@
+{
+  "transcript": "今天通过视频和李明复盘，店里下午客流比上周少，先别直接归因于员工服务，让他这周记录几个重点时段的进店情况，下周三复盘。另外，收银时很少有人介绍会员权益，李明明天先组织一次话术练习，会员转化的改善也放到下周三看。",
+  "input_hash": "c2cab39aacd83179fd36c7e748efce43103e9ad06f43e7a014980d34e9b8be41",
+  "source": "AI candidate",
+  "annotation_status": "pending",
+  "expected": {
+    "inspect_mode": "REMOTE",
+    "cards": [
+      {
+        "category": "经营与成本",
+        "tags": [
+          "营收/客流异常"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "下午客流较上周减少，原因未定。李明本周记录重点时段进店情况，下周三复盘。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": null,
+        "free_keywords": [],
+        "target_refs": []
+      },
+      {
+        "category": "经营与成本",
+        "tags": [
+          "会员转化"
+        ],
+        "risk_level": "NORMAL_ISSUE",
+        "summary": "收银时很少介绍会员权益，李明明天组织话术练习，下周三复盘会员转化。",
+        "generate_action": true,
+        "suggested_action_type": "ACTION_PLAN",
+        "assignee_ref": "U1",
+        "deadline_at": "2026-12-23T23:59:59+08:00",
+        "execution_due_at": "2026-12-17T23:59:59+08:00",
+        "free_keywords": [],
+        "target_refs": []
+      }
+    ]
+  }
+}
