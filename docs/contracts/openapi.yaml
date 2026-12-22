@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.2
+  version: 0.1.3
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
 security:
   - Bearer: []
@@ -52,6 +52,7 @@ paths:
     post:
       operationId: postRegions
       summary: 新增区域
+      description: 创建时指定上级区域，顶级区域传 null。服务端生成路径，创建后上级与路径不可变。
       requestBody:
         required: true
         content:
@@ -92,7 +93,8 @@ paths:
   /api/v1/regions/{id}:
     patch:
       operationId: patchRegionsId
-      summary: 更新区域
+      summary: 更新区域名称、同级排序或启停状态
+      description: 不支持移动区域或子树。提交 parent_id 或 path 时返回 400，即使与原值相同也拒绝整次更新。
       parameters:
         - in: path
           name: id
@@ -112,11 +114,6 @@ paths:
                 name:
                   type: string
                   minLength: 1
-                parent_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                  nullable: true
                 sort_order:
                   type: integer
                   minimum: 0
@@ -130,6 +127,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/patchRegionsIdResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:

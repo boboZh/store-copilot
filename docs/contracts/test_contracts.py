@@ -18,6 +18,28 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_region_hierarchy_is_fixed_after_creation(self):
+        paths = API["paths"]
+        create = body(paths["/api/v1/regions"]["post"])
+        self.assertIn("parent_id", create["required"])
+        parent = OAS30Validator(create["properties"]["parent_id"])
+        parent.validate(None)
+        parent.validate("00000000-0000-4000-8000-000000000001")
+        self.assertNotIn("path", create["properties"])
+        self.assertTrue({"parent_id", "path"} <= set(SCHEMAS["Region"]["required"]))
+
+        patch = paths["/api/v1/regions/{id}"]["patch"]
+        schema = body(patch)
+        self.assertEqual(set(schema["properties"]), {"name", "sort_order", "status"})
+        self.assertIn("400", patch["responses"])
+        validator = OAS30Validator(schema)
+        validator.validate({"name": "华东", "sort_order": 1})
+        self.assertFalse(validator.is_valid({}))
+        for change in ({"parent_id": None},
+                       {"parent_id": "00000000-0000-4000-8000-000000000002"},
+                       {"path": "/other/"}):
+            self.assertFalse(validator.is_valid({"name": "华东", **change}))
+
     def test_refresh_round_trip(self):
         schemas = IAM["components"]["schemas"]
         refresh = body(IAM["paths"]["/api/auth/refresh"]["post"])
