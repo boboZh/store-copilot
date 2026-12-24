@@ -49,6 +49,18 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
+  // A background sweep may enumerate initialized tenant IDs only. All source
+  // reads and writes must then use the tenant-scoped delegates.
+  async aiWatchdogTenants(after?: string) {
+    if (requestContext.get() || this.inTransaction) throw new ForbiddenException('仅允许后台巡检');
+    return this.#root.tenantRule.findMany({
+      where: after ? { tenantId: { gt: after } } : {},
+      orderBy: { tenantId: 'asc' },
+      select: { tenantId: true },
+      take: 100,
+    });
+  }
+
   async #invalidate() {
     // A cache failure must not report a committed write as rolled back.
     try {

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.6
+  version: 0.1.8
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
 x-admin-cookie-identity:
   description: 管理端组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
@@ -2267,6 +2267,7 @@ components:
         - LOSS_FREQ_ALERT
         - HANDOVER_ASSIGNED
     MemoStatus:
+      description: 本批受理后前端连续等待最多 60 秒，仍为 PENDING 时提示稍后查看。首次领取后执行最多 120 秒，含排队共 180 秒，以较早者为准。超时由服务端判定。
       type: string
       enum:
         - PENDING
@@ -2274,6 +2275,7 @@ components:
         - FAILED
         - MANUAL
     InspectionStatus:
+      description: 本批受理后前端连续等待最多 60 秒，仍为 PROCESSING 时提示稍后查看。首次领取后执行最多 120 秒，含排队共 180 秒，以较早者为准。超时由服务端判定。
       type: string
       enum:
         - PROCESSING
@@ -3223,6 +3225,14 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/Store'
+                supervised_store_ids:
+                  description: 当前在职督导实际管辖的有效门店 ID，是 stores 的子集。无管辖时为空数组。角色绑定所在门店不代表管辖范围。
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                    minLength: 1
                 permissions:
                   type: array
                   items:
@@ -3233,6 +3243,7 @@ components:
                 - tenant_id
                 - roles
                 - stores
+                - supervised_store_ids
                 - permissions
     getRegionsResponse:
       allOf:

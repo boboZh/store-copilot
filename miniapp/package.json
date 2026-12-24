@@ -15,6 +15,7 @@
     "lint": "eslint \"src/**/*.{ts,vue}\" vite.config.ts --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,vue,scss}\" vite.config.ts",
     "format:check": "prettier --check \"src/**/*.{ts,vue,scss}\" vite.config.ts",
+    "test": "node --test test/*.test.cjs",
     "test:voice-poc": "node --test test/voice-poc.test.cjs"
   },
   "dependencies": {

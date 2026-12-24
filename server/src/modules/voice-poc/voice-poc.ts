@@ -1,8 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
-import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
-import WebSocket from 'ws';
-import { DashScopeStream, type AsrOptions } from '../voice/dashscope-stream';
+import { ensureWebsocket, serveVoice } from '../voice/voice-session';
+import type { AsrOptions } from '../voice/dashscope-stream';
 
 export interface VoicePocOptions extends AsrOptions {
   token: string;
@@ -23,7 +22,7 @@ export async function registerVoicePoc(
   ) {
     throw new Error('ASR_API_KEY and both ASR models and vocabulary IDs are required');
   }
-  await server.register(websocket, { options: { maxPayload: 64 * 1024 } });
+  await ensureWebsocket(server);
   const expected = Buffer.from('Bearer ' + options.token);
   let connections = 0;
   server.get(
@@ -40,44 +39,12 @@ export async function registerVoicePoc(
     },
     (client) => {
       connections++;
-      let closed = false;
-      const stream = new DashScopeStream(options, (event) => {
-        if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(event));
-        if (event.type === 'error' || event.type === 'finished') dispose();
+      serveVoice(client, options, {
+        recordingMs: 15 * 60 * 1000,
+        onClose: () => {
+          connections--;
+        },
       });
-      const dispose = () => {
-        if (closed) return;
-        closed = true;
-        connections--;
-        clearTimeout(timer);
-        stream.close();
-        client.close();
-      };
-      const fail = (message: string) => {
-        if (client.readyState === WebSocket.OPEN)
-          client.send(JSON.stringify({ type: 'error', message }));
-        dispose();
-      };
-      const timer = setTimeout(() => fail('已达单次录音时限，请继续追加录音'), 15 * 60 * 1000);
-      client.on('close', dispose);
-      client.on('error', dispose);
-      client.on('message', (data, binary) => {
-        if (closed) return;
-        if (binary) {
-          const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as Uint8Array);
-          return stream.push(frame);
-        }
-        try {
-          if (JSON.parse(data.toString())?.type === 'finish') {
-            clearTimeout(timer);
-            return stream.finish();
-          }
-        } catch {
-          // 仅接受 PCM 二进制帧和 JSON 结束指令。
-        }
-        fail('无效的结束指令');
-      });
-      stream.start();
     },
   );
 }

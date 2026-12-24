@@ -1,51 +1,86 @@
 <template>
   <view class="page">
     <view class="intro">
-      <view class="logo">
-        <view class="shop"><view class="door" /></view>
-        <view class="awning" />
-      </view>
+      <image class="logo" src="/static/brand/qingchu.png" mode="aspectFit" />
       <text class="brand">{{ appConfig.appName }}</text>
       <text class="subtitle">记录门店日常，跟进巡查待办</text>
     </view>
     <view class="panel">
       <template v-if="step?.status === 'TENANT_SELECTION_REQUIRED'">
-        <text class="title">选择要进入的企业</text>
+        <text class="title">{{ switching ? '切换企业' : '选择要进入的企业' }}</text>
         <button
           v-for="tenant in step.tenants"
           :key="tenant.tenant_id"
           class="tenant"
-          :disabled="busy"
-          @tap="choose(tenant.tenant_id)"
+          :disabled="busy || tenant.tenant_id === user.tenantId"
+          @tap="choose(tenant)"
         >
-          {{ tenant.tenant_name }} <text>›</text>
+          <text>{{ tenant.tenant_name }}</text>
+          <text>{{ tenant.tenant_id === user.tenantId ? '当前企业' : '›' }}</text>
         </button>
       </template>
       <template v-else>
-        <text class="title">{{
-          step?.status === 'BINDING_REQUIRED' ? '首次登录' : '微信登录'
-        }}</text>
+        <text class="title">{{ switching ? '切换企业' : binding ? '首次登录' : '微信登录' }}</text>
         <text class="hint">{{
-          step?.status === 'BINDING_REQUIRED'
+          binding
             ? '授权微信手机号，用于匹配企业花名册并绑定当前微信。'
-            : '已绑定的微信可直接进入工作台。'
+            : switching
+              ? '切换成功后，将加载新企业的门店和角色。'
+              : '已绑定的微信可直接进入工作台。'
         }}</text>
         <button
-          v-if="step?.status === 'BINDING_REQUIRED' && !busy"
+          v-if="binding && !busy"
           class="primary"
           open-type="getPhoneNumber"
           @getphonenumber="authorize"
         >
           手机号快速登录
         </button>
-        <button v-else class="primary" :loading="busy" :disabled="busy" @tap="start">
-          {{ busy ? '正在登录' : message ? '重新登录' : '微信快捷登录' }}
+        <button
+          v-else-if="!switching || !user.isTest"
+          class="primary"
+          :loading="busy"
+          :disabled="busy"
+          @tap="start"
+        >
+          {{
+            busy
+              ? '正在核对身份'
+              : switching
+                ? '获取企业列表'
+                : message
+                  ? '重试登录'
+                  : '微信快捷登录'
+          }}
         </button>
+        <view
+          v-if="appConfig.testPhoneEnabled && (!user.token || (switching && user.isTest))"
+          class="test-panel"
+        >
+          <text>开发调试 · 测试手机号</text>
+          <input
+            v-model="phone"
+            type="number"
+            maxlength="11"
+            :disabled="busy"
+            placeholder="请输入测试手机号"
+          />
+          <button :disabled="busy" @tap="testLogin">使用测试账号</button>
+        </view>
       </template>
       <text v-if="message" class="error">{{ message }}</text>
+      <button v-if="switching" class="cancel" @tap="cancel">返回原企业</button>
+      <button
+        v-else-if="step?.status === 'TENANT_SELECTION_REQUIRED' || (message && user.token)"
+        class="cancel"
+        :disabled="busy"
+        @tap="reset"
+      >
+        重新登录
+      </button>
     </view>
     <navigator
-      v-if="appConfig.voicePocUrl && appConfig.voicePocToken && !busy"
+      v-if="appConfig.voicePocUrl && appConfig.voicePocToken && !busy && !switching"
       class="footnote"
       url="/pages/voice-poc/index"
       >开发调试 · 语音录入</navigator
@@ -55,47 +90,99 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
-import { bindPhone, loginWithWechat, type LoginStep } from '@/api/auth';
+import { computed, ref } from 'vue';
+import { onLoad, onUnload } from '@dcloudio/uni-app';
+import {
+  bindPhone,
+  loginWithTestPhone,
+  loginWithWechat,
+  type LoginStep,
+  type Tenant,
+} from '@/api/auth';
 import { appConfig } from '@/config';
 import { useUserStore } from '@/stores';
+import { RequestError } from '@/types/api';
 
 const user = useUserStore();
-const step = ref<LoginStep>();
+const step = ref<Exclude<LoginStep, { status: 'SUCCESS' }>>();
 const busy = ref(false);
 const message = ref('');
+const phone = ref('');
+const switching = ref(false);
+const binding = computed(() => step.value?.status === 'BINDING_REQUIRED');
+let active = true;
+let test = false;
+let originalScope = '';
+let retryOnReconnect = false;
+let reconnectedWhileBusy = false;
 
-async function enterHome() {
-  await uni.switchTab({ url: '/pages/home/index' });
+function current() {
+  return active && originalScope === user.draftScope;
 }
 
-async function run(action: () => Promise<LoginStep>, tenantId?: string) {
-  if (busy.value) return;
+function networkChanged({ isConnected }: { isConnected: boolean }) {
+  if (!current() || !user.token || user.isLoggedIn || switching.value) return;
+  // 可能先收到联网事件，后收到上次 /me 的失败回调。
+  if (busy.value) reconnectedWhileBusy = isConnected;
+  else if (isConnected && retryOnReconnect) void start();
+}
+
+async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
+  if (busy.value || !current()) return;
   busy.value = true;
+  retryOnReconnect = false;
+  reconnectedWhileBusy = false;
   message.value = '';
   try {
-    const next = await action();
-    if (next.status === 'SUCCESS') {
-      user.setSession(next, tenantId);
-      await enterHome();
+    if (!switching.value && user.token) {
+      await user.reloadProfile();
+      if (!current()) return;
     } else {
-      step.value = next;
+      const next = await action();
+      if (!current()) return;
+      if (switching.value && next.status === 'BINDING_REQUIRED')
+        throw new Error('当前微信未绑定，请先退出后重新登录');
+      if (next.status !== 'SUCCESS') {
+        step.value = next;
+        return;
+      }
+      if (switching.value && !tenant) {
+        message.value = '当前没有其他可切换的企业';
+        return;
+      }
+      if (binding.value) step.value = undefined;
+      await user.signIn(next, tenant, test, current);
     }
+    if (active) uni.reLaunch({ url: '/pages/home/index' });
   } catch (error) {
-    step.value = undefined;
-    message.value = error instanceof Error ? error.message : '微信登录失败，请重试';
+    // 会话已从内存清空时，本地清理失败也应允许原页重新登录。
+    if (active && !switching.value && !user.draftScope) originalScope = '';
+    if (current() && error instanceof RequestError && error.statusCode === 0) {
+      // 绑定结果可能已生效，用新的微信登录凭证重新确认。
+      if (binding.value) step.value = undefined;
+      retryOnReconnect = !!user.token && !user.isLoggedIn && !switching.value;
+    }
+    if (active) message.value = error instanceof Error ? error.message : '登录失败，请重试';
   } finally {
     busy.value = false;
+    if (retryOnReconnect && reconnectedWhileBusy) void start();
   }
 }
 
 function start() {
+  if (busy.value) return;
+  test = false;
   return run(loginWithWechat);
 }
 
+function testLogin() {
+  if (busy.value) return;
+  test = true;
+  return run(() => loginWithTestPhone(phone.value));
+}
+
 function authorize(event: { detail: { code?: string; errMsg?: string } }) {
-  if (busy.value || step.value?.status !== 'BINDING_REQUIRED') return;
+  if (busy.value || !binding.value) return;
   const { code, errMsg } = event.detail;
   if (!code) {
     message.value = /deny|cancel/i.test(errMsg ?? '')
@@ -103,69 +190,80 @@ function authorize(event: { detail: { code?: string; errMsg?: string } }) {
       : '获取手机号失败，请重试';
     return;
   }
+  test = false;
   run(() => bindPhone(code));
 }
 
-function choose(id: string) {
-  if (step.value?.status !== 'TENANT_SELECTION_REQUIRED') return;
-  run(() => loginWithWechat(id), id);
+function choose(tenant: Tenant) {
+  if (step.value?.status !== 'TENANT_SELECTION_REQUIRED' || tenant.tenant_id === user.tenantId)
+    return;
+  run(
+    () =>
+      test ? loginWithTestPhone(phone.value, tenant.tenant_id) : loginWithWechat(tenant.tenant_id),
+    tenant,
+  );
 }
 
+function reset() {
+  if (!current()) return;
+  retryOnReconnect = false;
+  originalScope = '';
+  try {
+    user.clearSession();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : '无法清除登录信息，请重试';
+    return;
+  }
+  message.value = '';
+  step.value = undefined;
+  phone.value = '';
+}
+
+function cancel() {
+  active = false;
+  uni.navigateBack();
+}
+
+onUnload(() => {
+  active = false;
+  uni.offNetworkStatusChange(networkChanged);
+});
 onLoad((query) => {
-  if (user.isLoggedIn) return enterHome();
-  if (!query?.logout) return start();
+  originalScope = user.draftScope;
+  switching.value = query?.switch === '1' && user.isLoggedIn;
+  if (switching.value && user.isTest) return;
+  if (query?.expired) {
+    message.value = '登录或门店权限已失效，请重新登录或联系管理员添加账号';
+    return;
+  }
+  if (query?.logout) return;
+  if (user.token && !user.isLoggedIn && !switching.value) uni.onNetworkStatusChange(networkChanged);
+  return start();
 });
 </script>
 
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 21vh 40rpx 64rpx;
-  background: linear-gradient(165deg, #dbeafe, #f5f9ff 55%, #fff);
+  padding: 16vh 40rpx calc(64rpx + env(safe-area-inset-bottom));
+  background: linear-gradient(165deg, #d5f6f0, #f2f6f5 58%, #fff);
+  color: #142e2b;
 }
 .intro,
 .footnote {
   text-align: center;
 }
 .logo {
-  position: relative;
+  display: block;
   margin: 0 auto 32rpx;
   width: 128rpx;
   height: 128rpx;
-  border-radius: 36rpx;
-  background: linear-gradient(140deg, #539aff, $sc-primary);
-  box-shadow: 0 16rpx 36rpx rgba(37, 99, 235, 0.2);
-}
-.shop,
-.awning,
-.door {
-  position: absolute;
-}
-.shop {
-  inset: 50rpx 32rpx 28rpx;
-  background: white;
-  border-radius: 6rpx;
-}
-.door {
-  width: 20rpx;
-  height: 24rpx;
-  bottom: 0;
-  left: 22rpx;
-  background: $sc-primary;
-}
-.awning {
-  top: 32rpx;
-  left: 24rpx;
-  width: 80rpx;
-  height: 26rpx;
-  background: repeating-linear-gradient(90deg, #fff 0 16rpx, #bedaff 16rpx 32rpx);
-  border-radius: 10rpx 10rpx 6rpx 6rpx;
-  box-shadow: 0 4rpx 0 #94bfff;
+  border-radius: 32rpx;
 }
 .brand,
 .title {
   display: block;
-  font-weight: 700;
+  font-weight: 600;
 }
 .brand {
   font-size: 48rpx;
@@ -176,49 +274,71 @@ onLoad((query) => {
 .footnote,
 .error {
   display: block;
-  font-size: 26rpx;
-  color: $sc-text-secondary;
+  font-size: 28rpx;
+  color: #526b67;
   margin-top: 12rpx;
 }
 .panel {
-  margin: 80rpx 0 36rpx;
+  margin: 72rpx 0 36rpx;
   padding: 44rpx 36rpx;
-  background: #fff;
-  border-radius: $sc-radius-lg;
-  box-shadow: 0 16rpx 60rpx rgba(30, 64, 128, 0.08);
+  background: white;
+  border-radius: 32rpx;
+  box-shadow: 0 12rpx 44rpx rgba(16, 61, 55, 0.06);
 }
 .title {
-  font-size: 34rpx;
+  font-size: 36rpx;
 }
 button {
+  min-height: 48px;
   font-size: 30rpx;
-  border-radius: $sc-radius-md;
+  border-radius: 20rpx;
+  line-height: 1.5;
+  padding: 24rpx;
+  color: #006e61;
+  background: #d5f6f0;
+  margin-top: 24rpx;
 }
 button::after {
   border: none;
 }
-.primary,
-.primary[disabled] {
+.primary {
   margin-top: 40rpx;
-  line-height: 96rpx;
-  background: $sc-primary;
+  background: #006e61;
   color: white;
+}
+.cancel {
+  background: white;
 }
 .tenant {
   display: flex;
   justify-content: space-between;
-  margin-top: 20rpx;
-  padding: 24rpx;
   text-align: left;
-  line-height: 1.5;
-  background: $sc-primary-soft;
-  color: $sc-primary;
+  word-break: break-all;
+}
+.tenant text:last-child {
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+button[disabled] {
+  background: #e5ebe9;
+  color: #5c6d68;
 }
 .error {
   margin-top: 24rpx;
-  color: $sc-danger;
+  color: #b12c36;
 }
 .footnote {
   font-size: 24rpx;
+}
+.test-panel {
+  margin-top: 32rpx;
+  color: #526b67;
+}
+input {
+  margin-top: 12rpx;
+  padding: 0 16rpx;
+  min-height: 48px;
+  border: 1px solid #7a928d;
+  border-radius: 12rpx;
 }
 </style>

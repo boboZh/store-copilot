@@ -8,6 +8,7 @@ import { appConfig, databaseConfig, redisConfig, validateEnv } from './config';
 import { AppLoggerModule } from './infra/observability/logger.module';
 import { PrismaModule } from './infra/prisma/prisma.module';
 import { RedisModule } from './infra/redis/redis.module';
+import { AiModule } from './modules/ai/ai.module';
 import { HealthModule } from './modules/health/health.module';
 
 import {
@@ -75,6 +76,7 @@ import { FilesService } from './modules/files/files.service';
     PrismaModule,
     RedisModule,
     HealthModule,
+    AiModule,
   ],
   providers: [
     OssService,

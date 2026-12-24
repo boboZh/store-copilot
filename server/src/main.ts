@@ -8,6 +8,9 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { IamService } from './modules/auth/iam.service';
+import { StoreAccessService } from './modules/permissions/store-access.service';
+import { registerVoiceGateway, voiceConfig } from './modules/voice/voice-gateway';
 import { registerVoicePoc } from './modules/voice-poc/voice-poc';
 import { requestContext, resolveRequestId } from './common/context/request-context';
 
@@ -48,6 +51,13 @@ async function bootstrap(): Promise<void> {
   await app.register(cors, {
     origin: corsOrigins,
     credentials: true,
+  });
+
+  await registerVoiceGateway(fastifyInstance, {
+    path: '/' + apiPrefix + '/voice/stream',
+    iam: app.get(IamService),
+    access: app.get(StoreAccessService),
+    ...voiceConfig(configService),
   });
 
   if (configService.get<boolean>('VOICE_POC_ENABLED')) {

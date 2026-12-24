@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_REQUEST_TIMEOUT: string;
   readonly VITE_VOICE_POC_WS_URL: string;
   readonly VITE_VOICE_POC_TOKEN: string;
+  readonly VITE_TEST_PHONE_ENABLED?: string;
   readonly VITE_APP_NAME: string;
 }
 

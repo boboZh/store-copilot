@@ -1,6 +1,10 @@
 <template>
   <view class="page">
-    <view v-if="pendingDraft" class="card">
+    <view v-if="draftError" class="card">
+      <text class="hint">{{ draftError }}</text>
+      <button class="primary" @tap="checkDraft">重新读取草稿</button>
+    </view>
+    <view v-else-if="pendingDraft" class="card">
       <text class="title">上次的录音草稿</text>
       <text class="preview">{{ pendingDraft.slice(0, 80) }}</text>
       <button class="primary" @tap="restoreDraft">恢复文字</button>
@@ -65,6 +69,7 @@ const {
   interrupt,
   saveDraft,
   checkDraft,
+  draftError,
   pendingDraft,
   restoreDraft,
   discardDraft,
@@ -92,7 +97,7 @@ function confirmDiscard() {
   });
 }
 
-setRecordingInterruptListener(() => {
+const removeListener = setRecordingInterruptListener(() => {
   if (busy.value) interrupt();
 });
 wx.onAppHide(interrupt);
@@ -101,7 +106,7 @@ onHide(interrupt);
 onUnload(interrupt);
 onUnmounted(() => {
   wx.offAppHide(interrupt);
-  setRecordingInterruptListener(undefined);
+  removeListener();
 });
 </script>
 

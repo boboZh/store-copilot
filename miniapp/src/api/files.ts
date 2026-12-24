@@ -1,5 +1,5 @@
 import { http } from '@/utils/request';
-import { STORAGE_KEYS, storage } from '@/utils/storage';
+import { pinia, useUserStore } from '@/stores';
 
 type ImageBusiness = 'MEMO' | 'INSPECTION' | 'ACTION';
 interface UploadTicket {
@@ -21,16 +21,10 @@ export async function uploadPrivateImage(
   ) {
     throw new Error('请选择不超过 5 MiB 的图片');
   }
-  const session = storage.get<string>(STORAGE_KEYS.DRAFT_SCOPE);
-  const tenant = storage.get<string>(STORAGE_KEYS.TENANT_ID);
-  function checkSession() {
-    if (
-      !session ||
-      session !== storage.get(STORAGE_KEYS.DRAFT_SCOPE) ||
-      tenant !== storage.get(STORAGE_KEYS.TENANT_ID)
-    )
-      throw new Error('当前登录或企业已变更');
-  }
+  const user = useUserStore(pinia);
+  const session = user.draftScope;
+  const tenant = user.tenantId;
+  const checkSession = () => user.checkScope(session);
   checkSession();
   const ticket = await http.post<UploadTicket>('/files/presign', {
     biz_type: business,
@@ -40,7 +34,7 @@ export async function uploadPrivateImage(
   checkSession();
   const [owner, type] = ticket.object_key.split('/');
   if (
-    (tenant && tenant !== owner) ||
+    tenant !== owner ||
     type !== business ||
     !/^https:\/\/[a-z0-9-]+\.oss-[a-z0-9-]+\.aliyuncs\.com\//.test(ticket.upload_url) ||
     !ticket.upload_url.includes('/' + ticket.object_key + '?') ||

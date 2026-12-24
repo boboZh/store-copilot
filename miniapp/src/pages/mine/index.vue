@@ -1,81 +1,238 @@
 <template>
   <view class="page">
-    <view class="card">
-      <text class="title">{{
-        userStore.profile?.name || (userStore.isLoggedIn ? '企业成员' : '未登录成员')
-      }}</text>
-      <text class="desc">
-        {{
-          userStore.isLoggedIn
-            ? userStore.profile
-              ? `已关联 ${userStore.stores.length} 家门店`
-              : '微信已登录'
-            : '请先通过微信授权手机号完成组织花名册绑定登录'
-        }}
-      </text>
-      <view class="actions">
-        <button v-if="!userStore.isLoggedIn" class="btn-primary" @tap="goLogin">前往登录</button>
-        <button v-else class="btn-secondary" @tap="handleLogout">退出登录</button>
+    <template v-if="user.isLoggedIn">
+      <view class="identity">
+        <view class="avatar">{{ user.profile?.name.slice(0, 1) }}</view>
+        <view class="grow">
+          <text class="title">{{ user.profile?.name }}</text>
+          <text class="muted">{{ user.stores.length }} 家可用门店</text>
+        </view>
+        <text v-if="user.currentRole" class="badge">{{ ROLE_LABEL[user.currentRole] }}</text>
       </view>
-    </view>
+      <view class="panel">
+        <button class="row" :disabled="checking" @tap="switchTenant">
+          <view class="grow">
+            <text class="muted">{{ user.tenantName ? '当前企业' : '企业 ID' }}</text>
+            <text>{{ user.tenantName || user.tenantId }}</text>
+          </view>
+          <text class="action">切换企业 ›</text>
+        </button>
+      </view>
+      <view class="heading">
+        <text class="section">门店与角色</text>
+        <text v-if="checking" class="muted">正在核对权限</text>
+      </view>
+      <view v-if="message" class="error">
+        <text>{{ message }}</text>
+        <button :disabled="checking" @tap="refresh">重试</button>
+      </view>
+      <view v-else class="panel">
+        <view v-for="store in user.stores" :key="store.storeId" class="store">
+          <text class="section">{{ store.storeName }}</text>
+          <text class="muted"
+            >{{ store.storeCode }} · {{ STORE_LIFECYCLE_LABEL[store.lifecycleStage] }}</text
+          >
+          <view class="roles">
+            <button
+              v-for="role in store.roles"
+              :key="role"
+              class="role"
+              :disabled="checking"
+              :class="{ selected: selected(store.storeId, role) }"
+              @tap="select(store.storeId, role)"
+            >
+              {{ selected(store.storeId, role) ? '✓ ' : '' }}{{ ROLE_LABEL[role] }}
+            </button>
+          </view>
+        </view>
+      </view>
+      <view class="panel queue">
+        <text class="section">离线待同步</text>
+        <text v-if="!queue.storageError" class="muted">
+          当前企业 · {{ queue.pending }} 条待同步
+        </text>
+        <text v-if="queue.warning" class="error">{{ queue.warning }}</text>
+        <text v-else-if="queue.syncing" class="muted">正在按录入顺序同步…</text>
+        <text v-else-if="queue.pending" class="muted">联网或重启后自动同步到原门店</text>
+        <text v-if="queue.cleaning" class="muted">已提交的图片正在等待本机清理</text>
+      </view>
+      <button class="logout" @tap="logout">退出登录</button>
+    </template>
+    <button v-else @tap="login">前往登录</button>
   </view>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
+import { onShow } from '@dcloudio/uni-app';
+import { useVoiceQueue } from '@/features/voice/queue';
 import { useUserStore } from '@/stores';
+import { ROLE_LABEL, STORE_LIFECYCLE_LABEL, type UserRole } from '@/types/domain';
 
-const userStore = useUserStore();
+const user = useUserStore();
+const queue = useVoiceQueue();
+const checking = ref(false);
+const message = ref('');
 
-function goLogin(): void {
-  uni.navigateTo({ url: '/pages/login/index' });
+async function refresh() {
+  if (!user.isLoggedIn || checking.value) return;
+  checking.value = true;
+  message.value = '';
+  try {
+    await user.reloadProfile();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : '获取门店失败，请重试';
+  } finally {
+    checking.value = false;
+  }
+}
+onShow(refresh);
+
+function selected(id: string, role: UserRole) {
+  return id === user.currentStoreId && role === user.currentRole;
 }
 
-function handleLogout(): void {
-  userStore.clearSession();
+function select(id: string, role: UserRole) {
+  if (checking.value || selected(id, role)) return;
+  try {
+    user.setView(id, role);
+    uni.showToast({ title: '已切换到' + ROLE_LABEL[role] + '视角', icon: 'none' });
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : '切换失败，请重试';
+  }
+}
+
+function switchTenant() {
+  uni.navigateTo({ url: '/pages/login/index?switch=1' });
+}
+
+function login() {
+  uni.reLaunch({ url: '/pages/login/index' });
+}
+
+function logout() {
+  user.clearSession();
   uni.reLaunch({ url: '/pages/login/index?logout=1' });
 }
 </script>
 
 <style lang="scss" scoped>
 .page {
-  padding: 28rpx;
+  min-height: 100vh;
+  padding: 32rpx 32rpx calc(56rpx + env(safe-area-inset-bottom));
+  background: linear-gradient(#e0f6ef, #f2f6f5 360rpx);
+  color: #142e2b;
+  word-break: break-all;
 }
-
-.card {
-  padding: 32rpx;
-  border-radius: $sc-radius-md;
-  background-color: $sc-bg-card;
-  border: 1rpx solid $sc-border-color;
+.identity,
+.row,
+.heading,
+.roles {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
 }
-
-.title {
+.identity {
+  padding: 24rpx 0 40rpx;
+}
+.avatar {
+  width: 104rpx;
+  line-height: 104rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #103d37;
+  color: white;
+  font-size: 44rpx;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.title,
+.section {
   display: block;
-  margin-bottom: 12rpx;
-  font-size: 34rpx;
+  font-size: 40rpx;
   font-weight: 600;
 }
-
-.desc {
+.section {
+  font-size: 32rpx;
+}
+.muted {
   display: block;
+  color: #526b67;
   font-size: 26rpx;
-  color: $sc-text-secondary;
 }
-
-.actions {
-  margin-top: 28rpx;
+.badge {
+  color: #006e61;
+  background: white;
+  padding: 8rpx 20rpx;
+  border-radius: 99rpx;
 }
-
-.btn-primary {
-  background-color: $sc-primary;
-  color: #ffffff;
+.panel {
+  background: white;
+  border: 1rpx solid #d6e2df;
+  border-radius: 32rpx;
+  overflow: hidden;
+}
+.queue {
+  margin-top: 32rpx;
+  padding: 28rpx 32rpx;
+}
+.queue text + text {
+  display: block;
+  margin-top: 8rpx;
+}
+.heading {
+  justify-content: space-between;
+  margin: 40rpx 0 20rpx;
+}
+button {
+  min-height: 48px;
+  font-size: 30rpx;
+  background: white;
+  border-radius: 20rpx;
+  color: #142e2b;
+  line-height: 1.5;
+  padding: 24rpx 32rpx;
+}
+button::after {
+  border: none;
+}
+.row {
+  text-align: left;
+}
+.action {
+  color: #006e61;
   font-size: 28rpx;
-  border-radius: $sc-radius-sm;
 }
-
-.btn-secondary {
-  background-color: $sc-bg-page;
-  color: $sc-text-primary;
+.store {
+  margin: 0 32rpx;
+  padding: 28rpx 0;
+}
+.store + .store {
+  border-top: 1rpx solid #d6e2df;
+}
+.roles {
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.role {
+  margin: 0;
+  padding: 20rpx 28rpx;
+  background: #f5f8f7;
+  border: 1px solid #7a928d;
   font-size: 28rpx;
-  border-radius: $sc-radius-sm;
+}
+.selected {
+  background: #d5f6f0;
+  color: #006e61;
+  border-color: #006e61;
+  font-weight: 600;
+}
+.logout,
+.error {
+  color: #b12c36;
+  margin-top: 40rpx;
 }
 </style>

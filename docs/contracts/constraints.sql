@@ -53,4 +53,47 @@ CREATE TRIGGER inspection_revision BEFORE UPDATE ON inspection_sessions
   FOR EACH ROW EXECUTE FUNCTION advance_revision();
 CREATE TRIGGER action_revision BEFORE UPDATE ON action_items
   FOR EACH ROW EXECUTE FUNCTION advance_revision();
+ALTER TABLE voice_memos ADD CONSTRAINT valid_ai_attempt CHECK (
+  ai_retry_count >= 0 AND ai_attempt_count BETWEEN 0 AND 2
+  AND (ai_execution_started_at IS NULL) = (ai_attempt_count = 0)
+  AND ai_execution_started_at >= ai_batch_started_at
+);
+ALTER TABLE inspection_sessions ADD CONSTRAINT valid_ai_attempt CHECK (
+  ai_retry_count >= 0 AND ai_attempt_count BETWEEN 0 AND 2
+  AND (ai_execution_started_at IS NULL) = (ai_attempt_count = 0)
+  AND ai_execution_started_at >= ai_batch_started_at
+);
+
+CREATE FUNCTION guard_ai_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.ai_retry_count <> OLD.ai_retry_count THEN
+    IF OLD.ai_status::text <> 'FAILED' OR NEW.ai_status::text NOT IN ('PENDING','PROCESSING')
+       OR NEW.ai_retry_count <> OLD.ai_retry_count + 1 THEN
+      RAISE EXCEPTION 'Invalid AI retry' USING ERRCODE = '23514';
+    END IF;
+    NEW.ai_batch_started_at := clock_timestamp();
+    NEW.updated_at := NEW.ai_batch_started_at;
+    NEW.ai_execution_started_at := NULL;
+    NEW.ai_attempt_count := 0;
+    NEW.ai_error_msg := NULL;
+  ELSIF OLD.ai_status::text = 'FAILED' AND NEW.ai_status::text IN ('PENDING','PROCESSING') THEN
+    RAISE EXCEPTION 'Missing AI retry increment' USING ERRCODE = '23514';
+  ELSIF NEW.ai_batch_started_at <> OLD.ai_batch_started_at
+      OR (OLD.ai_execution_started_at IS NOT NULL AND
+          NEW.ai_execution_started_at IS DISTINCT FROM OLD.ai_execution_started_at)
+      OR NEW.ai_attempt_count NOT BETWEEN OLD.ai_attempt_count AND OLD.ai_attempt_count + 1 THEN
+    RAISE EXCEPTION 'Invalid AI budget change' USING ERRCODE = '23514';
+  END IF;
+  IF OLD.ai_status::text IN ('PENDING','PROCESSING')
+     AND (NEW.ai_attempt_count > OLD.ai_attempt_count OR NEW.ai_status::text IN ('SUCCESS','PENDING_CONFIRM'))
+     AND (clock_timestamp() >= NEW.ai_batch_started_at + interval '180 seconds'
+          OR clock_timestamp() >= NEW.ai_execution_started_at + interval '120 seconds') THEN
+    RAISE EXCEPTION 'Expired AI batch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER memo_ai_batch BEFORE UPDATE ON voice_memos
+  FOR EACH ROW EXECUTE FUNCTION guard_ai_batch();
+CREATE TRIGGER inspection_ai_batch BEFORE UPDATE ON inspection_sessions
+  FOR EACH ROW EXECUTE FUNCTION guard_ai_batch();
 COMMIT;

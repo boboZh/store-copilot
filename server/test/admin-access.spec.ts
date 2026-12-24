@@ -47,6 +47,7 @@ describe('independent web administration permissions', () => {
       expect(await profile.load(user, 'A', 'web')).toMatchObject({
         roles: [],
         stores: [],
+        supervised_store_ids: [],
         permissions,
       });
       if (user === 'work')
@@ -129,6 +130,34 @@ describe('store access snapshot', () => {
     const load = () => requestContext.runForTenant('A', () => access.forProfile(), 'user');
     return { db, redis, live, load };
   }
+
+  it('distinguishes direct, overlapping and supervised stores in the same profile', async () => {
+    const { db, live, redis } = fixture();
+    const config = new ConfigService({ BFF_CLIENT_ID: 'web' });
+    const service = new ProfileService(
+      new StoreAccessService(db as unknown as PrismaService, redis as never),
+      new OrganizationPolicy(config),
+      new TagPolicy(config),
+      new TransferPolicy(config),
+    );
+    // The supervisor binding points at the manager's store, independently of the grant.
+    const bindings = [...live.bindings, { ...live.bindings[0], roleCode: 'MANAGER' }];
+    async function read(stores: typeof live.stores) {
+      live.bindings = bindings;
+      live.stores = stores;
+      return service.load('user', 'A');
+    }
+    const separate = await read([moved]);
+    const overlap = await read([original, moved]);
+    expect(separate.stores.map((s) => s.id)).toEqual([original.id, moved.id]);
+    expect(overlap.stores).toEqual(separate.stores);
+    expect(overlap.roles).toEqual(separate.roles);
+    expect(separate.supervised_store_ids).toEqual([moved.id]);
+    expect(overlap.supervised_store_ids).toEqual([original.id, moved.id]);
+    const revoked = await read([]);
+    expect(revoked.supervised_store_ids).toEqual([]);
+    expect(revoked.stores.map((s) => s.id)).toEqual([original.id]);
+  });
 
   it('never combines an old binding with a later store move', async () => {
     const { db, redis, load } = fixture();

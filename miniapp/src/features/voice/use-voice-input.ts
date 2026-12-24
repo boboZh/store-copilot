@@ -10,7 +10,8 @@ type ServerEvent =
 
 interface VoiceInputOptions {
   url: string;
-  authorization: () => string;
+  authorization: () => string | Promise<string>;
+  headers?: Record<string, string>;
   draftKey: string;
 }
 
@@ -27,7 +28,11 @@ export function useVoiceInput(options: VoiceInputOptions) {
   const bytes = ref(0);
   const busy = computed(() => phase.value !== 'idle');
   const recorder = new PcmRecorder();
+  const imagePaths = ref<string[]>([]);
   const pendingDraft = ref('');
+  const pendingImages = ref<string[]>([]);
+  const draftError = ref('');
+  const hasPendingDraft = computed(() => Boolean(pendingDraft.value || pendingImages.value.length));
   const switchingBackup = ref(false);
   const usingBackup = ref(false);
 
@@ -37,7 +42,9 @@ export function useVoiceInput(options: VoiceInputOptions) {
     usingBackup.value = true;
   }
 
+  let released = false;
   let lastSaved = '';
+  let lastImages: string[] = [];
   let socket: UniApp.SocketTask | undefined;
   let generation = 0;
   let baseText = '';
@@ -61,58 +68,113 @@ export function useVoiceInput(options: VoiceInputOptions) {
   });
 
   function checkDraft(): void {
-    if (busy.value || text.value) return;
+    if (released || busy.value || hasPendingDraft.value) return;
+    if (!draftError.value && (text.value || imagePaths.value.length)) return;
     try {
-      const draft = uni.getStorageSync(options.draftKey) as { text?: unknown } | undefined;
-      pendingDraft.value = typeof draft?.text === 'string' ? draft.text : '';
+      const draft = uni.getStorageSync(options.draftKey);
+      if (draft === '' || draft === undefined || draft === null) {
+        draftError.value = '';
+        return;
+      }
+      const paths = draft.imagePaths === undefined ? [] : draft.imagePaths;
+      if (
+        typeof draft.text !== 'string' ||
+        !Array.isArray(paths) ||
+        !paths.every((path) => typeof path === 'string' && path.length > 0)
+      ) {
+        draftError.value = '无法识别本地草稿，已暂停编辑以保护原稿';
+        return;
+      }
+      pendingDraft.value = draft.text;
+      pendingImages.value = [...paths];
+      draftError.value = '';
     } catch {
-      message.value = '无法读取本地草稿';
+      draftError.value = '无法读取本地草稿，请检查本机存储后重试';
     }
   }
 
-  function saveDraft(): void {
-    // 页面刚打开又离开时，不能用空编辑框覆盖尚未恢复的草稿。
-    if (pendingDraft.value || text.value === lastSaved) return;
+  function saveDraft(): boolean {
+    // 未确认恢复前，离页和生命周期的重复回调都不能覆盖旧草稿。
+    if (released || draftError.value) return false;
+    if (hasPendingDraft.value) return true;
+    const paths = imagePaths.value;
+    if (
+      text.value === lastSaved &&
+      paths.length === lastImages.length &&
+      paths.every((path, i) => path === lastImages[i])
+    )
+      return true;
     try {
-      if (text.value)
-        uni.setStorageSync(options.draftKey, { text: text.value, savedAt: Date.now() });
-      else uni.removeStorageSync(options.draftKey);
+      if (text.value || paths.length) {
+        uni.setStorageSync(options.draftKey, {
+          text: text.value,
+          savedAt: Date.now(),
+          ...(paths.length ? { imagePaths: [...paths] } : {}),
+        });
+      } else {
+        uni.removeStorageSync(options.draftKey);
+      }
       lastSaved = text.value;
+      lastImages = [...paths];
+      return true;
     } catch {
-      message.value = '草稿保存失败，请先复制文字';
+      message.value = '草稿保存失败，请先复制文字并保留原图';
+      return false;
     }
   }
 
   function restoreDraft(): void {
-    if (busy.value || !pendingDraft.value) return;
+    if (released || busy.value || !hasPendingDraft.value) return;
     lastSaved = text.value = pendingDraft.value;
+    lastImages = [...pendingImages.value];
+    imagePaths.value = [...lastImages];
     pendingDraft.value = '';
+    pendingImages.value = [];
   }
 
-  function discardDraft(): void {
-    if (busy.value) return;
+  function resetAfterQueue(): void {
+    text.value = pendingDraft.value = lastSaved = baseText = '';
+    imagePaths.value = [];
+    pendingImages.value = [];
+    lastImages = [];
+    segments.clear();
+    message.value = modelWarning.value = '';
+  }
+
+  function discardDraft(): boolean {
+    if (released || busy.value || draftError.value) return false;
     try {
       uni.removeStorageSync(options.draftKey);
-      pendingDraft.value = '';
-      lastSaved = '';
+      resetAfterQueue();
+      return true;
     } catch {
       message.value = '草稿删除失败';
+      return false;
     }
   }
 
-  function end(reason: string): void {
+  function end(reason: string): boolean {
     generation++;
     clearTimeout(finishTimer);
     cancelConnect?.();
     cancelConnect = undefined;
-    if (phase.value !== 'finishing') recorder.stop();
-    socket?.close({});
+    const task = socket;
     socket = undefined;
+    try {
+      if (phase.value !== 'finishing') recorder.stop();
+    } catch {
+      cleanupWarning.value = '录音停止异常，请检查麦克风状态';
+    }
+    try {
+      task?.close({});
+    } catch {
+      reason = '语音连接关闭异常，请检查网络';
+    }
     queuedBytes.value = 0;
     switchingBackup.value = false;
     phase.value = 'idle';
     message.value = reason;
-    saveDraft();
+    return saveDraft();
   }
 
   function send(data: string | ArrayBuffer, session: number): Promise<void> {
@@ -163,7 +225,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     return new Promise<void>((resolve, reject) => {
       const task = uni.connectSocket({
         url: options.url,
-        header: { Authorization: authorization },
+        header: { ...options.headers, Authorization: authorization },
         complete: () => undefined,
       });
       socket = task;
@@ -172,6 +234,10 @@ export function useVoiceInput(options: VoiceInputOptions) {
         clearTimeout(timeout);
         reject(new Error('连接已取消'));
       };
+      // 某些设备在连接建立前调用 close 不生效，迟到的 open 必须再次关闭。
+      task.onOpen?.(() => {
+        if (session !== generation) task.close({});
+      });
       task.onError(() => {
         if (session === generation) end('语音连接异常，请检查网络');
       });
@@ -245,12 +311,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
   }
 
   async function start(): Promise<void> {
-    if (busy.value || pendingDraft.value) return;
-    const authorization = options.authorization();
-    if (!options.url || !authorization) {
-      message.value = '语音服务地址或授权信息未配置';
-      return;
-    }
+    if (released || busy.value || draftError.value || hasPendingDraft.value) return;
     phase.value = 'connecting';
     message.value = '';
     // 上一段录音的文件清理失败不会因新会话启动而解除。
@@ -272,6 +333,10 @@ export function useVoiceInput(options: VoiceInputOptions) {
     segments.clear();
     const session = ++generation;
     try {
+      const auth = options.authorization();
+      const authorization = typeof auth === 'string' ? auth : await auth;
+      if (session !== generation) return;
+      if (!options.url || !authorization) throw new Error('语音服务地址或授权信息未配置');
       await connect(session, authorization);
       if (session !== generation) return;
       await recorder.start(
@@ -292,7 +357,13 @@ export function useVoiceInput(options: VoiceInputOptions) {
     stopAt = Date.now();
     phase.value = 'finishing';
     const session = generation;
-    recorder.stop();
+    try {
+      recorder.stop();
+    } catch {
+      cleanupWarning.value = '录音停止异常，请检查麦克风状态';
+      end('停止录音失败，请核对文字');
+      return;
+    }
     // 覆盖主模型收尾、备模型启动与收尾，先设定时器，避免 finished 早于 send 回调。
     finishTimer = setTimeout(() => {
       if (session === generation) end('等待最终识别超时，已保留文字草稿');
@@ -306,13 +377,42 @@ export function useVoiceInput(options: VoiceInputOptions) {
     }
   }
 
-  function interrupt(): void {
-    if (busy.value) end('录音已中断，可核对文字后继续录音');
-    else saveDraft();
+  function interrupt(): boolean {
+    if (busy.value) return end('录音已中断，可核对文字后继续录音');
+    return saveDraft();
+  }
+
+  // 来电或退后台后即使页面没有销毁，也应由用户明确恢复，不能自动打开麦克风。
+  function pauseDraft(): void {
+    if (!interrupt() || hasPendingDraft.value || (!text.value && !imagePaths.value.length)) return;
+    pendingDraft.value = text.value;
+    pendingImages.value = [...imagePaths.value];
+    text.value = '';
+    imagePaths.value = [];
+  }
+
+  // 视角失效后，迟到的 blur、弹窗确认或页面回调不能再读写旧身份草稿。
+  function release(): void {
+    if (released) return;
+    interrupt();
+    released = true;
+    text.value = '';
+    pendingDraft.value = '';
+    imagePaths.value = [];
+    pendingImages.value = [];
+    baseText = lastSaved = '';
+    lastImages = [];
+    segments.clear();
   }
 
   return {
+    release,
     text,
+    imagePaths,
+    pendingImages,
+    draftError,
+    hasPendingDraft,
+    pauseDraft,
     message,
     warning,
     phase,
@@ -334,5 +434,6 @@ export function useVoiceInput(options: VoiceInputOptions) {
     pendingDraft,
     restoreDraft,
     discardDraft,
+    resetAfterQueue,
   };
 }

@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/voice/index",
+      "style": {
+        "navigationBarTitleText": "语音录入"
+      }
+    },
+    {
       "path": "pages/voice-poc/index",
       "style": {
         "navigationBarTitleText": "实时语音转写"
@@ -38,8 +44,8 @@
     "backgroundColor": "#F5F7FA"
   },
   "tabBar": {
-    "color": "#64748B",
-    "selectedColor": "#2563EB",
+    "color": "#526B67",
+    "selectedColor": "#006E61",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
     "list": [

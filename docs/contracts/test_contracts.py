@@ -18,6 +18,28 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_ai_batch_contract(self):
+        self.assertEqual(API["info"]["version"], "0.1.8")
+        for name, pending in [("MemoStatus", "PENDING"), ("InspectionStatus", "PROCESSING")]:
+            for part in (pending, "60 秒", "120 秒", "180 秒"):
+                self.assertIn(part, SCHEMAS[name]["description"])
+            self.assertIn("FAILED", SCHEMAS[name]["enum"])
+        schema = (ROOT / "schema.prisma").read_text()
+        for field in ("ai_batch_started_at", "ai_execution_started_at", "ai_attempt_count"):
+            self.assertEqual(schema.count(f'@map("{field}")'), 2)
+
+    def test_supervised_stores(self):
+        schema = SCHEMAS["getMeResponse"]["allOf"][1]["properties"]["data"]
+        self.assertIn("supervised_store_ids", schema["required"])
+        ids = schema["properties"]["supervised_store_ids"]
+        self.assertEqual(ids["items"]["format"], "uuid")
+        validate = OAS30Validator(ids)
+        uid = "00000000-0000-4000-8000-000000000001"
+        validate.validate([])
+        validate.validate([uid])
+        for invalid in (None, uid, [uid, uid], [1], [""]):
+            self.assertFalse(validate.is_valid(invalid))
+
     def test_profile_and_actions(self):
         def validator(path):
             schema = body(API["paths"]["/api/v1/" + path]["patch"])

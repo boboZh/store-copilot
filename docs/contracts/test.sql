@@ -142,3 +142,57 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 END $$;
+
+DO $$
+DECLARE
+  store uuid := (SELECT id FROM stores WHERE tenant_id='test_a');
+  memo uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO voice_memos(id,tenant_id,client_msg_id,store_id,store_lifecycle_snapshot,
+    creator_user_id,creator_name_snapshot,content_text,image_urls)
+    VALUES(memo,'test_a','memo',store,'REGULAR','u1','甲','原文','["a"]');
+  UPDATE voice_memos SET ai_execution_started_at=clock_timestamp(),ai_attempt_count=1 WHERE id=memo;
+  UPDATE voice_memos SET ai_attempt_count=2 WHERE id=memo;
+  BEGIN
+    UPDATE voice_memos SET ai_attempt_count=3 WHERE id=memo;
+    RAISE EXCEPTION 'third round accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE voice_memos SET ai_batch_started_at=now()+interval '1 hour' WHERE id=memo;
+    RAISE EXCEPTION 'batch deadline extended';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE voice_memos SET ai_status='FAILED',ai_error_msg='timeout' WHERE id=memo;
+  BEGIN
+    UPDATE voice_memos SET ai_status='PENDING' WHERE id=memo;
+    RAISE EXCEPTION 'old batch reused';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE voice_memos SET ai_status='PENDING',ai_retry_count=1 WHERE id=memo;
+  ASSERT (SELECT ai_attempt_count=0 AND ai_execution_started_at IS NULL AND ai_error_msg IS NULL
+    AND content_text='原文' AND image_urls='["a"]'::jsonb FROM voice_memos WHERE id=memo);
+  INSERT INTO voice_memos(id,tenant_id,client_msg_id,store_id,store_lifecycle_snapshot,
+    creator_user_id,creator_name_snapshot,content_text,ai_batch_started_at)
+    VALUES(gen_random_uuid(),'test_a','expired',store,'REGULAR','u1','甲','排队',now()-interval '180 seconds');
+  BEGIN
+    UPDATE voice_memos SET ai_execution_started_at=clock_timestamp(),ai_attempt_count=1
+      WHERE client_msg_id='expired';
+    RAISE EXCEPTION 'expired job claimed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  INSERT INTO inspection_sessions(id,tenant_id,client_msg_id,store_id,store_lifecycle_snapshot,
+    submitted_by_user_id,supervisor_user_id,supervisor_name_snapshot,raw_text,
+    ai_batch_started_at,ai_execution_started_at,ai_attempt_count)
+    VALUES(gen_random_uuid(),'test_a','late',store,'REGULAR','u1','u1','甲','检查',
+      now()-interval '130 seconds',now()-interval '120 seconds',1);
+  BEGIN
+    UPDATE inspection_sessions SET ai_status='PENDING_CONFIRM' WHERE client_msg_id='late';
+    RAISE EXCEPTION 'expired result accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE inspection_sessions SET ai_status='FAILED' WHERE client_msg_id='late';
+  UPDATE inspection_sessions SET ai_status='PROCESSING',ai_retry_count=1 WHERE client_msg_id='late';
+  ASSERT (SELECT ai_attempt_count=0 AND ai_execution_started_at IS NULL AND raw_text='检查'
+    FROM inspection_sessions WHERE client_msg_id='late');
+END $$;

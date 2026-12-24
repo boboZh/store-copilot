@@ -8,6 +8,28 @@ function uniqueWords(values: string[]) {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
 
+// AI must resolve against the same dictionary snapshot used for that request.
+export function resolveTags(
+  categories: Awaited<ReturnType<TagsService['forPrompt']>>,
+  code: string,
+  names: string[],
+  keywords: string[],
+) {
+  const category =
+    categories.find((c) => c.code === code.trim()) ?? categories.find((c) => c.code === 'OTHER');
+  const other = category?.items.find((item) => item.is_default_other);
+  if (!category || !other) throw new ServiceUnavailableException('租户词典缺少系统兜底项');
+  const ids = new Set<string>();
+  const words = new Set(uniqueWords(keywords));
+  for (const name of uniqueWords(names)) {
+    const item = category.items.find((tag) => tag.name === name);
+    if (item) ids.add(item.id);
+    else words.add(name);
+  }
+  if (!ids.size || words.size) ids.add(other.id);
+  return { categoryId: category.id, tagItemIds: [...ids], freeKeywords: [...words] };
+}
+
 @Injectable()
 export class TagRelationsService {
   constructor(
@@ -18,19 +40,7 @@ export class TagRelationsService {
   // Resolve at ingestion, never reinterpret historical names after a rename.
   async resolve(stream: Stream, code: string, names: string[], keywords: string[] = []) {
     const categories = await this.tags.forPrompt(stream);
-    const category =
-      categories.find((c) => c.code === code.trim()) ?? categories.find((c) => c.code === 'OTHER');
-    const other = category?.items.find((item) => item.is_default_other);
-    if (!category || !other) throw new ServiceUnavailableException('租户词典缺少系统兜底项');
-    const ids = new Set<string>();
-    const words = new Set(uniqueWords(keywords));
-    for (const name of uniqueWords(names)) {
-      const item = category.items.find((tag) => tag.name === name);
-      if (item) ids.add(item.id);
-      else words.add(name);
-    }
-    if (!ids.size || words.size) ids.add(other.id);
-    return { categoryId: category.id, tagItemIds: [...ids], freeKeywords: [...words] };
+    return resolveTags(categories, code, names, keywords);
   }
 
   private async category(bizType: Biz, id: string) {

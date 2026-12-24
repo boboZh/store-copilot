@@ -1,6 +1,6 @@
 # 业务库初始化
 
-按 [M0 契约 0.1.2](../../docs/contracts/README.md) 实施。在 server 目录执行。确认 DATABASE_URL 指向目标 PostgreSQL 库的 public 模式。
+按 [业务契约 0.1.8](../../docs/contracts/README.md) 实施。在 server 目录执行。确认 DATABASE_URL 指向目标 PostgreSQL 库的 public 模式。
 
 ## 空库
 
@@ -9,7 +9,7 @@ npm run prisma:deploy
 npm run prisma:generate
 ```
 
-第一步迁移创建原有审计表和五个枚举，第二步增量创建业务表、租户规则和自定义约束。部分唯一索引和触发器已包含在迁移内，勿重复执行 constraints.sql。仅执行 db push 会遗漏这些约束。
+第一步迁移创建原有审计表和五个枚举，第二步增量创建业务表、租户规则和自定义约束。第三步迁移增加 AI 批次计时和轮次约束。历史首次提交沿用创建时间，既有重试使用最近更新时间近似批次起点，旧库无执行记录，执行预算从升级后首次领取计。升级前应暂停消费并核对未结批次。回填会按原有触发器规则递增巡查 revision，升级前的交接预览需要重新生成。部分唯一索引和触发器已包含在迁移内，勿重复执行 constraints.sql。仅执行 db push 会遗漏这些约束。
 
 ## 已有数据库
 

@@ -26,8 +26,11 @@ const app = RecordApp as {
 let cleanupInstalled = false;
 let cleanupErrorListener: (message: string) => void;
 let interruptListener: (() => void) | undefined;
-export function setRecordingInterruptListener(listener?: () => void): void {
+export function setRecordingInterruptListener(listener?: () => void) {
   interruptListener = listener;
+  return () => {
+    if (interruptListener === listener) interruptListener = undefined;
+  };
 }
 export function installRecordingCleanup(onError: (message: string) => void): void {
   cleanupErrorListener = onError;
@@ -38,10 +41,12 @@ export function installRecordingCleanup(onError: (message: string) => void): voi
   manager.onError(() => interruptListener?.());
   manager.onStop(({ tempFilePath }) => {
     if (!tempFilePath) return;
-    wx.getFileSystemManager().unlink({
-      filePath: tempFilePath,
-      fail: () => cleanupErrorListener('临时录音删除失败，请检查真机沙箱'),
-    });
+    const report = () => cleanupErrorListener('临时录音删除失败，请检查真机沙箱');
+    try {
+      wx.getFileSystemManager().unlink({ filePath: tempFilePath, fail: report });
+    } catch {
+      report();
+    }
   });
 }
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { requestContext } from '../../common/context/request-context';
+import { ModelHealth } from './model-health';
 import { BffStorage } from './bff-storage';
 import { connectIfIdle, redisTimeoutMs } from './initial-connection';
 import { clearSocketTimeoutOnClose } from './socket-timeout';
@@ -10,6 +11,7 @@ import { clearSocketTimeoutOnClose } from './socket-timeout';
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   readonly #client: Redis;
+  readonly modelHealth: ModelHealth;
   readonly bff: BffStorage;
   private readonly connectOnBoot: boolean;
 
@@ -35,6 +37,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     });
 
     clearSocketTimeoutOnClose(this.#client);
+    this.modelHealth = new ModelHealth(this.#client);
     this.bff = new BffStorage(this.#client);
     this.#client.on('ready', () => {
       this.logger.log('Redis connection ready');

@@ -85,6 +85,7 @@ export const envSchema = z.object({
   BASE_PLATFORM_URL: z.string().default('http://127.0.0.1:4000'),
   VOICE_POC_ENABLED: booleanFromEnv.default(false),
   VOICE_POC_TOKEN: z.string().default(''),
+  ASR_TENANT_VOCABULARIES: z.string().default('{}'),
   ASR_API_KEY: z.string().trim().default(''),
   ASR_MODEL_MAJOR: z.string().trim().default(''),
   ASR_MODEL_FALLBACK: z.string().trim().default(''),
@@ -95,6 +96,14 @@ export const envSchema = z.object({
     .url()
     .startsWith('wss://')
     .default('wss://dashscope.aliyuncs.com/api-ws/v1/inference'),
+  TEXT_PREFERRED: z.enum(['primary', 'backup']).default('primary'),
+  TEXT_MODEL_MAJOR: z.string().trim().optional(),
+  TEXT_MODEL_FALLBACK_1: z.string().trim().optional(),
+  TEXT_MODEL_FALLBACK: z.string().trim().optional(),
+  TEXT_BASE_URL: z.string().trim().optional(),
+  TEXT_API_KEY: z.string().trim().optional(),
+  TEXT_BACKUP_BASE_URL: z.string().trim().optional(),
+  TEXT_BACKUP_API_KEY: z.string().trim().optional(),
   AI_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
 });
 

@@ -67,6 +67,7 @@ const DEFAULT_TIMEOUTS = { start: 6000, result: 18000, finish: 8000 };
 export class DashScopeStream {
   private socket?: WebSocket;
   private taskId = '';
+  private closed = false;
   private backup = false;
   private primaryFailure = '';
   private started = false;
@@ -93,6 +94,8 @@ export class DashScopeStream {
   }
 
   start(): void {
+    // fallback 事件同步回调可能因登录到期而关闭会话，不得重新连接备用模型。
+    if (this.closed) return;
     const target = this.backup ? this.options.backup : this.options.major;
     this.taskId = randomUUID().replaceAll('-', '');
     const socket = new WebSocket(this.options.upstreamUrl, {
@@ -180,6 +183,7 @@ export class DashScopeStream {
   }
 
   close(): void {
+    this.closed = true;
     const old = this.socket;
     this.socket = undefined;
     clearInterval(this.keepalive);

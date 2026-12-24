@@ -18,7 +18,7 @@ export class ProfileService {
     const web = !!webClientId && webClientId === this.policy.webClientId;
     const organization = web && this.policy.allows(tenantId, userId);
     const handover = web && this.transfers.allows(tenantId, userId);
-    const { bindings, stores } = await requestContext.runForTenant(
+    const { bindings, stores, supervised } = await requestContext.runForTenant(
       tenantId,
       () => (organization || handover ? this.access.forProfile() : this.access.current()),
       userId,
@@ -39,6 +39,7 @@ export class ProfileService {
         status: role.status,
         user_name_snapshot: role.userNameSnapshot,
       })),
+      supervised_store_ids: Array.from(supervised),
       stores: Array.from(stores.values(), (store) => ({
         id: store.id,
         name: store.name,
