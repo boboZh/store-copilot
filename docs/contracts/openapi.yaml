@@ -1,15 +1,26 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.3
+  version: 0.1.6
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
+x-admin-cookie-identity:
+  description: 管理端组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
+  requiredHeaders: [X-Expected-Tenant-Id, X-Expected-User-Id]
+  cookieWrites:
+    description: 另须校验同源 Origin 与当前 BFF 会话绑定的 CSRF 令牌，含切租户和退出。Bearer 调用不使用此机制。
+    sessionResponseHeader: X-CSRF-Token
+    requiredHeaders: [Origin, X-CSRF-Token]
+    forbiddenStatus: 403
+  conflictStatus: 409
+  reasons: [TENANT_MISMATCH, SESSION_CHANGED]
 security:
   - Bearer: []
 paths:
   /api/v1/me:
     get:
       operationId: getMe
-      summary: 当前在职身份、有效门店与权限，无绑定返回 403
+      summary: 当前在职身份、有效门店与权限
+      description: 组织管理与工作交接分别授权。指定 WEB 客户端的组织或交接管理员可无有效门店，roles 和 stores 按实际授权返回，可为空。普通业务访问仍要求有效门店。
       responses:
         '200':
           description: 成功
@@ -52,7 +63,7 @@ paths:
     post:
       operationId: postRegions
       summary: 新增区域
-      description: 创建时指定上级区域，顶级区域传 null。服务端生成路径，创建后上级与路径不可变。
+      description: 创建时指定上级区域，顶级区域传 null。服务端生成路径，创建后上级与路径不可变。同级重名自动追加序号，响应 name 为实际名称。
       requestBody:
         required: true
         content:
@@ -93,8 +104,8 @@ paths:
   /api/v1/regions/{id}:
     patch:
       operationId: patchRegionsId
-      summary: 更新区域名称、同级排序或启停状态
-      description: 不支持移动区域或子树。提交 parent_id 或 path 时返回 400，即使与原值相同也拒绝整次更新。
+      summary: 更新区域名称或同级排序
+      description: 忽略 status。改名与同级区域重名时自动追加序号，响应 name 为实际名称。不支持移动区域或子树。提交 parent_id 或 path 时返回 400，即使与原值相同也拒绝整次更新。
       parameters:
         - in: path
           name: id
@@ -117,9 +128,10 @@ paths:
                 sort_order:
                   type: integer
                   minimum: 0
-                status:
-                  $ref: '#/components/schemas/Active'
-              minProperties: 1
+                status: {description: 兼容全量表单，忽略此字段}
+              anyOf:
+                - required: [name]
+                - required: [sort_order]
       responses:
         '200':
           description: 成功
@@ -228,7 +240,8 @@ paths:
   /api/v1/stores/{id}:
     patch:
       operationId: patchStoresId
-      summary: 更新门店
+      summary: 更新门店资料
+      description: 全量表单中的 id、status、region_id 将被忽略。其他可编辑字段按提交内容覆盖。
       parameters:
         - in: path
           name: id
@@ -245,21 +258,21 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                id: {description: 忽略，使用路径 ID}
                 name:
                   type: string
                   minLength: 1
                 store_code:
                   type: string
                   minLength: 1
-                region_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
+                region_id: {description: 兼容全量表单，忽略此字段}
                 lifecycle_stage:
                   $ref: '#/components/schemas/StoreLifecycleStage'
-                status:
-                  $ref: '#/components/schemas/Active'
-              minProperties: 1
+                status: {description: 兼容全量表单，忽略此字段}
+              anyOf:
+                - required: [name]
+                - required: [store_code]
+                - required: [lifecycle_stage]
       responses:
         '200':
           description: 成功
@@ -267,6 +280,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/patchStoresIdResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/regions/{id}/status:
+    patch:
+      operationId: patchRegionsIdStatus
+      summary: 启停区域
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/Active'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchRegionsIdResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}/status:
+    patch:
+      operationId: patchStoresIdStatus
+      summary: 启停门店
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/Active'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchStoresIdResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}/region:
+    patch:
+      operationId: patchStoresIdRegion
+      summary: 调整门店所属区域
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [region_id]
+              properties:
+                region_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/patchStoresIdResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -341,7 +450,7 @@ paths:
   /api/v1/user-store-roles/{id}:
     patch:
       operationId: patchUserStoreRolesId
-      summary: 更新成员绑定
+      summary: 仅启停已有成员绑定
       parameters:
         - in: path
           name: id
@@ -357,17 +466,8 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              required: [status]
               properties:
-                user_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                store_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                role_code:
-                  $ref: '#/components/schemas/Role'
                 status:
                   $ref: '#/components/schemas/Active'
               minProperties: 1
@@ -447,47 +547,6 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
   /api/v1/supervisor-scopes/{id}:
-    patch:
-      operationId: patchSupervisorScopesId
-      summary: 更新督导范围
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                user_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                scope_type:
-                  $ref: '#/components/schemas/Scope'
-                scope_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-              minProperties: 1
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/patchSupervisorScopesIdResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
     delete:
       operationId: deleteSupervisorScopesId
       summary: 解除管辖
@@ -3298,13 +3357,6 @@ components:
                 - items
                 - next_cursor
     postSupervisorScopesResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              $ref: '#/components/schemas/SupervisorScope'
-    patchSupervisorScopesIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object

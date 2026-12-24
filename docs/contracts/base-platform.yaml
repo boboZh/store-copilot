@@ -125,6 +125,7 @@ paths:
   /api/auth/logout:
     post:
       summary: 撤销当前会话
+      description: Web BFF 使用当前会话有效 AT，空请求体。仅 204 确认撤销当前 sid。Portal 清除当前 SSO 由用户在独立退出页确认。
       security:
         - Bearer: []
       responses:

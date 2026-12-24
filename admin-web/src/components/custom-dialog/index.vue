@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<el-dialog
-			v-bind="$attrs"
+			v-bind="loading ? { ...$attrs, showClose: false, closeOnPressEscape: false } : $attrs"
 			v-model="visible"
 			class="custom-dialog"
 			:title="title"
@@ -17,7 +17,7 @@
 				<slot name="footer">
 					<div class="dialog-footer">
 						<div class="footer-left"><slot name="footerLeft" /></div>
-						<el-button @click="cancel">取消</el-button>
+						<el-button :disabled="loading" @click="cancel">取消</el-button>
 						<el-button type="primary" :loading="loading" :disabled="disabled" @click="emit('ok')">
 							{{ submitText }}
 						</el-button>
@@ -57,6 +57,7 @@ const visible = computed({
 	set: value => emit('update:modelValue', value),
 })
 function cancel() {
+	if (props.loading) return
 	visible.value = false
 	emit('cancel')
 }

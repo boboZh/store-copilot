@@ -20,8 +20,8 @@ export default defineConfig(({ mode }) => {
 		resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 		server: {
 			port: 2001,
-			host: '127.0.0.1',
-			proxy: env.API_PROXY_TARGET ? { '/api': { target: env.API_PROXY_TARGET, changeOrigin: true } } : undefined,
+			host: 'localhost',
+			proxy: { '/api': { target: env.API_PROXY_TARGET || 'http://127.0.0.1:3000', changeOrigin: true } },
 		},
 		css: {
 			preprocessorOptions: {

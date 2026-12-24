@@ -1,15 +1,22 @@
 <template>
 	<div class="page">
+		<LayoutHeader v-if="user.tenantId" />
 		<div class="content">
 			<img class="img" src="@/assets/images/empty.png" />
 			<p class="text">{{ message }}</p>
-			<el-button type="primary" @click="router.push('/')">返回首页</el-button>
+			<CustomAuth permission="home:view">
+				<el-button type="primary" @click="router.push('/')">返回首页</el-button>
+			</CustomAuth>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
+import LayoutHeader from '@/layout/LayoutHeader.vue'
+import userModule from '@/store/user.module'
 import { useRouter } from 'vue-router'
+
+const user = userModule()
 
 withDefaults(defineProps<{ message?: string }>(), { message: '页面不存在' })
 const router = useRouter()

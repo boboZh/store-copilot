@@ -28,7 +28,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const logMeta = {
       requestId,
       method: request?.method,
-      url: request?.url,
+      url: request?.url?.split('?')[0],
       statusCode: resolved.httpStatus,
       errorCode: resolved.code,
     };

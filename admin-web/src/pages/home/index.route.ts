@@ -11,7 +11,7 @@ const route: RouteRecordRaw = {
 			path: 'home',
 			name: 'Home',
 			component: () => import('@/pages/home/index.vue'),
-			meta: { title: '首页', keepAlive: true, padding: 12 },
+			meta: { title: '工作台', permission: 'home:view', padding: 12 },
 		},
 	],
 }

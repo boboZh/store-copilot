@@ -4,6 +4,8 @@ import { Body, Controller, Get, HttpStatus, Post } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import { BffClient } from '@/modules/auth/bff-client';
+import { BffSession } from '@/modules/auth/bff-session';
 import { AppModule } from '@/app.module';
 import { requestContext } from '@/common/context/request-context';
 import { SkipResponseWrap } from '@/common/decorators/skip-response-wrap.decorator';
@@ -106,9 +108,75 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
     await app.close();
   });
 
+  it('checks Origin and session-bound CSRF before logout', async () => {
+    const origin = 'https://admin.example.test';
+    const client = jest.spyOn(app.get(BffClient), 'origin', 'get').mockReturnValue(origin);
+    const portalUrl = 'https://iam.example.test/logout';
+    const portal = jest
+      .spyOn(app.get(BffClient), 'portalLogoutUrl', 'get')
+      .mockReturnValue(portalUrl);
+    const sessions = app.get(BffSession);
+    const profile = jest
+      .spyOn(sessions, 'profile')
+      .mockResolvedValue({ user_id: 'user', tenant_id: 'tenant', permissions: [] });
+    const logout = jest.spyOn(sessions, 'logout').mockResolvedValue(undefined);
+    const url = '/api/v1/bff/logout';
+    const cookie = '__Host-store-session=' + 'a'.repeat(43);
+    try {
+      const bootstrap = await app.inject({
+        method: 'GET',
+        url: '/api/v1/bff/session',
+        headers: { cookie },
+      });
+      const token = bootstrap.headers['x-csrf-token'] as string;
+      expect(token).toHaveLength(43);
+      const headers = { origin, cookie, 'x-csrf-token': token };
+      for (const invalid of [
+        { ...headers, origin: 'https://other.example.test' },
+        { origin, cookie },
+        { ...headers, cookie: '__Host-store-session=' + 'b'.repeat(43) },
+      ]) {
+        const denied = await app.inject({ method: 'POST', url, headers: invalid });
+        expect(denied.statusCode).toBe(403);
+        expect(denied.headers['set-cookie']).toBeUndefined();
+      }
+      expect(logout).not.toHaveBeenCalled();
+      const accepted = await app.inject({ method: 'POST', url, headers });
+      expect(accepted.statusCode).toBe(200);
+      expect(accepted.json().data).toEqual({ revoked: true, portal_logout_url: portalUrl });
+      expect(accepted.headers['set-cookie']).toEqual([
+        expect.stringMatching(/^__Host-store-session=; .*HttpOnly.*Max-Age=0/),
+        expect.stringMatching(/^__Host-store-login=; .*HttpOnly.*Max-Age=0/),
+      ]);
+      expect(logout).toHaveBeenCalledWith('a'.repeat(43));
+    } finally {
+      portal.mockRestore();
+      client.mockRestore();
+      logout.mockRestore();
+      profile.mockRestore();
+    }
+  });
+
+  it('does not register a route to reassign a supervisor grant in place', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/supervisor-scopes/' + randomUUID(),
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
   it('validates env schema defaults and rejects invalid values', () => {
     const valid = validateEnv({});
     expect(valid.APP_PORT).toBe(3000);
+    expect(valid.IAM_ISSUER).toBe('');
+    for (const issuer of [
+      'https://iam.test/?next=x',
+      'https://iam.test/#hash',
+      'https://user:secret@iam.example.test',
+      'ftp://example.test',
+    ]) {
+      expect(() => validateEnv({ IAM_ISSUER: issuer })).toThrow();
+    }
     expect(valid.TZ).toBe('Asia/Shanghai');
 
     expect(() => validateEnv({ APP_PORT: '99999' })).toThrow('Invalid environment configuration');

@@ -18,6 +18,38 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_profile_and_actions(self):
+        def validator(path):
+            schema = body(API["paths"]["/api/v1/" + path]["patch"])
+            return OAS30Validator(API).evolve(schema=schema)
+
+        store = validator("stores/{id}")
+        region = validator("regions/{id}")
+        uid = "00000000-0000-4000-8000-000000000001"
+        store.validate({"name": "店", "id": uid, "status": "ACTIVE", "region_id": uid})
+        region.validate({"name": "区", "status": "DISABLED"})
+        self.assertFalse(store.is_valid({"region_id": uid, "status": "ACTIVE"}))
+        self.assertFalse(region.is_valid({"status": "ACTIVE"}))
+        for path, payload in (("stores/{id}/status", {"status": "ACTIVE"}),
+                              ("regions/{id}/status", {"status": "DISABLED"}),
+                              ("stores/{id}/region", {"region_id": uid})):
+            action = validator(path)
+            action.validate(payload)
+            self.assertFalse(action.is_valid({**payload, "name": "门店"}))
+
+    def test_scope_identity_is_fixed(self):
+        paths = API["paths"]
+        self.assertIn("post", paths["/api/v1/supervisor-scopes"])
+        self.assertEqual(set(paths["/api/v1/supervisor-scopes/{id}"]), {"delete"})
+
+    def test_binding_status_only(self):
+        operation = API["paths"]["/api/v1/user-store-roles/{id}"]["patch"]
+        validator = OAS30Validator(API).evolve(schema=body(operation))
+        validator.validate({"status": "ACTIVE"})
+        self.assertFalse(validator.is_valid({}))
+        for field in ("user_id", "store_id", "role_code"):
+            self.assertFalse(validator.is_valid({"status": "ACTIVE", field: "MANAGER"}))
+
     def test_region_hierarchy_is_fixed_after_creation(self):
         paths = API["paths"]
         create = body(paths["/api/v1/regions"]["post"])

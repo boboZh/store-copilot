@@ -52,6 +52,11 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
       DATABASE_URL: postgresql://${POSTGRES_USER:-store_copilot}:${POSTGRES_PASSWORD:-store_copilot_dev}@postgres:5432/${POSTGRES_DB:-store_copilot}?schema=public
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_REGION: ${OSS_REGION:-}
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_READ_TTL_SECONDS: ${OSS_READ_TTL_SECONDS:-1200}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-store_copilot:}

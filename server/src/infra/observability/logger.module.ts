@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+import { requestContext, resolveRequestId } from '../../common/context/request-context';
 
 @Module({
   imports: [
@@ -17,18 +17,22 @@ import { LoggerModule } from 'nestjs-pino';
           pinoHttp: {
             level: isTest ? 'silent' : logLevel,
             genReqId: (req, res) => {
-              const incomingId = req.headers['x-request-id'];
               const requestId =
-                typeof incomingId === 'string' && incomingId.trim().length > 0
-                  ? incomingId.trim()
-                  : randomUUID();
+                requestContext.getRequestId() || resolveRequestId(req.headers['x-request-id']);
               res.setHeader('x-request-id', requestId);
               return requestId;
             },
             redact: {
               paths: [
+                'req.url',
+                'req.query',
+                'req.headers.referer',
+                'res.headers["set-cookie"]',
+                'res.headers.location',
                 'req.headers.authorization',
                 'req.headers.cookie',
+                'req.headers["x-csrf-token"]',
+                'res.headers["x-csrf-token"]',
                 'req.body.password',
                 'req.body.token',
                 'req.body.accessToken',
@@ -37,9 +41,6 @@ import { LoggerModule } from 'nestjs-pino';
               ],
               censor: '[REDACTED]',
             },
-            customProps: (req) => ({
-              tenantId: req.headers['x-tenant-id'] ?? undefined,
-            }),
             customLogLevel: (_req, res, err) => {
               if (err || res.statusCode >= 500) return 'error';
               if (res.statusCode >= 400) return 'warn';

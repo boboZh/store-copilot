@@ -31,6 +31,56 @@ export const envSchema = z.object({
   REDIS_KEY_PREFIX: z.string().default('store_copilot:'),
   REDIS_CONNECT_ON_BOOT: booleanFromEnv.default(true),
 
+  OSS_BUCKET: z
+    .string()
+    .regex(/^(?:[a-z0-9][a-z0-9-]{1,61}[a-z0-9])?$/)
+    .default(''),
+  OSS_REGION: z
+    .string()
+    .regex(/^(?:oss-[a-z0-9]+(?:-[a-z0-9]+)*)?$/)
+    .default(''),
+  OSS_ACCESS_KEY_ID: z.string().trim().default(''),
+  OSS_ACCESS_KEY_SECRET: z.string().trim().default(''),
+  OSS_READ_TTL_SECONDS: z.coerce.number().int().min(900).max(1800).default(1200),
+  TAG_ADMIN_BINDINGS: z.string().default(''),
+  WORK_ADMIN_BINDINGS: z.string().default(''),
+  ORG_ADMIN_BINDINGS: z.string().default(''),
+  IAM_MEMBER_FIXTURES: z.string().default('[]'),
+  IAM_MEMBERS_URL: z.union([z.string().url().startsWith('https://'), z.literal('')]).default(''),
+  IAM_MEMBERS_CERT: z.string().default(''),
+  IAM_MEMBERS_KEY: z.string().default(''),
+  IAM_MEMBERS_CA: z.string().default(''),
+  IAM_ISSUER: z
+    .string()
+    .refine((value) => {
+      if (!value) return true;
+      if (!URL.canParse(value) || /[?#]/.test(value)) return false;
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+    })
+    .default(''),
+  IAM_PRODUCT_CODE: z
+    .string()
+    .regex(/^[a-zA-Z0-9_.-]*$/)
+    .default(''),
+  IAM_JWKS_URL: z.union([z.string().url(), z.literal('')]).default(''),
+  IAM_INTERNAL_TOKEN: z.string().default(''),
+  IAM_REDIS_URL: z
+    .string()
+    .refine((value) => !value || /^rediss?:\/\//.test(value))
+    .default(''),
+  IAM_TIMEOUT_MS: z.coerce.number().int().min(1).max(30000).default(3000),
+  IAM_TEST_PHONE_FIXTURES: z.string().default('[]'),
+  IAM_TEST_PHONE_ENABLED: booleanFromEnv.default(false),
+  BFF_ORIGIN: z
+    .string()
+    .url()
+    .refine((value) => new URL(value).origin === value)
+    .default('http://localhost:2001'),
+  BFF_CLIENT_ID: z.string().default(''),
+  BFF_CLIENT_SECRET: z.string().default(''),
+  BFF_SCOPE: z.string().default('openid profile'),
+  BFF_ME_URL: z.union([z.string().url(), z.literal('')]).default(''),
   BASE_PLATFORM_MODE: z.enum(['mock', 'http']).default('mock'),
   BASE_PLATFORM_URL: z.string().default('http://127.0.0.1:4000'),
   VOICE_POC_ENABLED: booleanFromEnv.default(false),
@@ -58,5 +108,34 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
       .join('; ');
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
-  return parsed.data;
+  const env = parsed.data;
+  if (
+    env.IAM_TEST_PHONE_ENABLED &&
+    (env.NODE_ENV === 'production' || env.BASE_PLATFORM_MODE !== 'mock')
+  ) {
+    throw new Error('Test phone login requires non-production mock mode');
+  }
+  if (env.NODE_ENV === 'production' && env.IAM_JWKS_URL) {
+    if (
+      env.BASE_PLATFORM_MODE !== 'http' ||
+      !env.IAM_PRODUCT_CODE ||
+      !env.IAM_INTERNAL_TOKEN ||
+      ![env.IAM_JWKS_URL, env.IAM_ISSUER, env.BASE_PLATFORM_URL].every((url) =>
+        url.startsWith('https://'),
+      )
+    ) {
+      throw new Error('Production IAM requires HTTPS, HTTP mode, product and service credentials');
+    }
+  }
+  if (env.NODE_ENV === 'production' && env.BFF_CLIENT_SECRET) {
+    for (const url of [
+      env.BFF_ORIGIN,
+      env.BASE_PLATFORM_URL,
+      env.IAM_ISSUER,
+      env.IAM_JWKS_URL || env.BFF_ME_URL,
+    ]) {
+      if (!url.startsWith('https://')) throw new Error('Production BFF endpoints require HTTPS');
+    }
+  }
+  return env;
 }

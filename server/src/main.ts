@@ -9,17 +9,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { registerVoicePoc } from './modules/voice-poc/voice-poc';
-import { requestContext } from './common/context/request-context';
+import { requestContext, resolveRequestId } from './common/context/request-context';
 
 async function bootstrap(): Promise<void> {
   const fastifyAdapter = new FastifyAdapter({
     trustProxy: true,
-    genReqId: (req: IncomingMessage) => {
-      const incoming = req.headers['x-request-id'];
-      return typeof incoming === 'string' && incoming.trim().length > 0
-        ? incoming.trim()
-        : randomUUID();
-    },
+    genReqId: (req: IncomingMessage) => resolveRequestId(req.headers['x-request-id']),
   });
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, fastifyAdapter, {
@@ -40,10 +35,10 @@ async function bootstrap(): Promise<void> {
   const fastifyInstance = app.getHttpAdapter().getInstance();
   fastifyInstance.addHook('onRequest', (req, reply, done) => {
     const requestId = String(req.id || randomUUID());
-    const tenantHeader = req.headers['x-tenant-id'];
-    const tenantId = typeof tenantHeader === 'string' ? tenantHeader.trim() : undefined;
+    // Share Fastify's generated ID with pino-http on the raw request.
+    Object.assign(req.raw, { id: requestId });
     reply.header('x-request-id', requestId);
-    requestContext.run({ requestId, tenantId }, done);
+    requestContext.run({ requestId }, done);
   });
 
   await app.register(helmet, {

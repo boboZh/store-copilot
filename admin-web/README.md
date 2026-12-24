@@ -1,7 +1,7 @@
 # Store Copilot 管理端精简壳子
 
 保留 Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus、Axios 和 Sass。
-沿用原蓝色主题、顶部栏和侧边菜单。基础壳子只包含首页、403 和 404，尚未接入认证服务。
+沿用原蓝色主题、顶部栏和侧边菜单。已接入 BFF 单点登录、租户切换与权限控制。
 
 ## 启动与检查
 
@@ -14,7 +14,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-默认地址：`http://127.0.0.1:2001`。
+默认地址：`http://localhost:2001`。
 
 ```sh
 npm run typecheck
@@ -61,9 +61,9 @@ Node 类型声明保持 22 系列，与 `.nvmrc` 对齐，不使用更高 Node �
 | `VITE_APP_TITLE` | 顶部标题及浏览器标题 | `Store Copilot` |
 | `VITE_BASE_PATH` | 静态资源与路由部署前缀 | `/` |
 | `VITE_API_BASE_URL` | Axios 请求前缀 | `/api` |
-| `API_PROXY_TARGET` | Vite 开发代理目标，不提供给浏览器 | 无；示例文件配置本机 8080 |
+| `API_PROXY_TARGET` | Vite 开发代理目标，不提供给浏览器 | `http://127.0.0.1:3000` |
 
-只有设置 `API_PROXY_TARGET` 才启用开发代理，代理保留 `/api` 前缀。
+默认启用开发代理，代理保留 `/api` 前缀。
 生产环境通过 Nginx 或其他服务配置反向代理；`mainpage.conf` 提供根路径部署和 history 路由回退。
 部署到子路径时，还需同步调整服务器路径映射。
 `VITE_` 变量会进入浏览器，不要填写密钥；`.env.local` 已忽略。
@@ -96,19 +96,13 @@ Element Plus 组件保留自动引入，Vue 函数与图标显式导入，便于
 ### 权限与认证
 
 `CustomAuth` 只负责显隐；`permission` 可传单个权限或数组，数组要求全部满足。
-路由通过 `meta.permission` 使用同一规则，没有权限要求的页面公开访问。
-登录完成后调用 `user.setPermissions(服务端权限列表)`，刷新页面后需要重新向后端加载权限。
-前端显隐和路由守卫不能替代后端接口授权。
+除 /login 外，路由守卫每次导航先请求 `GET /api/v1/bff/session`，再按父子路由的 `meta.permission` 校验。首页和返回首页按钮暂用 `home:view`，具体权限码待业务侧确认。无权限跳转 /403，仍可切换租户或退出。业务 API 需独立校验权限。
 
-旧登录表单、修改密码、Cookie 读取、按域名猜测登录地址和旧后端接口已删除。
-接入新服务时实现实际登录、退出和会话恢复，再决定未登录跳转流程，避免空壳伪装成已认证系统。
+按[管理端身份同步契约](../docs/contracts/README.md#管理端身份同步)共享登录身份。新增实际身份切换入口时在切换成功后调用 `identity.change`。页面筛选和编辑他人的绑定不广播。身份变化会丢弃未提交表单。GET session 返回的 X-CSRF-Token 仅在内存保存，Cookie 写请求自动携带。退出收到成功响应后清空页面身份并通知其他标签页，确认撤销后仅发起页顶层跳转至 `${IAM_ISSUER}/logout`。Portal 自行获取 CSRF 令牌，用户确认后清除当前 SSO 并停留在完成页。撤销未确认或地址不可用时仅提示本站已退出。断网或响应未确认时保留页面，允许重试和刷新恢复。业务端不向 Portal 转发本站令牌，也不依赖退出回跳。
 
 ### 请求
 
-`utils/request.ts` 导出 Axios 实例，保留原生的 `response.data`，不假设后端必有 `code = 0`。
-若本地已有 `accessToken`，发送 Bearer 请求头；未保存 token 时不发送空的认证头。
-HTTP 401 只移除本应用的 token，403 不清理登录状态；请求失败继续 reject，让调用方处理页面状态。
-项目没有自动保存 token 或跳转到外部登录站点的逻辑。
+`utils/request.ts` 使用同源 Cookie，401 回到登录页。租户切换输入目标 UUID，成功后整页重载以清除旧缓存。当前登录回跳按根路径部署。开发时使用 localhost，保持与 [服务端 BFF 配置](../server/README.md#管理端单点登录) 一致。生产需在同源 HTTPS 网关转发 /api，禁止缓存鉴权响应及记录回调查询串。
 
 ### 分页查询
 
