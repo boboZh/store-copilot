@@ -30,8 +30,9 @@ SELECT gen_random_uuid(), tenant_id, stream, code, name
 FROM dictionary CROSS JOIN seed_context
 ON CONFLICT (tenant_id,workstream,code) DO NOTHING;
 
-INSERT INTO tag_items (id,tenant_id,category_id,name,sort_order,is_default_other)
-SELECT gen_random_uuid(), c.tenant_id, c.id, label, position_no, label = '其他'
+INSERT INTO tag_items (id,tenant_id,category_id,name,sort_order,is_default_other,counts_as_loss)
+SELECT gen_random_uuid(), c.tenant_id, c.id, label, position_no, label = '其他',
+       c.workstream = 'A' AND c.code = 'LOSS' AND label IN ('操作破损','过期/变质报损')
 FROM dictionary d JOIN tag_categories c ON (c.workstream,c.code) = (d.stream,d.code)
 JOIN seed_context t ON t.tenant_id = c.tenant_id
 CROSS JOIN LATERAL unnest(d.labels) WITH ORDINALITY AS items(label,position_no)

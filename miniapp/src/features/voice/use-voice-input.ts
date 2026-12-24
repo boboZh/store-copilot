@@ -29,6 +29,9 @@ export function useVoiceInput(options: VoiceInputOptions) {
   const busy = computed(() => phase.value !== 'idle');
   const recorder = new PcmRecorder();
   const imagePaths = ref<string[]>([]);
+  // 每份草稿只属于一个工作流，保存交接对象或巡查方式。
+  const reportChoice = ref('');
+  let savedChoice = '';
   const pendingDraft = ref('');
   const pendingImages = ref<string[]>([]);
   const draftError = ref('');
@@ -85,6 +88,8 @@ export function useVoiceInput(options: VoiceInputOptions) {
         draftError.value = '无法识别本地草稿，已暂停编辑以保护原稿';
         return;
       }
+      savedChoice = reportChoice.value =
+        typeof draft.reportChoice === 'string' ? draft.reportChoice : '';
       pendingDraft.value = draft.text;
       pendingImages.value = [...paths];
       draftError.value = '';
@@ -100,6 +105,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     const paths = imagePaths.value;
     if (
       text.value === lastSaved &&
+      reportChoice.value === savedChoice &&
       paths.length === lastImages.length &&
       paths.every((path, i) => path === lastImages[i])
     )
@@ -109,11 +115,13 @@ export function useVoiceInput(options: VoiceInputOptions) {
         uni.setStorageSync(options.draftKey, {
           text: text.value,
           savedAt: Date.now(),
+          ...(reportChoice.value ? { reportChoice: reportChoice.value } : {}),
           ...(paths.length ? { imagePaths: [...paths] } : {}),
         });
       } else {
         uni.removeStorageSync(options.draftKey);
       }
+      savedChoice = reportChoice.value;
       lastSaved = text.value;
       lastImages = [...paths];
       return true;
@@ -133,6 +141,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
   }
 
   function resetAfterQueue(): void {
+    savedChoice = reportChoice.value = '';
     text.value = pendingDraft.value = lastSaved = baseText = '';
     imagePaths.value = [];
     pendingImages.value = [];
@@ -409,6 +418,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     release,
     text,
     imagePaths,
+    reportChoice,
     pendingImages,
     draftError,
     hasPendingDraft,

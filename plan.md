@@ -1,7 +1,7 @@
 # 门店智能填报与督导协同系统（Store Copilot）开发计划
 
 > **依据文档**：《门店智能填报与督导协同系统 产品需求文档 PRD v0.3（v0.1 落地细节与边界规则定版）》、《统一身份认证与租户授权中心 POC 验证报告（2026-12-15）》、《门店店长与店员岗位职责说明》
-> **修订日期**：2026-12-22（补充区域层级不可变规则）
+> **修订日期**：2026-12-24（明确 A 轨预警、转为待办及证据权限）
 > **规划范围**：以 **v0.1（MVP — 公有云 SaaS）** 完整落地开发为主，同时覆盖 **v0.2（AI 提效期）** 与 **v0.3（生态连接期）** 的架构预留与演进路线。**v0.1 前期不做私有化部署兼容方案**，待后续有私有化商业合同时再专项立项。
 
 ---
@@ -131,7 +131,7 @@ sequenceDiagram
     participant Worker as server AI Worker (BullMQ)
     actor Manager as 门店店长
 
-    Note over Staff,MP: 工作流 A：全员语音记事（秒级上屏 + 异步打标 + 按需一键转待办）
+    Note over Staff,MP: 工作流 A：全员语音记事（秒级上屏 + 异步打标 + 按需确认创建待办）
     Staff->>MP: 录音说话（边说边出字 + 可微调）+ 可选拍图
     MP<->Srv: WSS 实时传输 PCM 分片 / 实时回传文字
     Srv<->ASR: 代理转发流式音频（热词增强）
@@ -142,7 +142,7 @@ sequenceDiagram
     Srv->>Worker: BullMQ 投递异步打标任务
     Worker->>Worker: 读 t:{tenantId}:tags:A + 门店生命周期 -> 调主/备 LLM -> 中文名映射 UUID
     Worker->>Srv: 落库 memo_cards + biz_tag_relations + 检查周报损高频预警
-    Note over MP: 默认不自动生待办；异常/筹备/客诉卡片支持「一键转为门店待办」
+    Note over MP: 默认不自动生待办；异常/筹备/客诉卡片须经人工确认才创建待办
 
     Note over Staff,Manager: 工作流 B：督导巡查（异步多卡拆解 + 站内先确认再下发）
     Staff->>MP: 选门店(带生命周期) + 可选现场/远程(未选传null) + 长语音口述 + 拍现场图
@@ -186,11 +186,11 @@ sequenceDiagram
 | **人员与权限** | `user_store_roles` | `id`, `tenant_id`, `user_id`（底座 `global_account_id`）, `user_name_snapshot`, `store_id`, `role_code` (`PART_TIME` / `STAFF` / `MANAGER` / `SUPERVISOR` / `DIRECTOR`), `status` | 支持员工-门店多对多（兼容兼职支援、跨店管理）；**严格 1 店最多 1 名在职店长**（部分唯一索引：`UNIQUE (tenant_id, store_id) WHERE role_code = 'MANAGER' AND status = 'ACTIVE'`），筹备期允许 0 店长 |
 | **人员与权限** | `supervisor_scopes` | `id`, `tenant_id`, `user_id`, `scope_type` (`REGION` / `STORE`), `scope_id` | 结合 `regions.path` 展开全部管辖门店并缓存至 `t:{tenantId}:sup_scope:{userId}`；同时支撑督导在工作流 A/B 选店隔离 |
 | **两级标签字典** | `tag_categories` | `id`, `tenant_id`, `workstream` (`A` / `B`), `code`, `name`, `is_system_fixed` (`true`) | A 轨 7 项固定大类（含 `其他备忘`）；B 轨 5 项核心主题 + 第 6 项兜底大类 `其他巡查事项` |
-| **两级标签字典** | `tag_items` | `id`, `tenant_id`, `category_id`, `name`, `prompt_hint`, `status` (`ENABLED` / `DISABLED`), `sort_order`, `is_default_other` | **ID 不可变**；同租户同大类下 `name` 唯一（供大模型输出标准中文名反查 UUID）；**每个一级大类下均预置 1 条不可删禁的系统 `其他` 标签**；每类启用态标签设上限（如 ≤ 20） |
+| **两级标签字典** | `tag_items` | `id`, `tenant_id`, `category_id`, `name`, `prompt_hint`, `status` (`ENABLED` / `DISABLED`), `sort_order`, `is_default_other`, `counts_as_loss` | **ID 不可变**；同租户同大类下 `name` 唯一（供大模型输出标准中文名反查 UUID）；**每个一级大类下均预置 1 条不可删禁的系统 `其他` 标签**；每类启用态标签设上限（如 ≤ 20） |
 | **统一标签关联** | `biz_tag_relations` | `tenant_id`, `biz_type` (`MEMO_CARD` / `INSPECTION_CARD` / `ACTION_ITEM`), `biz_id`, `tag_item_id` | **1 张统一关联表替代 JSONB**，建 `(tenant_id, biz_type, biz_id)` 与 `(tenant_id, biz_type, tag_item_id)` 复合索引，支撑已停用标签筛选、SOP 高频聚合及 v0.2 统计 |
 | **自由词沉淀** | `tag_free_keywords` | `id`, `tenant_id`, `category_id`, `keyword`, `hit_count`, `promoted_tag_id`, `status` | 按所属大类统计高频 `free_keywords`，支持后台一键“转正”为该大类下的标准 `tag_items` |
 | **工作流 A** | `voice_memos` | `id`, `tenant_id`, `client_msg_id`（租户内唯一幂等键）, `store_id`, `store_lifecycle_snapshot`, `creator_user_id`, `creator_name_snapshot`, `handover_target_user_id`（日常交接可选 `@接收人`）, `content_text`, `image_urls` (JSONB，存 OSS `object_key[]`), `ai_status` (`PENDING` / `SUCCESS` / `FAILED` / `MANUAL`), `ai_retry_count`, `ai_error_msg`, `created_at` | **无音频字段**；`client_msg_id` 保障弱网重发幂等；AI 失败完整保留原文 |
-| **工作流 A** | `memo_cards` | `id`, `tenant_id`, `memo_id`, `category_id`, `free_keywords` (JSONB), `risk_level` (`FOOD_SAFETY_REDLINE` / `NORMAL_ISSUE` / `NEUTRAL` / `POSITIVE`), `extracted_entities` (JSONB), `routing_target` (`HANDOVER` / `STORE_ACTION` / `PRODUCT_POOL` / `PREP_ACTION` / `ARCHIVE`), `action_item_id`, `is_manual_classified`, `handover_acked_at`, `handover_acked_by` | 二级标签存 `biz_tag_relations`；支持日常交接轻量已阅标记；记录转待办关联 |
+| **工作流 A** | `memo_cards` | `id`, `tenant_id`, `memo_id`, `category_id`, `free_keywords` (JSONB), `risk_level` (`FOOD_SAFETY_REDLINE` / `NORMAL_ISSUE` / `NEUTRAL` / `POSITIVE`), `extracted_entities` (JSONB), `routing_target` (`HANDOVER` / `STORE_ACTION` / `PRODUCT_POOL` / `PREP_ACTION` / `ARCHIVE`), `action_item_id`, `is_manual_classified`, `handover_acked_at`, `handover_acked_by` | 二级标签存 `biz_tag_relations`；仅指定接收人可标记已阅；记录转为待办的关联 |
 | **工作流 B** | `inspection_sessions` | `id`, `tenant_id`, `client_msg_id`, `store_id`, `store_lifecycle_snapshot`, `supervisor_user_id`, `supervisor_name_snapshot`, `inspect_mode` (`ONSITE` / `REMOTE` / **`NULL`**), `raw_text`, `image_urls` (JSONB，存 `object_key[]`), `ai_status` (`PROCESSING` / `PENDING_CONFIRM` / `CONFIRMED` / `FAILED`), `confirmed_at`, `created_at` | **未选巡查方式传 `NULL`**，AI Worker 仅在 `NULL` 时回填（解析不出默认 `REMOTE`），用户手动选择则非 `NULL` 绝不覆盖；拆完先落 `PENDING_CONFIRM` |
 | **工作流 B** | `inspection_cards` | `id`, `tenant_id`, `session_id`, `category_id`, `free_keywords` (JSONB), `risk_level`, `summary`, `generate_action` (Boolean), `suggested_action_type`, `assignee_user_id`, `assignee_name_snapshot`, `deadline_at`, `evidence_image_urls` (JSONB，整改前现场图 `object_key[]`), `extracted_entities` (JSONB), `card_status` (`PENDING_CONFIRM` / `CONFIRMED` / `DISCARDED`), `action_item_id` | `generate_action` 区分纯归档评价（如正向表扬/储备人才）与生单待办；确认页可改标签、风险等级、责任人、日期、关联现场图、摘要、剔除或手动新增卡片 |
 | **多目标人关联** | `inspection_card_targets` | `id`, `tenant_id`, `card_id`, `user_id`, `user_name_snapshot` | 支持单张「人员与梯队」卡片同时关联多名被评估人（如同时表扬店长与提名副店长/店员为储备人才） |
@@ -200,11 +200,11 @@ sequenceDiagram
 
 ### 3.3 固定枚举与预置初始化字典（Seed Data）
 系统租户初始化时须自动写入 PRD 第 5 章完整字典，并为**每个一级大类均预置 1 条系统保护的 `其他` 标签（`is_default_other = true`）**：
-1. **工作流 A 一级大类（7 项固定）与二级标准标签（24 项预置 + 各大类兜底 `其他`）**：
+1. **工作流 A 一级大类（7 项固定）与二级标准标签（23 项预置 + 各大类兜底 `其他`）**：
    - `日常交接`：班次交接、物资/备料提醒、临时通知
-   - `报损与库存`：操作破损、过期/变质报损、盘点差异、库存告急/缺货
+   - `报损与库存`：操作破损、过期/变质报损、盘点差异、库存告急/缺货、下架品余量
    - `设备与现场异常`：收银/IT 故障、制餐/冷链设备故障、水电/能耗异常、门店设施维修
-   - `产品与动销反馈`：新品顾客反馈、产品口味/品质、滞销/难卖、下架品余量
+   - `产品与动销反馈`：新品顾客反馈、产品口味/品质、滞销/难卖
    - `客诉反馈`：食安/异物客诉、服务态度客诉、出餐/配送客诉、价格/活动客诉
    - `新店筹备`：物料/设备到货、跨部门对接、人员到岗/培训、开业活动筹备
    - `其他备忘`：其他（+ `free_keywords`）
@@ -254,7 +254,8 @@ sequenceDiagram
 - 一级大类只读；二级标签增改、排序、启停（系统 `is_default_other` 标签禁止删除/禁用；每类启用态二级标签设上限如 ≤ 20；同租户同大类下名称唯一）。
 - 标签变更即刻失效 `t:{tenantId}:tags:{A|B}` 缓存，做到**后台配置即刻生效、无需发版**。
 - 自由词高频列表查询与「一键转正入所属大类二级标签」接口。
-- 租户级阈值配置：单店周报损频次预警阈值（默认近 7 天 ≥ 5 条）、SOP 高频共性问题判定阈值（默认近 30 天 ≥ 2 店累计 ≥ 3 次）。
+- 智能填报 PC 端「标签字典与规则」按企业配置。仅 A 轨报损与库存的普通二级标签可开启「计入报损预警」，操作破损、过期/变质报损默认开启，新增标签默认关闭，按 ID 识别。
+- 租户级阈值配置：单店周报损频次预警阈值（默认近 7 天 ≥ 5 张报损卡）、SOP 高频共性问题判定阈值（默认近 30 天 ≥ 2 店累计 ≥ 3 次）。
 
 #### 4. 文件存储（OSS 私有桶）与小程序内容安全模块
 - **上传预签名**：前端请求上传预签名 URL 时，后端强校验登录态、限制 `Content-Type: image/*`、单张 ≤ 5MB、强制对象前缀 `{tenantId}/{bizType}/{yyyyMMdd}/`，数据库仅存 `object_key`。
@@ -268,14 +269,16 @@ sequenceDiagram
 #### 6. 工作流 A：全员语音记事、可见性边界与分流模块
 - `POST /api/v1/memos`：按 `(tenant_id, client_msg_id)` 幂等防重；仅落库文本与 `object_key[]`，秒级返回并入 BullMQ 队列。
 - **门店内可见性边界**：
-  - `日常交接`：同门店在职全员（兼职/店员/店长）可见，支持可选 `@指定接收人` 重点站内提醒与轻量「已阅/已交接」标记；
+  - `日常交接`：同门店在职全员（兼职/店员/店长）可见，支持可选 `@指定接收人` 重点站内提醒与仅限仍在本店任职的指定接收人标记已阅，公共交接不记已阅；
   - `报损与库存`、`设备与现场异常`、`产品与动销反馈`、`客诉反馈`、`新店筹备`：仅创建人本人 + 本店店长 + 管辖督导可见；
   - `其他备忘`：仅创建人本人可见。
-- **分流与预警规则**：
-  - **默认不自动生成门店待办**（避免一线碎语淹没店长）；命中 `设备与现场异常`、`新店筹备`、`客诉反馈` 时，卡片提供 **「一键转为门店待办」**（自动带入现场图，弹窗默认次日 `23:59` 截止，责任人默认门店店长，无店长时为提交人/督导；门店自建待办 `source_type = MEMO` 由店长上传结果直接自闭环 `-> DONE`，督导可随时抽查）。
-  - 命中 `客诉反馈` + `食安红线（高危）`：自动标红置顶提醒店长并抄送督导视野（写站内通知 `FOOD_SAFETY_COMPLAINT`）。
-  - 命中 `报损与库存`：异步统计该店近 7 天报损记事数，超过租户阈值则在督导端该店挂「本周报损高频」角标并写站内通知 `LOSS_FREQ_ALERT`（按日去重，不发微信订阅消息）。
-  - 失败兜底：支持「一键重试 AI 解析」与「手动选择一/二级标签归类」。
+- **先确认再创建待办**。门店取消独立新建待办入口，个人提醒记为备忘，班次事项使用交接板。录入、拆卡、交接、统计及风险提醒不额外确认，也不自动生单。需要落实责任和期限时，作者、有权查看该卡的本店店长或管辖督导可对设备与现场异常、新店筹备、客诉反馈卡点击「转为待办」。
+  - GET /api/v1/memo-cards/{id}/action-options 查询候选人和默认值。核对标题、说明、责任人、截止时间和可选图片后，点击「确认创建」才 POST /api/v1/memo-cards/{id}/actions。取消不创建。默认次日北京时间 23:59 截止。
+  - 店长执行、管辖督导复核。缺一方时另一方自留，两者均无则保留原卡、拒绝创建。允许区域和直辖授权重叠。有效督导按账号 ID 去重、升序排列，取查询列表第一人，不要求用户选择督导，不新增单店唯一督导约束。
+  - 仅作者可勾选原图，原记事单卡默认全选，多卡默认不选。非作者只能另传图片或不附图。待办仅展示确认附带的证据，不开放原记事。作者仍可取消全部图片。
+  - 同一租户同一卡片一生只生成一条直接待办。并发或重发均不得重复创建。已关联时按权限查看原待办，完成或关闭后也不能再生成。MEMO 来源由执行人直接完成，督导可抽查。既有待办变更执行人称「转派」，需明确确认。
+- **风险提示**。高危食安客诉卡标红置顶，自动写店长和管辖督导的 FOOD_SAFETY_COMPLAINT 站内通知。单店按北京时间含今天的最近 N 个自然日统计命中报损标签的不同卡片，同卡多标签或多件商品只计一次，同一记事多卡分别计数。纯库存不计入。达到阈值（默认 7 天 ≥ 5 张）即展示督导门店角标并写 LOSS_FREQ_ALERT，每店每位接收人每日一次，低于阈值撤角标。两类提醒均不发微信订阅消息。
+- **失败兜底**。保留原文和图片，支持重试 AI 解析或手动选择一、二级标签归类。详见[业务契约 0.1.10](docs/contracts/README.md)。
 
 #### 7. 工作流 B：督导巡查与站内确认下发模块
 - `POST /api/v1/inspections`：自动附带门店当前 `lifecycle_stage`；**巡查方式前端未选时传 `null`**，已选则传 `ONSITE` 或 `REMOTE`。
@@ -293,10 +296,10 @@ sequenceDiagram
   - 执行端（店长/被指派人）「我的待办」：创建即出现，实时计算剩余天数与 `is_overdue`，按 `食安红线 > 已打回 > 已超期 > 截止时间升序` 排序。
   - 管理端（督导）：「需我处理」（待确认巡查 + 待验收整改 + 今日复盘/截止 + 已超期红字项）与「跟进中」（未到期且未提交结果，静默存放）。
 - **4 类待办闭环流转（严格 4 态）**：
-  - **合规整改**：店长传整改后照片+说明（`TODO -> IN_PROGRESS_OR_VERIFY`）→ 触发督导待验收通知 → 督导对照「整改前 vs 整改后对比图」点「审核通过（`-> DONE`）」或「打回重改（`-> TODO`，写站内提醒 `VERIFY_REJECTED` 并在店长端标红置顶）」。
+  - **需验收的合规整改（排除 MEMO 来源和自留）**：店长传整改后照片+说明（`TODO -> IN_PROGRESS_OR_VERIFY`）→ 触发督导待验收通知 → 督导对照「整改前 vs 整改后对比图」点「审核通过（`-> DONE`）」或「打回重改（`-> TODO`，写站内提醒 `VERIFY_REJECTED` 并在店长端标红置顶）」。
   - **督导自留快捷闭环**：当 `assignee_user_id == reviewer_user_id`（无店长兜底或督导自留跟进）时，免自我审批，直接提供「上传结果并完成（`TODO -> DONE`）」。
   - **待办单条转派**：仅有该门店管辖权的当前复核人可在小程序待办详情中更换未闭环任务的执行人。选择一名有效接收人（排除原执行人，允许复核人自留），填写转派原因并确认。只变更该条任务的执行人，保留复核人并记录 `TRANSFER` 日志。
-  - **统一延期机制（覆盖整改、行动计划、新店筹备）**：仅督导（`reviewer_user_id`）或创建人可操作延期（防店长私改时间）；不新增状态，更新 `deadline_at`、`defer_count + 1` 并写入 `DEFER` 日志；`original_deadline_at` 永不修改，作为 v0.2 严格按时闭环率口径；**食安红线延期强制填写原因**。
+  - **统一延期机制（覆盖整改、行动计划、新店筹备）**：仅当前有权的复核人或创建人可操作延期；不新增状态，更新 `deadline_at`、`defer_count + 1` 并写入 `DEFER` 日志；`original_deadline_at` 永不修改，作为 v0.2 严格按时闭环率口径；**食安红线延期强制填写原因**。
   - **经营行动计划复盘**：执行期双方随时语音/文字追加进展；复盘日督导录入复盘结论后提供 3 个平级动作——**「完成（`-> DONE`）」**、**「延期（顺延复盘日）」**、**「完成并新建下一轮」**（原单置 `DONE`，前端预填同门店与店长拉起一条全新的独立行动计划表单，不做父子级联子计划）。
   - **SOP 优化建议池与高频一键提报**：
     - 后端提供 `GET /api/v1/sop/high-frequency-alerts`（按租户配置阈值：默认近 30 天管辖区内同一二级标签在 ≥ 2 店累计出现 ≥ 3 次整改/客诉且未提报未关闭 SOP），并在整改/客诉详情接口返回 `canPromoteToSop`、`hitHighFrequency`、`promotedSopId` 控制按钮展示与防重。
@@ -334,7 +337,7 @@ sequenceDiagram
 | **工作台首页** | `src/pages/home/` | 系统配置概览（门店数、在职绑定人数、启用标签数、待转交离职人员提醒、快速入口；v0.2 扩展执行总监只读汇总看板） |
 | **组织与门店管理** | `src/pages/org/` | 左侧多级区域树（新增可选上级，编辑时上级只读，不提供拖拽换级或子树移动）+ 右侧门店档案（维护 `筹备期/开业爬坡期/常规运营期`）；督导管辖范围配置（按区域或按门店勾选） |
 | **人员管理与工作交接** | `src/pages/member/` | **从公共底座搜索已有成员**绑定门店与 5 类角色（单店最多 1 店长校验，无代建号表单）；按姓名或门店查找人员，逐店展示执行任务、复核任务和待确认巡查数量。在人员行点击「工作交接」，选择职责，核对门店和数量，选择接收人并确认。无有效绑定但仍有未结事项的人员也可办理交接。 |
-| **AI 标签字典与规则配置** | `src/pages/tag-dict/` | 按「工作流 A / 工作流 B」Tab 管理 → 一级固定大类只读 → 二级标准标签增改/排序/启停（校验同大类重名、每类启用上限、系统 `其他` 不可删禁）；高频自由词列表与一键转正；配置周报损预警阈值与 SOP 高频聚合阈值 |
+| **AI 标签字典与规则配置** | `src/pages/tag-dict/` | 按「工作流 A / 工作流 B」Tab 管理 → 一级固定大类只读 → 二级标准标签增改/排序/启停（校验同大类重名、每类启用上限、系统 `其他` 不可删禁）；高频自由词列表与一键转正；配置二级标签是否计入报损、周报损预警阈值与 SOP 高频聚合阈值 |
 
 ### 4.5 微信小程序接入端（`miniapp/` — uni-app 3）
 
@@ -362,7 +365,7 @@ sequenceDiagram
 - **Tab 3 — 我的（`mine`）**：
   - 个人信息卡片 + **切换租户 / 切换当前门店与角色入口** + 我的历史语音记录（工作流 A 记事本）+ 离线待同步队列状态。
 - **关键流程页交互**：
-  - **工作流 A 录入与详情**：底部九宫格拍图（最多 6~9 张）→ 秒级上屏；日常交接支持可选 `@指定接收人`；详情页支持 AI 失败重试/手动归类、异常/筹备/客诉卡片「一键转为门店待办」（自动带入现场图）。
+  - **工作流 A 录入与详情**：底部九宫格拍图（最多 6~9 张）→ 秒级上屏；日常交接支持可选 `@指定接收人`；详情页支持 AI 失败重试/手动归类、异常/筹备/客诉卡片「转为待办」确认表单（按第 4.2 节第 6 项选图）。
   - **工作流 B 确认页**：3 档站内提示（停留页骨架屏轮询 / 切页顶部常驻细悬浮条 / 退出入首页待确认红点）；逐卡可改一/二级标签、风险等级、生待办开关、责任人、多目标人、日期、摘要、剔除或底部手动新增卡片；现场图按 0 图（隐藏）/单卡（默认全选）/多卡（卡片底部缩略图条点选关联）自适应。
   - **待办详情与闭环页**：整改验收页左右/上下对比「整改前 vs 整改后」现场图；督导自留展示「上传结果直接完成」快捷按钮；未闭环待办按权限提供「转派任务」和统一延期操作；行动计划复盘支持「完成 / 延期 / 完成并新建下一轮（预填同门店店长）」；整改与客诉详情底部按后端字段控制显示「提报 SOP 建议 / 高频问题一键提报 SOP / 已提报 SOP」。
 
@@ -376,8 +379,8 @@ sequenceDiagram
 | 2 | **前端弱网与中断兜底** | 断网入本地队列 + `saveFile` 持久化压缩图 + `client_msg_id` 幂等重发；来电/切后台保留草稿并支持恢复续录；取消 55s 切段 |
 | 3 | **AI 解析失败与僵尸兜底** | 主备模型热切降级 + 60s Watchdog 回收僵尸任务；AI 异常不丢原文，支持「一键重试」与「手动归类」 |
 | 4 | **督导拆卡先确认再下发** | 工作流 B 必先落 `PENDING_CONFIRM`；确认页可改标签/风险/生待办开关/选图；确认接口用数据库原子 CAS 防双击派重单 |
-| 5 | **1 店 1 店长与无店长兜底** | 数据库部分唯一索引保证单店最多 1 名在职 `MANAGER`；筹备期/无店长门店待办默认回落发起督导，且督导自留走免审批快捷闭环 |
-| 6 | **极简 4 状态 + 实时超期 + 统一延期** | DB 无 `OVERDUE` 状态值；延期仅督导/创建人可操作、不增状态、保留 `original_deadline_at` 保障按时闭环率口径；行动计划下一轮为平级独立待办 |
+| 5 | **1 店 1 店长与无店长兜底** | 数据库部分唯一索引保证单店最多 1 名在职 `MANAGER`；无店长时 A 轨取首位有效管辖督导，B 轨按巡查当前负责人资格兜底。自留免自我审批 |
+| 6 | **极简 4 状态 + 实时超期 + 统一延期** | DB 无 `OVERDUE` 状态值；延期仅复核人/创建人可操作、不增状态、保留 `original_deadline_at` 保障按时闭环率口径；行动计划下一轮为平级独立待办 |
 | 7 | **自然语言时间与巡查方式规则** | 仅说日期补齐当日 `23:59`、“今天下班前”补齐 `21:00`；行动计划未提复盘日留空高亮待选；`inspect_mode` 未选传 `NULL` 才由 AI 回填，手动选绝不覆盖 |
 | 8 | **提醒克制与站内兜底** | 微信订阅消息仅推 3 类白名单，每日 `09:00~09:30` 分布式锁扫描 + 日内去重，遇 `43101` 静默记录；首页小铃铛站内消息 100% 兜底 |
 | 9 | **人-店多对多、调店隔离与全角色交接** | 调店后原店历史敏感数据不可看，快照保留历史操作留痕；PC 人员管理按门店和职责批量交接，原人员解绑后仍可办理。小程序仅允许有管辖权的当前复核人单条转派执行任务 |
@@ -408,7 +411,7 @@ sequenceDiagram
 #### Milestone 2：流式语音双轨录入 + 内置 AI Worker 异步拆解（第 4~5 周）
 - `miniapp/`：手机号登录（测试开关/过审后接 `getPhoneNumber`）、多租户选择与「我的」切换入口、统一语音录入页（督导顶栏切 A/B）、WS 实时流式 ASR、草稿恢复与弱网离线图片持久化队列。
 - `server/`（`AiModule` + BullMQ Worker）：动态 Prompt 渲染、极简花名册映射、中文名反查 UUID、Prompt 注入隔离、`LlmRouterService` 主备热切降级、60s Watchdog 僵尸回收。
-- 端到端跑通工作流 A（秒级上屏、可见性隔离、周报损高频预警、一键转门店待办、失败重试/手归）与工作流 B（3 档站内提示、多卡确认全字段编辑与选图、CAS 原子下发）。
+- 端到端跑通工作流 A（秒级上屏、可见性隔离、周报损高频预警、确认后转为门店待办及并发防重、失败重试/手归）与工作流 B（3 档站内提示、多卡确认全字段编辑与选图、CAS 原子下发）。
 
 #### Milestone 3：统一极简待办闭环、SOP 聚合导出与防打扰提醒（第 6~7 周）
 - `server/` + `miniapp/`：
@@ -449,7 +452,7 @@ sequenceDiagram
 | 测试维度 | 覆盖重点与验收标准 |
 | --- | --- |
 | **多租户与 IAM 安全测试** | 跨租户越权查询/缓存拦截（Prisma Extension + `t:{tenantId}:`）；IAM 5-Key 失效即时踢下线、回源 P95/P99 与双故障 Fail-Closed `503`；督导越权非管辖门店拦截；调店后原店历史不可看；普通员工/兼职不可调工作流 B |
-| **核心业务与并发回归** | 4 态待办全流转、CAS 防双击派重单、1 店 1 店长并发唯一约束、统一延期权限与 `original_deadline_at` 统计口径、督导自留快捷闭环、解绑后交接、跨店隔离、已闭环记录不变、并发交接仅一次成功、交接与转派日志完整性、标签禁用/改名与两层兜底 |
+| **核心业务与并发回归** | 报损多卡计数与库存排除、跨日预警去重、确认选图与权限隔离、同卡并发只创建一次、4 态待办全流转、CAS 防双击派重单、1 店 1 店长并发唯一约束、统一延期权限与 `original_deadline_at` 统计口径、督导自留快捷闭环、解绑后交接、跨店隔离、已闭环记录不变、并发交接仅一次成功、交接与转派日志完整性、标签禁用/改名与两层兜底 |
 | **AI 准确率、容错与注入评测** | 50~100 条连锁零售语料评测集：一级大类准确率 ≥ 95%、多卡拆解 P95 ≤ 8s、中文名反查 UUID 容错、Prompt 注入样本拦截率 100%、主备模型热切降级与 60s Watchdog 僵尸回收验证 |
 | **小程序端真机专项测试** | uni-app 3 真机 iOS/Android 实时流式 ASR（无 55s 断流）；来电/切后台草稿恢复续录；飞行模式带图离线队列 `saveFile` 持久化与幂等重发；抓包与沙箱检查确认零音频上传/残留；私有桶签名过期验证与内容安全拦截 |
 | **定时任务与消息防打扰测试** | 多副本 `09:00~09:30` 分布式锁防重、非工作时间零推送、3 类白名单外零微信推送、`43101` 静默降级与首页小铃铛 100% 可达 |

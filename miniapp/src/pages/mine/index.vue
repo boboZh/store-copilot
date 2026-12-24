@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <inspection-progress />
     <template v-if="user.isLoggedIn">
       <view class="identity">
         <view class="avatar">{{ user.profile?.name.slice(0, 1) }}</view>
@@ -29,6 +30,7 @@
       <view v-else class="panel">
         <view v-for="store in user.stores" :key="store.storeId" class="store">
           <text class="section">{{ store.storeName }}</text>
+          <text v-if="store.lossFrequencyAlert" class="error">报损频次偏高</text>
           <text class="muted"
             >{{ store.storeCode }} · {{ STORE_LIFECYCLE_LABEL[store.lifecycleStage] }}</text
           >
@@ -46,6 +48,9 @@
           </view>
         </view>
       </view>
+      <navigator v-if="user.currentStore" class="panel row" url="/pages/memos/index"
+        >本店记事与交接 ›</navigator
+      >
       <view class="panel queue">
         <text class="section">离线待同步</text>
         <text v-if="!queue.storageError" class="muted">
@@ -53,8 +58,19 @@
         </text>
         <text v-if="queue.warning" class="error">{{ queue.warning }}</text>
         <text v-else-if="queue.syncing" class="muted">正在按录入顺序同步…</text>
-        <text v-else-if="queue.pending" class="muted">联网或重启后自动同步到原门店</text>
+        <text v-else-if="queue.pending > queue.waitingCount" class="muted">
+          联网或重启后自动同步到原门店
+        </text>
         <text v-if="queue.cleaning" class="muted">已提交的图片正在等待本机清理</text>
+        <text v-if="queue.waitingCount" class="error">
+          其中 {{ queue.waitingCount }} 条记事的指定接收人已不可选，请改选后重发或舍弃。
+        </text>
+        <template v-if="!checking && !message">
+          <text v-if="queue.waitingCount > queue.corrections.length" class="muted">
+            部分记事需恢复原门店权限后处理
+          </text>
+          <queue-correction v-for="item in queue.corrections" :key="item.id" :item="item" />
+        </template>
       </view>
       <button class="logout" @tap="logout">退出登录</button>
     </template>

@@ -23,6 +23,7 @@ interface MeResponse {
     id: string;
     name: string;
     store_code: string;
+    loss_frequency_alert?: boolean;
     lifecycle_stage: StoreLifecycleStage;
     status: string;
   }[];
@@ -93,6 +94,9 @@ function mapProfile(me: MeResponse): UserProfile {
       storeName: store.name,
       storeCode: store.store_code,
       lifecycleStage: store.lifecycle_stage,
+      ...(scope.has(store.id) && store.loss_frequency_alert === true
+        ? { lossFrequencyAlert: true }
+        : {}),
       roles,
     };
   });

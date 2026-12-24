@@ -25,6 +25,9 @@
 			<el-form-item label="排序值（越小越靠前）">
 				<el-input-number v-model="order" :min="0" :max="2147483647" :precision="0" controls-position="right" />
 			</el-form-item>
+			<el-form-item v-if="canConfigureLoss" label="计入报损预警">
+				<el-switch v-model="countsAsLoss" active-text="计入" inactive-text="不计入" />
+			</el-form-item>
 			<el-form-item label="状态">
 				<el-radio-group v-model="status" :disabled="tag?.is_default_other" @change="error = ''">
 					<el-radio value="ENABLED">启用</el-radio>
@@ -54,6 +57,14 @@ const hint = ref(props.tag?.prompt_hint ?? '')
 const last = props.category.items[props.category.items.length - 1]?.sort_order ?? 0
 const order = ref(props.tag?.sort_order ?? Math.min(2147483647, last + 1))
 const status = ref<TagInput['status']>(props.tag?.status ?? 'ENABLED')
+const canConfigureLoss = computed(
+	() =>
+		props.category.workstream === 'A' &&
+		props.category.code === 'LOSS' &&
+		!props.tag?.is_default_other &&
+		!props.keyword,
+)
+const countsAsLoss = ref(props.tag?.counts_as_loss ?? false)
 const validation = computed(() => {
 	const value = name.value.trim()
 	if (!value) return touched.value ? '请输入标签名称' : ''
@@ -74,6 +85,7 @@ async function save() {
 	if (saving.value || !name.value.trim() || validation.value) return
 	saving.value = true
 	const input: TagInput = {
+		...(canConfigureLoss.value ? { counts_as_loss: countsAsLoss.value } : {}),
 		name: name.value.trim(),
 		prompt_hint: hint.value.trim() || null,
 		sort_order: order.value,

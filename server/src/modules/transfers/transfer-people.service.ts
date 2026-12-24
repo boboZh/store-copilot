@@ -12,6 +12,45 @@ export interface MemberRow extends Person {
   pendingInspectionCount: number;
 }
 
+export async function supervisorGrantsByStore(db: PrismaService, paths: Map<string, string>) {
+  // Include both forms of each complete ancestor segment, with and without a trailing slash.
+  const ancestors = new Map<string, Set<string>>();
+  for (const [storeId, path] of paths) {
+    for (let i = 1; i <= path.length; i++) {
+      if (i !== path.length && path[i] !== '/' && path[i - 1] !== '/') continue;
+      const ancestor = path.slice(0, i);
+      const stores = ancestors.get(ancestor) ?? new Set<string>();
+      stores.add(storeId);
+      ancestors.set(ancestor, stores);
+    }
+  }
+  const regions = await db.region.findMany({
+    where: { status: 'ACTIVE', path: { in: [...ancestors.keys()] } },
+    select: { id: true, path: true },
+  });
+  const byRegion = new Map(regions.map((region) => [region.id, ancestors.get(region.path)]));
+  const grants = await db.supervisorScope.findMany({
+    where: {
+      OR: [
+        { scopeType: 'STORE', scopeId: { in: [...paths.keys()] } },
+        { scopeType: 'REGION', scopeId: { in: [...byRegion.keys()] } },
+      ],
+    },
+    select: { userId: true, scopeType: true, scopeId: true },
+  });
+  const byStore = new Map([...paths.keys()].map((id) => [id, new Set<string>()]));
+  for (const grant of grants) {
+    const ids = grant.scopeType === 'STORE' ? [grant.scopeId] : byRegion.get(grant.scopeId);
+    for (const id of ids ?? []) byStore.get(id)?.add(grant.userId);
+  }
+  return byStore;
+}
+
+export async function supervisorGrants(db: PrismaService, storeId: string, storePath: string) {
+  const grants = await supervisorGrantsByStore(db, new Map([[storeId, storePath]]));
+  return [...grants.get(storeId)!];
+}
+
 @Injectable()
 export class TransferPeople {
   constructor(private readonly db: PrismaService) {}
@@ -19,31 +58,7 @@ export class TransferPeople {
   // Resolve current authority independently of the source's former assignments.
   async candidates(scope: Scope, storePath: string) {
     const localRole = scope.kind === 'ASSIGNEE' ? 'MANAGER' : 'DIRECTOR';
-    const grants = await this.db.supervisorScope.findMany({
-      where: { OR: [{ scopeType: 'STORE', scopeId: scope.storeId }, { scopeType: 'REGION' }] },
-      select: { userId: true, scopeType: true, scopeId: true },
-    });
-    const regions = await this.db.region.findMany({
-      where: {
-        status: 'ACTIVE',
-        id: { in: grants.filter((g) => g.scopeType === 'REGION').map((g) => g.scopeId) },
-      },
-      select: { id: true, path: true },
-    });
-    const ancestors = new Set(
-      regions
-        .filter((region) => {
-          const path = region.path;
-          return (
-            path &&
-            (storePath === path || storePath.startsWith(path.endsWith('/') ? path : path + '/'))
-          );
-        })
-        .map((region) => region.id),
-    );
-    const supervisors = grants
-      .filter((g) => g.scopeType === 'STORE' || ancestors.has(g.scopeId))
-      .map((g) => g.userId);
+    const supervisors = await supervisorGrants(this.db, scope.storeId, storePath);
     const bindings = await this.db.userStoreRole.findMany({
       where: {
         status: 'ACTIVE',

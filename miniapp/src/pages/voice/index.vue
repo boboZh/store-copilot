@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <inspection-progress />
     <view v-if="failure || voice?.invalidated || queue.storageError" class="panel">
       <text>{{ failure || queue.storageError || '门店或登录身份已变更，请重新进入录音页' }}</text>
       <navigator open-type="switchTab" url="/pages/mine/index" class="button"
@@ -78,6 +79,14 @@
             {{ voice.choosingImages ? '处理中' : '＋ 拍照或选图' }}
           </button>
         </view>
+        <report-choice
+          :key="stream"
+          :stream="stream"
+          :choice="voice.reportChoice"
+          :disabled="editing || voice.busy"
+          @select="setChoice"
+          @invalid="receiverInvalid = $event"
+        />
         <text v-if="voice.switchingBackup" class="hint">正在连接备用模型</text>
         <button v-if="voice.phase === 'recording'" class="button stop" @tap="voice.stop()">
           停止录音
@@ -112,6 +121,7 @@
       <text
         v-if="
           lastReceipt &&
+          (queue.isPending(lastReceipt) || receiptUrl) &&
           !voice.busy &&
           !voice.text &&
           !voice.imagePaths.length &&
@@ -119,11 +129,22 @@
         "
         class="notice"
       >
-        {{ queue.isPending(lastReceipt) ? '已存入本机，等待同步' : '已提交到原门店' }}
+        {{ receiptUrl ? '已提交到原门店' : '已存入本机，等待同步' }}
       </text>
+      <navigator v-if="receiptUrl" class="notice receipt" :url="receiptUrl"
+        >查看刚提交的记录 ›</navigator
+      >
       <text v-if="queue.warning" class="notice warning">{{ queue.warning }}</text>
-      <text v-if="queue.pending" class="notice">
-        当前企业有 {{ queue.pending }} 条{{
+      <navigator
+        v-if="queue.waitingCount"
+        open-type="switchTab"
+        url="/pages/mine/index"
+        class="notice warning"
+      >
+        {{ queue.waitingCount }} 条记事的接收人已不可选，前往“我的”处理 ›
+      </navigator>
+      <text v-if="queue.pending > queue.waitingCount" class="notice">
+        当前企业有 {{ queue.pending - queue.waitingCount }} 条{{
           queue.syncing ? '正在同步' : '待同步'
         }}，可在“我的”查看状态。
       </text>
@@ -174,6 +195,22 @@ const labels = {
 let visible = false;
 let disposed = false;
 
+const receiverInvalid = ref(false);
+function setChoice(choice: string) {
+  const editor = voice.value;
+  if (!editor || editor.busy || editing.value || editor.invalidated) return;
+  editor.reportChoice = choice;
+  editor.saveDraft();
+}
+const receiptUrl = computed(() => {
+  const r = queue.receipt;
+  return r &&
+    r.scope === user.draftScope &&
+    r.store === user.currentStoreId &&
+    r.clientId === lastReceipt.value
+    ? '/pages/' + (r.stream === 'A' ? 'memos' : 'inspections') + '/detail?id=' + r.id
+    : '';
+});
 function changeTrack(target: 'A' | 'B') {
   const previous = voice.value;
   if (
@@ -186,9 +223,12 @@ function changeTrack(target: 'A' | 'B') {
   if (previous && !previous.draftError && !previous.saveDraft()) return;
   previous?.dispose();
   lastReceipt.value = '';
+  receiverInvalid.value = false;
   stream.value = target;
   voice.value = reactive(useStoreVoice(target));
-  if (visible) voice.value.show();
+  if (visible) {
+    voice.value.show();
+  }
 }
 
 onLoad(async (query) => {
@@ -311,6 +351,10 @@ async function submit() {
     !editor.saveDraft()
   )
     return;
+  if (stream.value === 'A' && editor.reportChoice && receiverInvalid.value && app.isConnected) {
+    editor.message = '请重新核对交接接收人或选择不指定';
+    return;
+  }
   submitting.value = true;
   try {
     const text = editor.text;
@@ -319,6 +363,7 @@ async function submit() {
       text,
       [...editor.imagePaths],
       () => visible && !editor.invalidated && !editor.hasPendingDraft && editor.text === text,
+      editor.reportChoice,
     );
     editor.resetAfterQueue();
   } catch (error) {
@@ -328,7 +373,23 @@ async function submit() {
   } finally {
     submitting.value = false;
   }
+  const current = lastReceipt.value;
+  // 仅当前前台的主动提交可以跳转。后台补传不打断新录入。
+  if (!app.isConnected) return;
   await queue.sync();
+  if (
+    visible &&
+    voice.value === editor &&
+    !editor.invalidated &&
+    !editor.busy &&
+    !editing.value &&
+    !editor.text &&
+    !editor.imagePaths.length &&
+    !editor.hasPendingDraft &&
+    lastReceipt.value === current &&
+    receiptUrl.value
+  )
+    uni.navigateTo({ url: receiptUrl.value });
 }
 
 onShow(() => {
@@ -510,5 +571,12 @@ button::after {
   border: 1px dashed #006e61;
   color: #006e61;
   font-size: 26rpx;
+}
+.receipt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #006e61;
+  min-height: 48px;
 }
 </style>

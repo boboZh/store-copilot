@@ -14,6 +14,17 @@ BEGIN
   ASSERT (SELECT count(*) FROM tag_items) = 132;
   ASSERT (SELECT count(*) FROM tag_items WHERE is_default_other) = 26;
   ASSERT (SELECT count(*) FROM tenant_rules) = 2;
+  ASSERT (SELECT count(*) FROM tag_items WHERE counts_as_loss) = 4;
+  ASSERT NOT EXISTS (
+    SELECT 1 FROM tag_items i JOIN tag_categories c ON (c.tenant_id,c.id)=(i.tenant_id,i.category_id)
+    WHERE i.counts_as_loss IS DISTINCT FROM
+      (c.workstream='A' AND c.code='LOSS' AND i.name IN ('操作破损','过期/变质报损'))
+  );
+  BEGIN
+    UPDATE tag_items SET counts_as_loss=true WHERE is_default_other;
+    RAISE EXCEPTION 'fallback counted as loss';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO regions(id,tenant_id,path,name) VALUES(region,'test_a','/a/','A');
   BEGIN
     INSERT INTO stores(id,tenant_id,region_id,store_code,name,lifecycle_stage)
@@ -46,14 +57,35 @@ END $$;
 DO $$
 DECLARE
   task uuid := gen_random_uuid();
+  memo uuid := gen_random_uuid();
+  card uuid := gen_random_uuid();
   store uuid := (SELECT id FROM stores WHERE tenant_id='test_a');
-  category uuid := (SELECT id FROM tag_categories WHERE tenant_id='test_a' LIMIT 1);
+  category uuid := (SELECT id FROM tag_categories WHERE tenant_id='test_a' AND workstream='A' AND code='EQUIPMENT');
 BEGIN
   INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,action_type,risk_level,
     title,description,creator_user_id,creator_name_snapshot,assignee_user_id,assignee_name_snapshot,
     reviewer_user_id,reviewer_name_snapshot,original_deadline_at,deadline_at)
   VALUES(task,'test_a',store,category,'MANUAL','COMPLIANCE_FIX','NORMAL_ISSUE',
     '检查','检查','u1','甲','u1','甲','u1','甲',now(),now());
+  INSERT INTO voice_memos(id,tenant_id,client_msg_id,store_id,store_lifecycle_snapshot,
+    creator_user_id,creator_name_snapshot,content_text,ai_status)
+  VALUES(memo,'test_a','memo-action',store,'REGULAR','u1','甲','设备故障','MANUAL');
+  INSERT INTO memo_cards(id,tenant_id,category_id,risk_level,summary,memo_id,routing_target,is_manual_classified)
+  VALUES(card,'test_a',category,'NORMAL_ISSUE','设备故障',memo,'STORE_ACTION',true);
+  INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,source_id,action_type,risk_level,
+    title,description,creator_user_id,creator_name_snapshot,assignee_user_id,assignee_name_snapshot,
+    reviewer_user_id,reviewer_name_snapshot,status)
+  VALUES(gen_random_uuid(),'test_a',store,category,'MEMO',card,'COMPLIANCE_FIX','NORMAL_ISSUE',
+    '设备','设备','u1','甲','u1','甲','u1','甲','DONE');
+  BEGIN
+    INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,source_id,action_type,risk_level,
+      title,description,creator_user_id,creator_name_snapshot,assignee_user_id,assignee_name_snapshot,
+      reviewer_user_id,reviewer_name_snapshot)
+    VALUES(gen_random_uuid(),'test_a',store,category,'MEMO',card,'COMPLIANCE_FIX','NORMAL_ISSUE',
+      '重复','设备','u1','甲','u1','甲','u1','甲');
+    RAISE EXCEPTION 'duplicate memo action accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
   ASSERT (SELECT revision=0 FROM action_items WHERE id=task);
   ASSERT (SELECT free_keywords='[]'::jsonb FROM action_items WHERE id=task);
   UPDATE action_items SET free_keywords='["缺货","补货"]' WHERE id=task;
@@ -196,3 +228,39 @@ BEGIN
   ASSERT (SELECT ai_attempt_count=0 AND ai_execution_started_at IS NULL AND raw_text='检查'
     FROM inspection_sessions WHERE client_msg_id='late');
 END $$;
+
+-- Use a rollback-only fixture to exercise historical tag names without
+-- changing the seed dictionary used by subsequent checks.
+BEGIN;
+DO $$
+DECLARE
+  label tag_items%ROWTYPE;
+  card uuid := gen_random_uuid();
+  task uuid := gen_random_uuid();
+BEGIN
+  SELECT * INTO STRICT label FROM tag_items
+    WHERE tenant_id = 'test_a' AND NOT is_default_other ORDER BY id LIMIT 1;
+  INSERT INTO biz_tag_relations(tenant_id,biz_type,biz_id,tag_item_id)
+    VALUES ('test_a','MEMO_CARD',card,label.id);
+  UPDATE tag_items SET name = '改名验证', status = 'DISABLED'
+    WHERE tenant_id = 'test_a' AND id = label.id;
+  ASSERT (SELECT tag_name_snapshot = label.name FROM biz_tag_relations
+          WHERE tenant_id = 'test_a' AND biz_id = card);
+  INSERT INTO biz_tag_relations(tenant_id,biz_type,biz_id,tag_item_id,tag_name_snapshot)
+    SELECT tenant_id,'ACTION_ITEM',task,tag_item_id,tag_name_snapshot FROM biz_tag_relations
+    WHERE tenant_id = 'test_a' AND biz_id = card;
+  ASSERT (SELECT tag_name_snapshot = label.name FROM biz_tag_relations
+          WHERE tenant_id = 'test_a' AND biz_id = task);
+  BEGIN
+    UPDATE biz_tag_relations SET tag_name_snapshot = NULL WHERE biz_id = card;
+    RAISE EXCEPTION 'snapshot overwritten';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO biz_tag_relations(tenant_id,biz_type,biz_id,tag_item_id)
+      VALUES ('test_b','INSPECTION_CARD',card,label.id);
+    RAISE EXCEPTION 'cross-tenant snapshot accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END $$;
+ROLLBACK;

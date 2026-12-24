@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <inspection-progress />
     <view v-if="!appStore.isConnected" class="offline-banner">
       <text>当前处于离线状态，待网络恢复后可同步数据</text>
     </view>
@@ -12,6 +13,7 @@
         >
         <text class="title">{{ userStore.currentStore.storeName }}</text>
         <text class="desc">{{ userStore.currentStore.storeCode }}</text>
+        <text v-if="userStore.currentStore.lossFrequencyAlert" class="alert">报损频次偏高</text>
         <navigator class="switch" url="/pages/mine/index" open-type="switchTab"
           >切换门店与角色 ›</navigator
         >
@@ -29,6 +31,22 @@
       <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
       <text>语音录入</text>
     </navigator>
+    <view v-if="userStore.currentStore" class="card">
+      <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index?pending=1">
+        <text>待确认巡查</text>
+        <text v-if="progress.count" class="count">{{ progress.count }}</text>
+        <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
+      </navigator>
+      <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index"
+        ><text>我的巡查</text><text>全部记录 ›</text></navigator
+      >
+      <navigator class="entry" url="/pages/memos/index"
+        ><text>随手记事</text><text>查看本店 ›</text></navigator
+      >
+      <navigator v-if="floor" class="entry" url="/pages/memos/index?handover=1"
+        ><text>门店班次交接板</text><text>查看交接 ›</text></navigator
+      >
+    </view>
     <view v-if="appConfig.voicePocUrl && appConfig.voicePocToken" class="card">
       <navigator url="/pages/voice-poc/index">开发调试 · 语音录入</navigator>
     </view>
@@ -47,7 +65,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
+import { onHide, onShow } from '@dcloudio/uni-app';
+import { useProgress } from '@/pages/report/progress';
 import { fetchHealthLive } from '@/api/health';
 import { appConfig } from '@/config';
 import { useAppStore, useUserStore } from '@/stores';
@@ -56,6 +76,36 @@ import { ROLE_LABEL, STORE_LIFECYCLE_LABEL } from '@/types/domain';
 const appStore = useAppStore();
 const userStore = useUserStore();
 
+const progress = useProgress();
+const floor = computed(() =>
+  userStore.currentStore?.roles.some((r) => r === 'MANAGER' || r === 'STAFF' || r === 'PART_TIME'),
+);
+let visit = 0;
+onHide(() => {
+  visit++;
+});
+onShow(async () => {
+  const request = ++visit;
+  void progress.refresh();
+  if (
+    !appStore.isConnected ||
+    !userStore.isLoggedIn ||
+    !userStore.currentStore?.roles.includes('SUPERVISOR')
+  )
+    return;
+  const { draftScope, currentStoreId } = userStore;
+  try {
+    await userStore.reloadProfile();
+  } catch {
+    if (
+      request === visit &&
+      userStore.isLoggedIn &&
+      draftScope === userStore.draftScope &&
+      currentStoreId === userStore.currentStoreId
+    )
+      uni.showToast({ title: '报损提示更新失败，请到“我的”重试', icon: 'none' });
+  }
+});
 const checking = ref(false);
 const healthStatus = ref('');
 
@@ -208,5 +258,30 @@ async function handleCheckServer(): Promise<void> {
   font-size: 24rpx;
   color: #365651;
   word-break: break-all;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  font-weight: 600;
+  color: #103d37;
+}
+.entry + .entry {
+  border-top: 1rpx solid #e7efec;
+}
+.entry text + text {
+  font-size: 26rpx;
+  color: #006e61;
+}
+.entry text.count {
+  background: #c73534;
+  color: white;
+  border-radius: 40rpx;
+  padding: 2rpx 16rpx;
+}
+.alert {
+  color: #a12e18;
+  font-weight: 600;
 }
 </style>

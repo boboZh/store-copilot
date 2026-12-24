@@ -35,6 +35,36 @@
       "style": {
         "navigationBarTitleText": "实时语音转写"
       }
+    },
+    {
+      "path": "pages/memos/index",
+      "style": {
+        "navigationBarTitleText": "随手记事"
+      }
+    },
+    {
+      "path": "pages/memos/detail",
+      "style": {
+        "navigationBarTitleText": "记事详情"
+      }
+    },
+    {
+      "path": "pages/memos/action",
+      "style": {
+        "navigationBarTitleText": "关联待办"
+      }
+    },
+    {
+      "path": "pages/inspections/index",
+      "style": {
+        "navigationBarTitleText": "我的巡查"
+      }
+    },
+    {
+      "path": "pages/inspections/detail",
+      "style": {
+        "navigationBarTitleText": "巡查详情"
+      }
     }
   ],
   "globalStyle": {

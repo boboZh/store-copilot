@@ -3,6 +3,7 @@ import request from '@/utils/request'
 
 export type Stream = 'A' | 'B'
 export interface TagInput {
+	counts_as_loss?: boolean
 	name: string
 	prompt_hint: string | null
 	sort_order: number

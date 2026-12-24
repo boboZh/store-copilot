@@ -54,7 +54,7 @@ npm run build       # 构建生产产物
 M2-S04 提供 BullMQ 投递、独立 Nest Worker 启动函数、双轨上下文和结构化结果校验。HTTP 进程导入 [AiModule](src/modules/ai/ai.module.ts)，仅在首次投递时建立业务 Redis 队列连接。任务使用业务 Redis 配置和独立 BullMQ 前缀。词典继续使用既有的租户缓存 `t:{tenantId}:tags:{A|B}`。
 
 - 业务事务提交后，在可信租户上下文调用 `AiQueue.enqueue(stream, sourceId, retryCount)`。队列按轨道、租户、原单 UUID、业务重试次数构造任务 ID。首次初始化失败后关闭该队列，下一次投递或查询重新连接。单次等待超时保留仍在连接的实例。队列去重只覆盖仍在队列中的同 ID 任务。已完成、失败任务会移除，最终幂等由业务状态和条件写保证。任务数据中不包含原文、花名册、凭据或模型结果。
-- 独立 Node 进程调用 [startAiWorker(writer)](src/worker.ts)，无 HTTP 监听。构建产物 `dist/worker.js` 导出启动函数，直接运行该文件不会消费任务。内置主备路由，必须显式提供事务写入处理器。启动连接失败时关闭已创建的资源。运行中收到 SIGTERM、SIGINT 或调用返回对象的 `close()` 时，先等待当前任务结束，再关闭 Nest 资源。
+- 独立 Node 进程调用 [startAiWorker(writer)](src/worker.ts)，无 HTTP 监听。仅导入模块不会消费任务。直接运行 `node dist/worker.js` 会连接数据库和 Redis、消费任务并启动巡检，请先核对目标环境和模型配置。默认按轨道使用记事或巡查写入器，允许显式传入处理器。启动连接失败时关闭已创建的资源。运行中收到 SIGTERM、SIGINT 或调用返回对象的 `close()` 时，先等待当前任务结束，再关闭 Nest 资源。
 - [AiRuntime](src/modules/ai/ai-processor.ts) 的 `generate(request, validate)` 接收带有严格 JSON Schema 的消息请求，每次模型响应交由 validate 校验，返回该次校验产生的对象。只在原单仍为 A 轨 PENDING 或 B 轨 PROCESSING 且重试次数匹配时，才进入写入事务。批次服务锁定原单并复核状态、批号和轮次后调用 `writer.accept(job, result, tx)`。业务处理器须复用 tx 保存各卡首次生成快照和推进状态。A 轨预期 SUCCESS，B 轨预期 PENDING_CONFIRM，状态未推进或到期时回滚。
 - 模型上下文含东八区当前时间、门店名称、提交时的门店阶段及启用标签。B 轨附加当前门店在职店长、店员和兼职的短编号，以及督导 S1。映射使用同次请求的词典与人员快照。未知人员留空，未命中标签沿用两层兜底。保留用户手选巡查方式，无法推断时默认 REMOTE。
 - 日期按东八区处理，单独日期补到 23:59:59，下班前补到 21:00:00。经营行动计划分开保留执行期限与复盘时间，不用执行期限填补空的复盘日。相对日期的语义识别由模型负责，代码校验格式、真实日期和适用字段。

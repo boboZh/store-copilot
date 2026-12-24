@@ -121,23 +121,38 @@ export class StoreAccessService {
 
   // Recompute for each read, even for the original author. Historic name
   // snapshots are display fields, never evidence of current membership.
-  async memoCardWhere(storeId: string): Promise<Prisma.MemoCardWhereInput> {
+  async memoScope(storeId?: string) {
     const access = await this.current();
-    if (!access.stores.has(storeId)) denied();
-    const roles = access.bindings
-      .filter((role) => role.storeId === storeId)
-      .map((role) => role.roleCode);
-    const visible: Prisma.MemoCardWhereInput[] = [];
-    if (roles.some((role) => ['PART_TIME', 'STAFF', 'MANAGER'].includes(role))) {
-      visible.push({ category: { code: 'HANDOVER' } });
+    if (storeId && !access.stores.has(storeId)) denied();
+    const stores = storeId ? [storeId] : [...access.stores.keys()];
+    const floor = new Set<string>();
+    const managed = new Set(stores.filter((id) => access.supervised.has(id)));
+    for (const role of access.bindings) {
+      if (storeId && role.storeId !== storeId) continue;
+      if (['PART_TIME', 'STAFF', 'MANAGER'].includes(role.roleCode)) floor.add(role.storeId);
+      if (role.roleCode === 'MANAGER') managed.add(role.storeId);
     }
-    if (roles.includes('MANAGER') || access.supervised.has(storeId)) {
-      visible.push({ category: { code: { notIn: ['HANDOVER', 'OTHER'] } } });
-    }
-    visible.push({
-      memo: { creatorUserId: requestContext.requireUser() },
-      category: { code: { not: 'HANDOVER' } },
-    });
-    return { memo: { storeId }, category: { workstream: 'A' }, OR: visible };
+    const floorStores = [...floor];
+    const managedStores = [...managed];
+    const where: Prisma.MemoCardWhereInput = {
+      memo: { storeId: { in: stores } },
+      category: { workstream: 'A' },
+      OR: [
+        { memo: { storeId: { in: floorStores } }, category: { code: 'HANDOVER' } },
+        {
+          memo: { storeId: { in: managedStores } },
+          category: { code: { notIn: ['HANDOVER', 'OTHER'] } },
+        },
+        {
+          memo: { creatorUserId: requestContext.requireUser() },
+          category: { code: { not: 'HANDOVER' } },
+        },
+      ],
+    };
+    return { stores, floorStores, managedStores, where };
+  }
+
+  async memoCardWhere(storeId: string): Promise<Prisma.MemoCardWhereInput> {
+    return (await this.memoScope(storeId)).where;
   }
 }

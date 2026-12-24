@@ -1,16 +1,27 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
+import type { Inspection, Memo } from '@/api/report';
 import { validId } from '@/api/auth';
 import { uploadPrivateImage } from '@/api/files';
 import { useAppStore, useUserStore } from '@/stores';
 import { RequestError } from '@/types/api';
 import { http } from '@/utils/request';
-import { imageSize, MAX_IMAGES, MAX_IMAGE_BYTES, readImage, unlinkImage } from './images';
+import {
+  cleanDraftImages,
+  imageSize,
+  MAX_IMAGES,
+  MAX_IMAGE_BYTES,
+  readImage,
+  rememberImageCleanup,
+  unlinkImage,
+} from './images';
 
 const STORAGE_KEY = 'sc_voice_queue_v1';
 const MAX_RECORDS = 20;
 const MAX_BYTES = 30 * 1024 * 1024;
 const STORE_SCOPE_DENIED = 20001;
+const RECEIVER_UNAVAILABLE = 30003;
+const INSPECTION_TRANSFERRED = 30004;
 
 class StorePermissionLost extends Error {}
 
@@ -30,6 +41,25 @@ interface Entry {
   text: string;
   images: Photo[];
   submitted: boolean;
+  reportChoice?: string;
+  needsReceiver?: boolean;
+}
+
+interface Confirmation {
+  id: string;
+  store_id: string;
+  ai_status?: Inspection['ai_status'] | Memo['ai_status'];
+  ai_batch_started_at?: string | null;
+  created_at?: string;
+}
+
+function acceptedAt(result: Confirmation) {
+  for (const value of [result.ai_batch_started_at, result.created_at]) {
+    if (typeof value !== 'string') continue;
+    const time = Date.parse(value);
+    if (Number.isFinite(time)) return time;
+  }
+  return Date.now();
 }
 
 function totalBytes(items: Entry[]) {
@@ -60,6 +90,14 @@ function validEntry(item: Entry) {
     typeof item.id === 'string' &&
     !!item.id &&
     (item.stream === 'A' || item.stream === 'B') &&
+    (item.needsReceiver === undefined ||
+      (item.stream === 'A' &&
+        validId(item.reportChoice) &&
+        (item.needsReceiver === false || (item.needsReceiver === true && !item.submitted)))) &&
+    (item.reportChoice === undefined ||
+      (item.stream === 'A'
+        ? validId(item.reportChoice)
+        : item.reportChoice === 'ONSITE' || item.reportChoice === 'REMOTE')) &&
     typeof item.text === 'string' &&
     !!item.text.trim() &&
     typeof item.submitted === 'boolean' &&
@@ -93,6 +131,15 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
   const user = useUserStore();
   const app = useAppStore();
   const rows = shallowRef<Entry[]>([]);
+  const receipt = shallowRef<{
+    scope: string;
+    stream: Stream;
+    id: string;
+    clientId: string;
+    store: string;
+    acceptedAt: number;
+    aiStatus?: Confirmation['ai_status'];
+  }>();
   const storageError = ref('');
   const activeScope = ref('');
   const problem = ref({ scope: '', message: '' });
@@ -103,6 +150,18 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     ),
   );
   const pending = computed(() => mine.value.filter((item) => !item.submitted).length);
+  const waiting = computed(() => mine.value.filter((item) => item.needsReceiver));
+  const waitingCount = computed(() => waiting.value.length);
+  const corrections = computed(() =>
+    waiting.value.filter(permitted).map((item) => ({
+      id: item.id,
+      scope: user.draftScope,
+      store: item.store,
+      storeName: user.stores.find((store) => store.storeId === item.store)?.storeName,
+      text: item.text,
+      imageCount: item.images.length,
+    })),
+  );
   const cleaning = computed(() => mine.value.some((item) => item.submitted));
   const syncing = computed(() => !!activeScope.value && activeScope.value === user.draftScope);
   const warning = computed(
@@ -144,7 +203,13 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     );
   }
 
-  async function enqueue(stream: Stream, text: string, paths: string[], current: () => boolean) {
+  async function enqueue(
+    stream: Stream,
+    text: string,
+    paths: string[],
+    current: () => boolean,
+    reportChoice = '',
+  ) {
     if (storageError.value) throw new Error(storageError.value);
     if (!text.trim()) throw new Error('请先录入文字');
     if (paths.length > MAX_IMAGES || new Set(paths).size !== paths.length)
@@ -176,6 +241,9 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
       text,
       images,
       submitted: false,
+      ...(reportChoice ? { reportChoice } : {}),
+      // 预留待处理标志所需空间，避免首次提交后才发现队列单键超限。
+      ...(stream === 'A' && reportChoice ? { needsReceiver: false } : {}),
     };
     if (!validEntry(item) || !permitted(item)) throw new Error('请核对门店权限和图片大小');
     const next = [...rows.value, item];
@@ -188,6 +256,7 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
         imagePaths: paths,
         savedAt: Date.now(),
         queuedAs: item.id,
+        ...(reportChoice ? { reportChoice } : {}),
       });
     } catch {
       throw new Error('草稿保存失败，请检查存储空间');
@@ -235,18 +304,55 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     check(item, scope);
     const common = { client_msg_id: item.id, store_id: item.store, image_urls: keys };
     const memo = item.stream === 'A';
-    const result = await http.post<{ id: string; store_id: string }>(
-      memo ? '/memos' : '/inspections',
-      memo
-        ? { ...common, content_text: item.text }
-        : { ...common, raw_text: item.text, inspect_mode: null },
-      { silentError: true },
-    );
+    let result: Confirmation;
+    try {
+      result = await http.post<Confirmation>(
+        memo ? '/memos' : '/inspections',
+        memo
+          ? {
+              ...common,
+              content_text: item.text,
+              ...(item.reportChoice ? { handover_target_user_id: item.reportChoice } : {}),
+            }
+          : { ...common, raw_text: item.text, inspect_mode: item.reportChoice ?? null },
+        { silentError: true },
+      );
+    } catch (error) {
+      user.checkScope(scope);
+      // 只解释业务提交本身的明确响应，上传、鉴权或超时失败不改变原始输入。
+      if (!(error instanceof RequestError)) throw error;
+      if (
+        memo &&
+        item.reportChoice &&
+        error.statusCode === 400 &&
+        error.code === RECEIVER_UNAVAILABLE
+      ) {
+        replace({ ...item, needsReceiver: true });
+        return;
+      }
+      if (!memo && error.statusCode === 409 && error.code === INSPECTION_TRANSFERRED) {
+        // 已受理但不再有详情权限，只进入本机清理，不触发进度追踪。
+        const confirmed = { ...item, submitted: true };
+        replace(confirmed);
+        uni.showToast({ title: '巡查已移交', icon: 'none' });
+        return confirmed;
+      }
+      throw error;
+    }
     user.checkScope(scope);
     if (!validId(result?.id) || result.store_id !== item.store)
       throw new Error('未收到原门店的提交确认，记录已保留');
     const confirmed = { ...item, submitted: true };
     replace(confirmed);
+    receipt.value = {
+      scope,
+      stream: item.stream,
+      id: result.id,
+      clientId: item.id,
+      store: item.store,
+      acceptedAt: acceptedAt(result),
+      aiStatus: result.ai_status,
+    };
     return confirmed;
   }
 
@@ -261,13 +367,15 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
       // 发送在途时可能有新记录入队。若草稿交接失败，重启前必须保留对应行。
       while (app.isConnected && !storageError.value) {
         user.checkScope(scope);
-        const first = mine.value.find((row) => !attempted.has(row.id));
+        const first = mine.value.find((row) => !row.needsReceiver && !attempted.has(row.id));
         if (!first) break;
         attempted.add(first.id);
         let item = first;
         if (!item.submitted) {
           try {
-            item = await submit(first, scope);
+            const confirmed = await submit(first, scope);
+            if (!confirmed) continue;
+            item = confirmed;
           } catch (error) {
             user.checkScope(scope);
             // 只跳过明确失权的这一条，原文、图片、门店和幂等键原样保留。
@@ -332,5 +440,48 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     return mine.value.some((item) => item.id === id && !item.submitted);
   }
 
-  return { pending, cleaning, syncing, warning, storageError, enqueue, sync, isPending };
+  function correction(id: string, scope: string) {
+    user.checkScope(scope);
+    if (storageError.value) throw new Error(storageError.value);
+    if (running) throw new Error('同步中，请稍后重试');
+    const item = waiting.value.find((row) => row.id === id);
+    if (!item || !permitted(item)) throw new Error('记录或门店权限已变更，请重新核对');
+    return item;
+  }
+
+  function resend(id: string, scope: string, receiver: string) {
+    const item = correction(id, scope);
+    if (!validId(receiver)) throw new Error('请重新选择接收人');
+    if (!app.isConnected) throw new Error('请联网后重新选择接收人');
+    // 只在用户确认后改写指定人。即使随后超时，也只能按这次选择原样重放。
+    replace({ ...item, needsReceiver: false, reportChoice: receiver });
+    return sync();
+  }
+
+  function discard(id: string, scope: string) {
+    const item = correction(id, scope);
+    const paths = item.images.map((image) => image.path);
+    if (paths.length && !rememberImageCleanup(paths))
+      throw new Error('图片清理记录保存失败，原记录已保留');
+    commit(rows.value.filter((row) => row.id !== item.id));
+    cleanDraftImages(paths, () => {
+      problem.value = { scope, message: '记录已舍弃，部分本机图片将在重启后清理' };
+    });
+  }
+
+  return {
+    receipt,
+    pending,
+    waitingCount,
+    corrections,
+    cleaning,
+    syncing,
+    warning,
+    storageError,
+    enqueue,
+    sync,
+    isPending,
+    resend,
+    discard,
+  };
 });

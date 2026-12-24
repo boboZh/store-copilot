@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <inspection-progress />
     <view class="card">
       <text class="title">统一跟进待办</text>
       <text class="desc">

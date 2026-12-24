@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, ServiceUnavailableException } from '@n
 import { Biz, Stream } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { historicalTagName } from './tag-history';
 import { presentTag, TagsService } from './tags.service';
 
 function uniqueWords(values: string[]) {
@@ -57,6 +58,14 @@ export class TagRelationsService {
     return { categoryId: action.categoryId, stream };
   }
 
+  async requireEnabled(categoryId: string, ids: string[]) {
+    const count = await this.db.tagItem.count({
+      where: { categoryId, id: { in: ids }, status: 'ENABLED' },
+    });
+    if (!ids.length || count !== ids.length)
+      throw new BadRequestException('标签已停用或与业务分类不符');
+  }
+
   // Call inside the authorized business write. Count words only for original cards,
   // never for copies onto actions or subsequent edits.
   async attach(bizType: Biz, bizId: string, tagItemIds: string[], newCardWords: string[] = []) {
@@ -65,22 +74,46 @@ export class TagRelationsService {
     const { categoryId, stream } = await this.category(bizType, bizId);
     const ids = [...new Set(tagItemIds)];
     const category = await this.db.tagCategory.findUniqueOrThrow({ where: { id: categoryId } });
-    const count = await this.db.tagItem.count({
-      where: { categoryId, id: { in: ids }, status: 'ENABLED' },
-    });
-    if ((stream && category.workstream !== stream) || !ids.length || count !== ids.length)
+    if (stream && category.workstream !== stream)
       throw new BadRequestException('标签已停用或与业务分类不符');
+    await this.requireEnabled(categoryId, ids);
     await this.db.bizTagRelation.createMany({
       data: ids.map((tagItemId) => ({ tenantId, bizType, bizId, tagItemId })),
+      // Inspection edits retain unchanged relations and their original snapshots.
+      skipDuplicates: true,
     });
-    if (bizType === 'ACTION_ITEM') return;
-    for (const keyword of uniqueWords(newCardWords).sort()) {
-      const key = { tenantId, categoryId, keyword };
-      await this.db.tagFreeKeyword.upsert({
-        where: { tenantId_categoryId_keyword: key },
-        create: key,
-        update: { hitCount: { increment: 1 } },
-      });
+    if (bizType !== 'ACTION_ITEM' && newCardWords.length)
+      await this.countNewCardWords([{ categoryId, freeKeywords: newCardWords }]);
+  }
+
+  // Multi-card writers call this once, after all store locks have been acquired.
+  // Order the entire batch, since different stores share the same keyword rows.
+  async countNewCardWords(cards: { categoryId: string; freeKeywords: string[] }[]) {
+    if (!this.db.inTransaction) throw new Error('自由词计数须与建卡使用同一事务');
+    const tenantId = requestContext.requireTenant();
+    const categories = new Map<string, Map<string, number>>();
+    for (const card of cards) {
+      const counts = categories.get(card.categoryId) ?? new Map<string, number>();
+      for (const word of uniqueWords(card.freeKeywords))
+        counts.set(word, (counts.get(word) ?? 0) + 1);
+      categories.set(card.categoryId, counts);
+    }
+    for (const categoryId of [...categories.keys()].sort()) {
+      const counts = categories.get(categoryId)!;
+      for (const keyword of [...counts.keys()].sort()) {
+        const key = { tenantId, categoryId, keyword };
+        const hits = counts.get(keyword)!;
+        // Concurrent first hits must also converge on the unique row.
+        const inserted = await this.db.tagFreeKeyword.createMany({
+          data: [{ ...key, hitCount: hits }],
+          skipDuplicates: true,
+        });
+        if (!inserted.count)
+          await this.db.tagFreeKeyword.update({
+            where: { tenantId_categoryId_keyword: key },
+            data: { hitCount: { increment: hits } },
+          });
+      }
     }
   }
 
@@ -90,10 +123,10 @@ export class TagRelationsService {
       include: { tagItem: true },
       orderBy: { tagItemId: 'asc' },
     });
-    return rows.map(({ tagItem }) => ({
-      ...presentTag(tagItem),
-      display_name: tagItem.status === 'DISABLED' ? tagItem.name + '（已停用）' : tagItem.name,
-    }));
+    return rows.map((row) => {
+      const name = historicalTagName(row);
+      return { ...presentTag(row.tagItem), name, display_name: name };
+    });
   }
 
   async filter(bizType: Biz, tagItemId: string, authorizedIds: string[]) {

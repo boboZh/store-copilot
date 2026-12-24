@@ -17,6 +17,7 @@ export interface StoreBinding {
   storeName: string;
   lifecycleStage: StoreLifecycleStage;
   storeCode: string;
+  lossFrequencyAlert?: boolean;
   roles: UserRole[];
 }
 

@@ -18,6 +18,8 @@ export enum ErrorCode {
   // 30xxx: 双轨工作流与极简待办领域错误（预留）
   INVALID_ACTION_STATE = 30001,
   DUPLICATE_SUBMISSION = 30002,
+  HANDOVER_RECIPIENT_UNAVAILABLE = 30003,
+  INSPECTION_TRANSFERRED = 30004,
 
   // 50xxx: 基础设施与外部依赖错误
   INTERNAL_ERROR = 50000,

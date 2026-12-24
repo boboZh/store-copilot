@@ -41,7 +41,7 @@ function imageInfo(src: string): Promise<UniApp.GetImageInfoSuccessData> {
   });
 }
 
-export async function persistImage(src: string): Promise<string> {
+export async function compressTemporaryImage(src: string): Promise<string> {
   const { width, height } = await imageInfo(src);
   // 每次都从原图缩放，避免多轮重编码。质量参数本身不能保证文件大小。
   for (const [edge, quality] of [
@@ -62,15 +62,20 @@ export async function persistImage(src: string): Promise<string> {
       });
     });
     if ((await imageSize(tempFilePath)) > MAX_IMAGE_BYTES) continue;
-    return new Promise<string>((resolve, reject) => {
-      uni.saveFile({
-        tempFilePath,
-        success: ({ savedFilePath }) => resolve(savedFilePath),
-        fail: () => reject(new Error('无法保存图片，请检查本机存储空间')),
-      });
-    });
+    return tempFilePath;
   }
   throw new Error('图片压缩后仍超过 800 KB，请更换图片');
+}
+
+export async function persistImage(src: string): Promise<string> {
+  const tempFilePath = await compressTemporaryImage(src);
+  return new Promise<string>((resolve, reject) => {
+    uni.saveFile({
+      tempFilePath,
+      success: ({ savedFilePath }) => resolve(savedFilePath),
+      fail: () => reject(new Error('无法保存图片，请检查本机存储空间')),
+    });
+  });
 }
 
 export async function readImage(filePath: string, size: number) {

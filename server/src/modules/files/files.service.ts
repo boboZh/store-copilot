@@ -96,8 +96,9 @@ export class FilesService {
     return Promise.all(
       keys.map((key) => {
         const source =
-          action.sourceType === 'INSPECTION' && key.split('/')[1] === 'INSPECTION'
-            ? 'INSPECTION'
+          (action.sourceType === 'INSPECTION' || action.sourceType === 'MEMO') &&
+          key.split('/')[1] === action.sourceType
+            ? action.sourceType
             : 'ACTION';
         return this.oss.read(source, key, thumbnail);
       }),

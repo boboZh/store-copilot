@@ -21,7 +21,7 @@ const scopeModels = new Set(['Store', 'Region', 'SupervisorScope', 'UserStoreRol
 @Injectable()
 export class PrismaService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
-  readonly #tagLock = new AsyncLocalStorage<boolean>();
+  readonly #fixedSql = new AsyncLocalStorage<boolean>();
   readonly #root: PrismaClient;
   readonly #transactions = new AsyncLocalStorage<Transaction>();
   readonly #clients = new WeakMap<object, PrismaClient>();
@@ -113,7 +113,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       name: 'business-tenant',
       query: {
         $allOperations: async ({ model, operation, args, query }) => {
-          if (!model && this.#tagLock.getStore() && requestContext.requireTenant() === tenantId)
+          if (!model && this.#fixedSql.getStore() && requestContext.requireTenant() === tenantId)
             return query(args);
           if (!model || requestContext.requireTenant() !== tenantId) {
             throw new ForbiddenException('禁止原生 SQL 或跨租户调用');
@@ -141,15 +141,161 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('标签配置锁需要交互事务');
     const tenant = requestContext.requireTenant();
-    return this.#tagLock.run(true, async () => {
+    return this.#fixedSql.run(true, async () => {
       const [rule] = await tx.$queryRaw<
         { tag_limit: number }[]
       >`SELECT tag_limit FROM tenant_rules WHERE tenant_id = ${tenant} FOR UPDATE`;
       if (!rule) throw new Error('请先初始化租户词典和规则');
       const filter =
         categoryId === undefined ? Prisma.empty : Prisma.sql`AND id = ${categoryId}::uuid`;
-      await tx.$queryRaw`SELECT id FROM tag_categories WHERE tenant_id = ${tenant} ${filter} ORDER BY id FOR UPDATE`;
+      // Configuration writers serialize on the rule. Keep category locks
+      // compatible with the FK checks of cards inserted in arbitrary order.
+      await tx.$queryRaw`SELECT id FROM tag_categories WHERE tenant_id = ${tenant} ${filter} ORDER BY id FOR NO KEY UPDATE`;
       return rule.tag_limit;
+    });
+  }
+
+  // Page parents in the same snapshot as the subsequent Prisma include. Only
+  // visible, matching cards may contribute to the memo's pinned group.
+  async reportPageIds(
+    filter: {
+      stores: string[];
+      categoryId?: string;
+      from?: Date;
+      to?: Date;
+      after?: { createdAt: Date; id: string };
+      take: number;
+    } & (
+      | {
+          type: 'MEMO_CARD';
+          tagItemId: string;
+          floorStores: string[];
+          managedStores: string[];
+          pinned: boolean;
+        }
+      | {
+          type: 'INSPECTION_CARD';
+          tagItemId?: string;
+          supervised: string[];
+          status?: string;
+          count?: boolean;
+        }
+    ),
+  ) {
+    const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
+    if (!tx) throw new Error('列表分页需要交互事务');
+    const tenant = requestContext.requireTenant();
+    const user = requestContext.requireUser();
+    const { after, categoryId, from, to, stores, take, tagItemId } = filter;
+    const common = Prisma.sql`
+      p.tenant_id = ${tenant} AND p.store_id = ANY(${stores}::uuid[])
+      ${categoryId ? Prisma.sql`AND c.category_id = ${categoryId}::uuid` : Prisma.empty}
+      ${from ? Prisma.sql`AND p.created_at >= ${from}` : Prisma.empty}
+      ${to ? Prisma.sql`AND p.created_at <= ${to}` : Prisma.empty}
+      ${after ? Prisma.sql`AND (p.created_at, p.id) < (${after.createdAt}, ${after.id}::uuid)` : Prisma.empty}
+    `;
+    const order = Prisma.sql`ORDER BY p.created_at DESC, p.id DESC LIMIT ${take}`;
+    return this.#fixedSql.run(true, async (): Promise<{ id: string; total?: number }[]> => {
+      if (filter.type === 'MEMO_CARD') {
+        return await tx.$queryRaw<{ id: string }[]>`
+          SELECT p.id FROM biz_tag_relations b
+          JOIN memo_cards c ON c.tenant_id = b.tenant_id AND c.id = b.biz_id
+          JOIN voice_memos p ON p.tenant_id = c.tenant_id AND p.id = c.memo_id
+          JOIN tag_categories k ON k.tenant_id = c.tenant_id AND k.id = c.category_id
+          WHERE b.tenant_id = ${tenant} AND b.biz_type = 'MEMO_CARD'
+            AND b.tag_item_id = ${filter.tagItemId}::uuid AND ${common}
+            AND k.workstream = 'A' AND (
+              (k.code = 'HANDOVER' AND p.store_id = ANY(${filter.floorStores}::uuid[]))
+              OR (k.code NOT IN ('HANDOVER', 'OTHER') AND p.store_id = ANY(${filter.managedStores}::uuid[]))
+              OR (k.code <> 'HANDOVER' AND p.creator_user_id = ${user})
+            )
+          GROUP BY p.id
+          HAVING bool_or(k.code = 'COMPLAINT' AND c.risk_level = 'FOOD_SAFETY_REDLINE') = ${filter.pinned}
+          ${order}`;
+      }
+      // Unfiltered sessions may have no cards yet. A director's access requires
+      // a receipt in this store, even if the original submitter is now the owner.
+      const cards =
+        tagItemId || categoryId
+          ? Prisma.sql`JOIN inspection_cards c ON c.tenant_id = p.tenant_id AND c.session_id = p.id`
+          : Prisma.empty;
+      const tags = tagItemId
+        ? Prisma.sql`JOIN biz_tag_relations b ON b.tenant_id = c.tenant_id AND b.biz_id = c.id
+            AND b.biz_type = 'INSPECTION_CARD' AND b.tag_item_id = ${tagItemId}::uuid`
+        : Prisma.empty;
+      const status = filter.status
+        ? Prisma.sql`AND p.ai_status = ${filter.status}::"InspectionStatus"`
+        : Prisma.empty;
+      const total = filter.count ? Prisma.sql`, (count(*) OVER ())::int AS total` : Prisma.empty;
+      return await tx.$queryRaw<{ id: string; total?: number }[]>`
+        SELECT p.id ${total} FROM inspection_sessions p ${cards} ${tags}
+        WHERE ${common} ${status} AND p.supervisor_user_id = ${user}
+          AND (p.store_id = ANY(${filter.supervised}::uuid[]) OR EXISTS (
+            SELECT 1 FROM system_audit_logs a
+            WHERE a.tenant_id = p.tenant_id AND a.resource_type = 'INSPECTION_SESSION'
+              AND a.resource_id = p.id::text AND a.action = 'TRANSFER'
+              AND a.metadata->>'kind' = 'PENDING_INSPECTION'
+              AND a.metadata->>'storeId' = p.store_id::text
+              AND a.metadata #> '{to,userId}' = to_jsonb(${user}::text)
+          ))
+        GROUP BY p.id ${order}`;
+    });
+  }
+
+  // Polymorphic tag links cannot be joined through Prisma relations. Restrict both
+  // sides of each join to the same tenant, including during a worker transaction.
+  async lossAlerts(storeIds: string[], now: Date, triggerId?: string) {
+    if (!storeIds.length) return new Set<string>();
+    const tenant = requestContext.requireTenant();
+    const tx = (this.#transactions.getStore()?.client ?? this.#client) as Prisma.TransactionClient;
+    const trigger = triggerId ? Prisma.sql`AND bool_or(c.id = ${triggerId}::uuid)` : Prisma.empty;
+    const rows = await this.#fixedSql.run(
+      true,
+      async () =>
+        await tx.$queryRaw<{ store_id: string }[]>`
+      WITH clock AS (SELECT (${now}::timestamptz AT TIME ZONE 'Asia/Shanghai')::date AS today)
+      SELECT m.store_id
+      FROM voice_memos m CROSS JOIN clock
+      JOIN tenant_rules r ON r.tenant_id = m.tenant_id
+      JOIN memo_cards c ON c.tenant_id = m.tenant_id AND c.memo_id = m.id
+      JOIN biz_tag_relations b ON b.tenant_id = c.tenant_id AND b.biz_type = 'MEMO_CARD' AND b.biz_id = c.id
+      JOIN tag_items t ON t.tenant_id = c.tenant_id AND t.id = b.tag_item_id AND t.category_id = c.category_id
+      JOIN tag_categories k ON k.tenant_id = c.tenant_id AND k.id = c.category_id
+      WHERE m.tenant_id = ${tenant} AND m.store_id = ANY(${storeIds}::uuid[])
+        AND k.workstream = 'A' AND k.code = 'LOSS' AND t.counts_as_loss
+        AND today - (m.created_at AT TIME ZONE 'Asia/Shanghai')::date < r.loss_days
+        AND m.created_at < ((today + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+      GROUP BY m.store_id, r.loss_count
+      HAVING count(DISTINCT c.id) >= r.loss_count ${trigger}
+    `,
+    );
+    return new Set(rows.map((row) => row.store_id));
+  }
+
+  // Confirmation must claim the session before inspecting any cards. A transfer
+  // locks the store first, so the second lock here must never wait for it.
+  async claimInspection(id: string) {
+    const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
+    if (!tx) throw new Error('确认巡查需要交互事务');
+    const tenant = requestContext.requireTenant();
+    const owner = requestContext.requireUser();
+    return this.#fixedSql.run(true, async () => {
+      const updated = await tx.$queryRaw<{ store_id: string }[]>`
+        UPDATE inspection_sessions SET ai_status='CONFIRMED', confirmed_at=NOW(), updated_at=NOW()
+        WHERE tenant_id=${tenant} AND id=${id}::uuid AND supervisor_user_id=${owner}
+          AND ai_status='PENDING_CONFIRM'
+        RETURNING store_id`;
+      if (updated.length !== 1) return false;
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM stores WHERE tenant_id=${tenant} AND id=${updated[0].store_id}::uuid
+        FOR NO KEY UPDATE NOWAIT`;
+      if (locked.length !== 1) return false;
+      // A Serializable transfer can already have a snapshot while it waits for
+      // this lock. Publish a new row version so that it must recheck its preview.
+      const changed = await tx.$executeRaw`
+        UPDATE stores SET status = status
+        WHERE tenant_id=${tenant} AND id=${locked[0].id}::uuid AND status='ACTIVE'`;
+      return changed === 1;
     });
   }
 

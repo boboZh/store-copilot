@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.8
+  version: 0.1.14
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
 x-admin-cookie-identity:
   description: 管理端组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
@@ -736,6 +736,9 @@ paths:
                 name:
                   type: string
                   minLength: 1
+                counts_as_loss:
+                  type: boolean
+                  description: 仅 A 轨 LOSS 普通标签可开启。创建省略为 false，更新省略保留原值。
                 prompt_hint:
                   type: string
                   minLength: 1
@@ -785,6 +788,9 @@ paths:
                 name:
                   type: string
                   minLength: 1
+                counts_as_loss:
+                  type: boolean
+                  description: 仅 A 轨 LOSS 普通标签可开启。创建省略为 false，更新省略保留原值。
                 prompt_hint:
                   type: string
                   minLength: 1
@@ -964,6 +970,72 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/report/tags:
+    get:
+      operationId: getReportTags
+      summary: 当前租户按工作流读取启用标签，无门店与管理角色限制
+      parameters:
+        - {in: query, name: workstream, required: true, schema: {type: string, enum: [A, B]}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ReportTags'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}/handover-options:
+    get:
+      operationId: getHandoverOptions
+      summary: 按本店记事访问权查询在职交接接收人
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ReportPeople'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/inspections/{id}/people:
+    get:
+      operationId: getInspectionPeople
+      summary: 仅当前有权负责人查询本次巡查执行人与被评价人
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InspectionPeople'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/memos:
     get:
       operationId: getMemos
@@ -1064,6 +1136,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postMemosResponse'
+        '400':
+          description: 仅 30003 表示新单未受理且指定接收人不可选。保留原稿并继续其他单，由本人改选或舍弃。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1176,6 +1254,7 @@ paths:
     post:
       operationId: postMemoCardsIdAck
       summary: 交接已阅
+      description: 仅限仍有本店交接查看权限的指定接收人。重复确认返回原卡 ID，保留首次已阅时间。公共交接不可确认。
       parameters:
         - in: path
           name: id
@@ -1195,10 +1274,41 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/memo-cards/{id}/action-options:
+    get:
+      operationId: getMemoCardActionOptions
+      summary: 转为待办确认表单的本店候选人与默认值
+      description: 仅有权发起的用户可读。门店由卡片确定，按账号去重。无可用人选或已创建返回 409。不返回原图或原文。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid, minLength: 1}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MemoActionOptions'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/memo-cards/{id}/actions:
     post:
       operationId: postMemoCardsIdActions
-      summary: 设备、筹备、客诉转待办
+      summary: 确认将设备与现场异常、新店筹备或客诉卡转为待办
+      description: 仅在人工确认后调用。同卡只生成一条直接待办。有权读取原任务的相同请求返回原单，内容冲突或候选失效返回 409，禁止借重放读取无权任务。
       parameters:
         - in: path
           name: id
@@ -1212,7 +1322,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ActionInput'
+              $ref: '#/components/schemas/MemoActionInput'
       responses:
         '200':
           description: 成功
@@ -1220,6 +1330,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postMemoCardsIdActionsResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1331,6 +1445,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postInspectionsResponse'
+        '409':
+          description: 仅 30004 表示原提交已受理且巡查已移交，结束该条同步，不返回业务内容。其他冲突仍暂停。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1433,7 +1553,7 @@ paths:
     patch:
       operationId: patchInspectionsIdCardsCardId
       summary: 修改或剔除未确认卡
-      parameters:
+      parameters: &editCard_parameters
         - in: path
           name: id
           required: true
@@ -1448,7 +1568,7 @@ paths:
             type: string
             minLength: 1
             format: uuid
-      requestBody:
+      requestBody: &editCard_requestBody
         required: true
         content:
           application/json:
@@ -1515,7 +1635,7 @@ paths:
                   enum:
                     - DISCARDED
               minProperties: 1
-      responses:
+      responses: &editCard_responses
         '200':
           description: 成功
           content:
@@ -1526,11 +1646,18 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+    post:
+      operationId: postInspectionsIdCardsCardId
+      summary: 小程序兼容入口，修改或剔除未确认卡
+      description: 与同路径 PATCH 共用编辑逻辑，不新增卡片。
+      parameters: *editCard_parameters
+      requestBody: *editCard_requestBody
+      responses: *editCard_responses
   /api/v1/inspections/{id}/confirm:
     post:
       operationId: postInspectionsIdConfirm
       summary: 事务 CAS 确认，仅有效生单卡派单，重复返回 409，行动计划必须指定复盘日
-      description: 仅限仍有本店权限的当前负责人。未指定时优先在职店长，无店长时仅允许当前管辖督导自留。交接后不回派原提交人。指定人失效或无合格兜底人时整批回滚，修改卡片后重试。
+      description: 仅限仍有本店权限的当前负责人。不区分生命周期，未指定时优先在职店长，无店长时仅允许当前管辖督导自留。交接后不回派原提交人。指定人失效或无合格兜底人时整批回滚，修改卡片后重试。
       parameters:
         - in: path
           name: id
@@ -1630,7 +1757,8 @@ paths:
           $ref: '#/components/responses/Failure'
     post:
       operationId: postActions
-      summary: 新建独立待办或下一轮
+      summary: 新建下一轮行动计划
+      description: 保留原有复盘下一轮流程，门店不提供独立新建入口。不得用此操作从记事派单。
       requestBody:
         required: true
         content:
@@ -2352,6 +2480,8 @@ components:
             - 20002
             - 30001
             - 30002
+            - 30003
+            - 30004
             - 50000
             - 50001
             - 50002
@@ -2456,6 +2586,10 @@ components:
           type: string
           minLength: 1
           format: uuid
+        loss_frequency_alert:
+          type: boolean
+          readOnly: true
+          description: 仅 /me 中当前管辖的门店必返。达到报损阈值为 true，其余门店及管理列表省略。
         lifecycle_stage:
           $ref: '#/components/schemas/StoreLifecycleStage'
         status:
@@ -2574,6 +2708,9 @@ components:
           minimum: 0
         status:
           $ref: '#/components/schemas/TagStatus'
+        counts_as_loss:
+          type: boolean
+          description: 该标签是否计入单店报损预警。
         is_default_other:
           type: boolean
       required:
@@ -2583,6 +2720,7 @@ components:
         - prompt_hint
         - sort_order
         - status
+        - counts_as_loss
         - is_default_other
     MemoCard:
       type: object
@@ -2596,6 +2734,17 @@ components:
           type: string
           minLength: 1
           format: uuid
+        tag_items:
+          type: array
+          readOnly: true
+          description: 与 tag_item_ids 同序，返回关联时名称，存量无快照时按同租户标签 ID 查询现名。不标停用。
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string, minLength: 1}
         tag_item_ids:
           type: array
           items:
@@ -2629,6 +2778,18 @@ components:
           minLength: 1
           format: uuid
           nullable: true
+        canConvertToAction:
+          type: boolean
+          readOnly: true
+          description: 当前用户可发起确认且该卡尚未生成待办。提交时复验。
+        is_pinned:
+          type: boolean
+          readOnly: true
+          description: 当前有权查看的食安红线客诉卡置顶并标红。
+        canAck:
+          type: boolean
+          readOnly: true
+          description: 仅未确认的日常交接卡且请求人是仍有本店交接查看权限的指定接收人时为 true。
         handover_acked_at:
           type: string
           minLength: 1
@@ -2647,6 +2808,7 @@ components:
         - id
         - category_id
         - tag_item_ids
+        - tag_items
         - free_keywords
         - risk_level
         - canPromoteToSop
@@ -2655,6 +2817,9 @@ components:
         - summary
         - routing_target
         - action_item_id
+        - canConvertToAction
+        - is_pinned
+        - canAck
         - handover_acked_at
         - is_manual_classified
         - extracted_entities
@@ -2666,6 +2831,11 @@ components:
           type: string
           minLength: 1
           format: uuid
+        ai_batch_started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 首次受理或最近一次手动重试的批次起点，含排队时间。重放不重置。
         created_at:
           type: string
           minLength: 1
@@ -2693,10 +2863,47 @@ components:
       required:
         - id
         - created_at
+        - ai_batch_started_at
         - store_id
         - ai_status
         - creator_name_snapshot
         - cards
+    ReportPeople:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [user_id, name]
+        properties:
+          user_id: {type: string, format: uuid}
+          name: {type: string, minLength: 1}
+    InspectionPeople:
+      type: object
+      additionalProperties: false
+      required: [assignees, targets, default_assignee_user_id]
+      properties:
+        assignees: {$ref: '#/components/schemas/ReportPeople'}
+        targets: {$ref: '#/components/schemas/ReportPeople'}
+        default_assignee_user_id: {type: string, format: uuid, nullable: true}
+    ReportTags:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, code, name, items]
+        properties:
+          id: {type: string, format: uuid}
+          code: {type: string, minLength: 1}
+          name: {type: string, minLength: 1}
+          items:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: {type: string, format: uuid}
+                name: {type: string, minLength: 1}
     CardInput:
       type: object
       additionalProperties: false
@@ -2779,6 +2986,17 @@ components:
           type: string
           minLength: 1
           format: uuid
+        tag_items:
+          type: array
+          readOnly: true
+          description: 与 tag_item_ids 同序，返回关联时名称，存量无快照时按同租户标签 ID 查询现名。不标停用。
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string, minLength: 1}
         tag_item_ids:
           type: array
           items:
@@ -2812,6 +3030,17 @@ components:
           minLength: 1
           format: uuid
           nullable: true
+        target_people:
+          type: array
+          readOnly: true
+          description: 与 target_user_ids 同序，展示建立评价关联时的姓名快照。
+          items:
+            type: object
+            additionalProperties: false
+            required: [user_id, name]
+            properties:
+              user_id: {type: string, format: uuid}
+              name: {type: string, minLength: 1}
         target_user_ids:
           type: array
           items:
@@ -2851,6 +3080,7 @@ components:
         - id
         - category_id
         - tag_item_ids
+        - tag_items
         - free_keywords
         - risk_level
         - summary
@@ -2858,6 +3088,7 @@ components:
         - suggested_action_type
         - assignee_user_id
         - target_user_ids
+        - target_people
         - deadline_at
         - evidence_image_urls
         - card_status
@@ -2872,6 +3103,11 @@ components:
           type: string
           minLength: 1
           format: uuid
+        ai_batch_started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 首次受理或最近一次手动重试的批次起点，含排队时间。重放不重置。
         created_at:
           type: string
           minLength: 1
@@ -2911,6 +3147,7 @@ components:
       required:
         - id
         - created_at
+        - ai_batch_started_at
         - store_id
         - inspect_mode
         - supervisor_name_snapshot
@@ -2919,6 +3156,48 @@ components:
         - ai_status
         - cards
         - confirmed_at
+    MemoActionOptions:
+      type: object
+      additionalProperties: false
+      required: [assignees, default_assignee_user_id, default_deadline_at]
+      properties:
+        assignees:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [user_id, name]
+            properties:
+              user_id: {type: string, format: uuid, minLength: 1}
+              name: {type: string, minLength: 1}
+        default_assignee_user_id:
+          type: string
+          format: uuid
+          description: 必须属于 assignees。优先在职店长，否则取有效管辖督导列表第一人。
+        default_deadline_at:
+          type: string
+          format: date-time
+          description: 北京时间次日 23:59。
+    MemoActionInput:
+      type: object
+      additionalProperties: false
+      required: [assignee_user_id, deadline_at, evidence_image_urls]
+      properties:
+        title: {type: string, minLength: 1, description: 省略时使用当前卡片摘要}
+        description: {type: string, minLength: 1, description: 省略时使用当前卡片摘要}
+        assignee_user_id:
+          type: string
+          format: uuid
+          minLength: 1
+          description: 本次人工确认的执行人，提交时按当前门店重新验证。
+        deadline_at: {type: string, format: date-time, minLength: 1}
+        evidence_image_urls:
+          type: array
+          uniqueItems: true
+          description: 显式确认的 object_key 列表。空数组不附图。有权作者默认全选本记事 MEMO 原图，可取消全部，不按卡片数量判断。非作者不得引用原图。另传须为本人核验通过的 ACTION 图。
+          items: {type: string, minLength: 1}
     ActionInput:
       type: object
       additionalProperties: false
@@ -3000,6 +3279,17 @@ components:
           type: string
           minLength: 1
           format: uuid
+        tag_items:
+          type: array
+          readOnly: true
+          description: 与 tag_item_ids 同序，返回关联时名称，存量无快照时按同租户标签 ID 查询现名。不标停用。
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string, minLength: 1}
         tag_item_ids:
           type: array
           items:
@@ -3103,6 +3393,7 @@ components:
         - store_id
         - category_id
         - tag_item_ids
+        - tag_items
         - free_keywords
         - risk_level
         - title

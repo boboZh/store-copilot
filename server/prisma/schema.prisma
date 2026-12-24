@@ -267,6 +267,7 @@ model TagItem {
   promptHint       String?          @map("prompt_hint")
   status           TagStatus        @default(ENABLED)
   sortOrder        Int              @default(0) @map("sort_order")
+  countsAsLoss     Boolean          @default(false) @map("counts_as_loss")
   isDefaultOther   Boolean          @default(false) @map("is_default_other")
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   category         TagCategory      @relation("TagItemCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -281,6 +282,8 @@ model TagItem {
 }
 
 model BizTagRelation {
+  /// 关联创建时的名称。迁移前未记录的名称为 NULL，读取时按原 ID 查询。
+  tagNameSnapshot String? @map("tag_name_snapshot")
   tenantId  String   @map("tenant_id") @db.VarChar(64)
   bizType   Biz      @map("biz_type")
   bizId     String   @map("biz_id") @db.Uuid

@@ -80,6 +80,7 @@
 								<el-table-column label="标签名称" min-width="155">
 									<template #default="{ row }">
 										<strong>{{ row.name }}</strong>
+										<el-tag v-if="row.counts_as_loss" type="warning" size="small">计入报损</el-tag>
 										<el-tag
 											v-if="row.is_default_other"
 											disable-transitions

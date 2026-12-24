@@ -11,6 +11,9 @@ import { LlmRouterService } from './modules/ai/llm-router.service';
 import { AiProcessor } from './modules/ai/ai-processor';
 import { AiQueue, createAiConsumer } from './modules/ai/ai-queue';
 import { TagsService } from './modules/tags/tags.service';
+import { TagRelationsService } from './modules/tags/tag-relations.service';
+import { InspectionWriter } from './modules/inspections/inspection-writer';
+import { MemoWriter } from './modules/memos/memo-writer';
 
 // Nest cannot close a context whose init hook rejected. Defer only the worker's
 // connections until we own the context, preserving each service's boot policy.
@@ -53,6 +56,9 @@ class WorkerRedis extends RedisService {
     { provide: PrismaService, useExisting: WorkerPrisma },
     { provide: RedisService, useExisting: WorkerRedis },
     TagsService,
+    TagRelationsService,
+    MemoWriter,
+    InspectionWriter,
     AiContextService,
     AiProcessor,
     AiQueue,
@@ -65,8 +71,9 @@ class AiWorkerModule {}
 
 // Start in a dedicated process with a transactional business writer. No HTTP controllers,
 // fallback mock model, or result-only acknowledgements in the worker.
-export async function startAiWorker(writer: AiWriter) {
-  if (typeof writer?.accept !== 'function') throw new Error('AI Worker 需要业务结果处理器');
+export async function startAiWorker(writer?: AiWriter) {
+  if (writer !== undefined && typeof writer?.accept !== 'function')
+    throw new Error('AI Worker 需要业务结果处理器');
   const app = await NestFactory.createApplicationContext(AiWorkerModule, { abortOnError: false });
   let watchdog: AiWatchdog | undefined;
   let worker: ReturnType<typeof createAiConsumer> | undefined;
@@ -93,7 +100,10 @@ export async function startAiWorker(writer: AiWriter) {
     await app.get(WorkerRedis).connect();
     const batches = app.get(AiBatchService);
     watchdog = app.get<AiWatchdog>(AiWatchdog);
-    worker = createAiConsumer(app.get(ConfigService), (job) => batches.run(job, writer));
+    const handlers = { A: app.get(MemoWriter), B: app.get(InspectionWriter) };
+    worker = createAiConsumer(app.get(ConfigService), async (job) => {
+      await batches.run(job, writer ?? handlers[job.stream]);
+    });
     process.once('SIGTERM', close);
     process.once('SIGINT', close);
     await Promise.race([worker.waitUntilReady(), stopped]);
@@ -109,3 +119,5 @@ export async function startAiWorker(writer: AiWriter) {
     throw error;
   }
 }
+
+if (require.main === module) void startAiWorker();

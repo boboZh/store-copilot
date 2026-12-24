@@ -7,3 +7,4 @@
 - 不要过度追求代码简洁，考虑代码可读性和可维护性
 - 需求文档没有明确提到的功能，但是在契约文档或其它文档有涉及，不要据此推测需求，停下来人工确认
 - 视觉效果参考项目根目录的/docs/visual-web-demo.png和/docs/visual-miniprogram-demo.png
+- 开发过程中需要人工确认的问题，记录在/docs/open-questions.md，确认后及时更新处理状态和结论。   

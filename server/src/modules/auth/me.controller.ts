@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { requestContext } from '../../common/context/request-context';
+import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ProfileService } from './profile.service';
 import { IamService } from './iam.service';
 
@@ -38,15 +39,26 @@ export class IamGuard implements CanActivate {
 @ApiBearerAuth()
 @UseGuards(IamGuard)
 export class MeController {
-  constructor(private readonly profiles: ProfileService) {}
+  constructor(
+    private readonly profiles: ProfileService,
+    private readonly db: PrismaService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  me(@Req() req: AuthenticatedRequest) {
-    return this.profiles.load(
+  async me(@Req() req: AuthenticatedRequest) {
+    const profile = await this.profiles.load(
       req.identity.sub,
       req.identity.tenant_id,
       req.identity.client_type === 'WEB' ? req.identity.client_id : undefined,
     );
+    const supervised = new Set(profile.supervised_store_ids);
+    const alerts = await this.db.lossAlerts([...supervised], new Date());
+    return {
+      ...profile,
+      stores: profile.stores.map((store) =>
+        supervised.has(store.id) ? { ...store, loss_frequency_alert: alerts.has(store.id) } : store,
+      ),
+    };
   }
 }

@@ -50,12 +50,26 @@ import { TransferAdmin } from './modules/transfers/transfer-admin';
 import { FilesController } from './modules/files/files.controller';
 import { OssService } from './modules/files/oss.service';
 import { FilesService } from './modules/files/files.service';
+import { InspectionsController } from './modules/inspections/inspections.controller';
+import { InspectionsService } from './modules/inspections/inspections.service';
+import { InspectionAccess } from './modules/inspections/inspection-access';
+import { InspectionConfirmation } from './modules/inspections/inspection-confirmation';
+import { InspectionEditor } from './modules/inspections/inspection-editor';
+import { InspectionReader } from './modules/inspections/inspection-reader';
+import { MemosController } from './modules/memos/memos.controller';
+import { MemosService } from './modules/memos/memos.service';
+import { MemoReader } from './modules/memos/memo-reader';
+import { MemoActions } from './modules/memos/memo-actions';
+import { ActionReader } from './modules/actions/action-reader';
+import { MemoWriter } from './modules/memos/memo-writer';
 
 @Module({
   controllers: [
     BffController,
     MeController,
     FilesController,
+    MemosController,
+    InspectionsController,
     TestPhoneController,
     OrganizationController,
     MembersController,
@@ -81,6 +95,16 @@ import { FilesService } from './modules/files/files.service';
   providers: [
     OssService,
     FilesService,
+    MemosService,
+    InspectionsService,
+    InspectionAccess,
+    InspectionEditor,
+    InspectionConfirmation,
+    InspectionReader,
+    MemoReader,
+    MemoWriter,
+    MemoActions,
+    ActionReader,
     OrganizationService,
     OrganizationPolicy,
     OrganizationAdmin,

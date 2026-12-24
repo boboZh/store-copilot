@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Stream, TagItem, TagStatus } from '@prisma/client';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
@@ -7,7 +13,18 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import { decodeCursor, encodeCursor, parse, uuid } from '../organization/inputs';
 
-type Input = { name: string; prompt_hint: string | null; sort_order: number; status: TagStatus };
+type Input = {
+  counts_as_loss?: boolean;
+  name: string;
+  prompt_hint: string | null;
+  sort_order: number;
+  status: TagStatus;
+};
+// The prompt uses classification fields only. Cached dictionaries can predate loss flags.
+type Category = Awaited<ReturnType<TagsService['list']>>[number];
+type PromptDictionary = (Omit<Category, 'items'> & {
+  items: Omit<Category['items'][number], 'counts_as_loss'>[];
+})[];
 type Page = { category_id?: string; cursor?: string; limit: number };
 
 export function presentTag(item: TagItem) {
@@ -19,6 +36,7 @@ export function presentTag(item: TagItem) {
     sort_order: item.sortOrder,
     status: item.status,
     is_default_other: item.isDefaultOther,
+    counts_as_loss: item.countsAsLoss,
   };
 }
 
@@ -48,7 +66,7 @@ export class TagsService {
     return categories.map((category) => ({ ...category, items: category.items.map(presentTag) }));
   }
 
-  async forPrompt(stream: Stream) {
+  async forPrompt(stream: Stream): Promise<PromptDictionary> {
     if (this.db.inTransaction) return this.list(stream, true);
     const key = 'tags:' + stream;
     const token = 'loading:' + randomUUID();
@@ -104,13 +122,26 @@ export class TagsService {
     if (count >= limit) throw new ConflictException('已达到该大类的启用上限');
   }
 
+  private async checkLoss(categoryId: string, enabled?: boolean, system = false) {
+    if (!enabled) return;
+    if (
+      system ||
+      !(await this.db.tagCategory.count({
+        where: { id: categoryId, workstream: 'A', code: 'LOSS' },
+      }))
+    )
+      throw new BadRequestException('仅报损与库存的普通标签可计入报损预警');
+  }
+
   private async insert(categoryId: string, input: Input, limit: number) {
+    await this.checkLoss(categoryId, input.counts_as_loss);
     if (input.name === '其他') throw new ConflictException('其他为系统保留名称');
     if (input.status === 'ENABLED') await this.checkRoom(categoryId, limit);
     return this.db.tagItem.create({
       data: {
         tenantId: requestContext.requireTenant(),
         categoryId,
+        countsAsLoss: input.counts_as_loss,
         name: input.name,
         promptHint: input.prompt_hint,
         sortOrder: input.sort_order,
@@ -131,6 +162,7 @@ export class TagsService {
     });
     return this.change(categoryId, async (limit) => {
       const item = await this.db.tagItem.findUniqueOrThrow({ where: { id, categoryId } });
+      await this.checkLoss(categoryId, input.counts_as_loss, item.isDefaultOther);
       if (
         item.isDefaultOther &&
         (input.status === 'DISABLED' || (input.name && input.name !== item.name))
@@ -143,6 +175,7 @@ export class TagsService {
       return this.db.tagItem.update({
         where,
         data: {
+          countsAsLoss: input.counts_as_loss,
           name: input.name,
           promptHint: input.prompt_hint,
           sortOrder: input.sort_order,

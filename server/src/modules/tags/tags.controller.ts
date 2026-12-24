@@ -25,6 +25,7 @@ const tag = z
     status: z.nativeEnum(TagStatus),
   })
   .strict();
+const configurableTag = tag.extend({ counts_as_loss: z.boolean().optional() });
 const category = { category_id: uuid };
 const stream = z.object({ workstream: z.nativeEnum(Stream).optional() }).strict();
 
@@ -40,12 +41,12 @@ export class TagsController {
   @Post('tag-items')
   @HttpCode(200)
   create(@Body() body: unknown) {
-    const { category_id, ...data } = parse(tag.extend(category), body);
+    const { category_id, ...data } = parse(configurableTag.extend(category), body);
     return this.service.create(category_id, data);
   }
   @Patch('tag-items/:id')
   update(@Param('id') id: string, @Body() body: unknown) {
-    return this.service.update(parse(uuid, id), patch(tag, body));
+    return this.service.update(parse(uuid, id), patch(configurableTag, body));
   }
   @Get('free-keywords')
   keywords(@Query() input: unknown) {
