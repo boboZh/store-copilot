@@ -3,7 +3,7 @@
 		<section>
 			<img src="@/assets/images/logo.png" alt="" width="48" height="48" />
 			<h1>Store Copilot</h1>
-			<p>门店管理后台</p>
+			<p>青楚巡店门店管理后台</p>
 			<el-alert v-if="message" type="error" :title="message" :closable="false" />
 			<button type="button" @click="login">使用企业账号登录</button>
 		</section>

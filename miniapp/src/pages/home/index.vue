@@ -58,20 +58,6 @@
         ><text>门店班次交接板</text><text>查看交接 ›</text></navigator
       >
     </view>
-    <view v-if="appConfig.voicePocUrl && appConfig.voicePocToken" class="card">
-      <navigator url="/pages/voice-poc/index">开发调试 · 语音录入</navigator>
-    </view>
-
-    <view v-if="development" class="card">
-      <text class="section-title">服务端连通性检查</text>
-      <text class="meta">API 基地址：{{ appConfig.apiBaseUrl }}</text>
-      <view class="actions">
-        <button class="btn-primary" :loading="checking" @tap="handleCheckServer">
-          检查 /health/live
-        </button>
-      </view>
-      <text v-if="healthStatus" class="status-text">{{ healthStatus }}</text>
-    </view>
   </view>
 </template>
 
@@ -81,8 +67,6 @@ import { onHide, onShow } from '@dcloudio/uni-app';
 import HomeTasks from './HomeTasks.vue';
 import NoticeBell from './NoticeBell.vue';
 import { useProgress } from '@/pages/report/progress';
-import { fetchHealthLive } from '@/api/health';
-import { appConfig } from '@/config';
 import { useAppStore, useUserStore } from '@/stores';
 import { ROLE_LABEL, STORE_LIFECYCLE_LABEL } from '@/types/domain';
 
@@ -122,24 +106,6 @@ onShow(async () => {
       uni.showToast({ title: '报损提示更新失败，请到“我的”重试', icon: 'none' });
   }
 });
-const checking = ref(false);
-const healthStatus = ref('');
-
-const development = import.meta.env.DEV;
-
-async function handleCheckServer(): Promise<void> {
-  checking.value = true;
-  healthStatus.value = '';
-  try {
-    const res = await fetchHealthLive();
-    healthStatus.value = `连接正常：status=${res.status}，uptime=${res.uptimeSeconds}s`;
-  } catch (error) {
-    healthStatus.value =
-      error instanceof Error ? `连接失败：${error.message}` : '连接失败，请检查后端服务状态';
-  } finally {
-    checking.value = false;
-  }
-}
 </script>
 
 <style lang="scss" scoped>
@@ -249,38 +215,12 @@ async function handleCheckServer(): Promise<void> {
   color: #103d37;
 }
 
-.desc,
-.meta {
+.desc {
   display: block;
   color: #365651;
   font-size: 26rpx;
 }
 
-.section-title {
-  display: block;
-  margin-bottom: 12rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.actions {
-  margin-top: 24rpx;
-}
-
-.btn-primary {
-  background-color: $sc-primary;
-  color: #ffffff;
-  font-size: 28rpx;
-  border-radius: $sc-radius-sm;
-}
-
-.status-text {
-  display: block;
-  margin-top: 20rpx;
-  font-size: 24rpx;
-  color: #365651;
-  word-break: break-all;
-}
 .entry {
   display: flex;
   align-items: center;

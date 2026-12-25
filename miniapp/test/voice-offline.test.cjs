@@ -474,6 +474,7 @@ function pages(s, supervisor = true) {
 
 test('工作台只有一个正式录入入口，店长默认记事，不能强行进入巡查', async () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/home/index.vue'), 'utf8');
+  assert.doesNotMatch(source, /voice-poc|fetchHealthLive|apiBaseUrl|服务端连通性检查/);
   assert.equal(source.match(/url="\/pages\/voice\/index"/g).length, 1);
   const p = pages(setup(), false);
   await p.hooks.open({});

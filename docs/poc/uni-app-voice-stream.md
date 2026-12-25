@@ -73,7 +73,7 @@ npm install
 npm run dev:mp-weixin
 ```
 
-微信开发者工具导入 `miniapp/dist/dev/mp-weixin`，从工作台「语音录入」或登录页「开发调试 · 语音录入」进入。也可将编译页面指定为 `pages/voice-poc/index`。开发工具可验证页面；采集兼容性必须使用同一局域网的 iOS/Android 真机。真机不能访问电脑的 `127.0.0.1`。本地调试按微信开发工具要求设置调试域名校验；部署联调使用 HTTPS/WSS 和合法 socket 域名。
+微信开发者工具导入 `miniapp/dist/dev/mp-weixin`，从登录页「开发调试 · 语音录入」进入。也可将编译页面指定为 `pages/voice-poc/index`。开发工具可验证页面；采集兼容性必须使用同一局域网的 iOS/Android 真机。真机不能访问电脑的 `127.0.0.1`。本地调试按微信开发工具要求设置调试域名校验；部署联调使用 HTTPS/WSS 和合法 socket 域名。
 
 POC 默认关闭，`NODE_ENV=production` 下开启会拒绝启动。独立开发令牌只进入小程序开发构建产物，只用于隔离开发入口，不能代替 IAM 鉴权。生产接入需替换为 plan 的 IAM JWT / 授权状态校验，并从已验证身份选择租户热词表，不能相信客户端声明的 tenantId。POC 热词表当前为服务端固定配置，不提供多租户服务。
 
