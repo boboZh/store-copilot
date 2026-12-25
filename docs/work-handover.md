@@ -1,6 +1,6 @@
 # 人员工作交接与待办转派
 
-> M1-S05 已实现服务端 PC 工作交接与人员查询。Web 人员管理页面、小程序待办与单条转派尚未实现。
+> PC 工作交接和小程序单条转派使用不同权限及版本机制。小程序以[业务契约 0.1.18](contracts/README.md)为准。
 
 ## 操作范围
 
@@ -15,6 +15,8 @@ PC 管理员进入「人员管理」，按姓名或门店查找原人员。每�
 | 待确认巡查 | PENDING_CONFIRM | 管辖督导、本店执行总监 |
 
 微信小程序「待办」仅列出本人执行或负责复核的未闭环任务。展开详情，有管辖权的当前复核人可选一名有效接收人并填写转派原因，允许转给自己。原执行人不在候选范围内。小程序没有批量入口、成员筛选或人员交接页面。
+
+按[业务契约 0.1.15](contracts/README.md)，合规整改交接或转派保留状态、历次证据和打回标记。待验收时由当前复核人核对最新提交，打回后由当前执行人重提。两项职责归于同一人时也要分别提交、验收，不得因换人直接完成。
 
 ## PC 交接接口
 
@@ -34,13 +36,24 @@ PC 管理员进入「人员管理」，按姓名或门店查找原人员。每�
 | GET /members | Web 管理员读取人员、门店、有效绑定角色和三类数量 |
 | GET /handover | 查询参数 storeId、source、kind，返回 count、options、version |
 | POST /handover | 同一范围加 target、version，返回 transferred |
-| GET /mine | 小程序读取个人任务及 canTransfer |
-| GET /mine/{id}/transfer | 获取当前执行人姓名、接收人选项及版本 |
-| POST /mine/{id}/transfer | 提交 target、version、reason（1 至 300 字），返回 transferred |
 
-kind 可取 ASSIGNEE、REVIEWER 或 PENDING_INSPECTION。人员与门店使用 UUID。提交时服务端重新检查权限、接收人和事项集合。版本过期或并发写入冲突返回 409，需重新核对。待办流转日志和巡查系统审计分别记录原人员、接收人、操作人及时间，与业务更新在同一事务中提交。
+kind 可取 ASSIGNEE、REVIEWER 或 PENDING_INSPECTION。人员与门店使用 UUID。人员列表支持可选的 storeId、keyword（姓名或店名）、pendingOnly（true 或 false），返回 items。options 每项包括 userId 和 name。
 
-前三个 PC 接口已实现。人员列表支持可选的 storeId、keyword（姓名或店名）、pendingOnly（true 或 false），返回 items。每行包括 userId、name、storeId、storeName、roles、assigneeCount、reviewerCount、pendingInspectionCount。options 每项包括 userId 和 name。后三个小程序接口仍为设计说明。
+## 复核职责交接后的复盘与筹备销项
+
+- 当前任务的复核人有该店访问权即可复盘或办理筹备复核，无额外岗位限制。交接时保留任务状态、原始期限、历次进展、提交证据和打回原因。原复核人失去该项职责后不能再复核。交接候选资格与单条转派限制保持不变。原复核人同时失去延期权限，即使是创建人。
+- 接任人可在复盘日及以后填写结论并完成、延期或完成后新建下一轮。先完成旧单，再按门店查询现任店长及有效候选，复用原计划具体内容打开新建表单，重新选复盘日。无店长时仅有接单资格的管辖复核督导可默认自留，否则手选。新单由复盘人复核。取消不回滚，创建不传原计划 ID，重试复用提交标识。
+- 筹备待复核时由接任复核人核对最新说明及可选照片，通过或打回。打回后由当前执行人重提。未闭环筹备也可由当前复核人直接填写说明完成或填写原因关闭。整改仍须先提交说明及照片再验收。
+
+## 小程序单条转派与延期
+
+小程序使用 /api/v1/actions 下的接口。取消原 /work/mine 系列页面接口提案。PC 的批量预览令牌不可用于单条转派。
+
+1. 从本人未闭环待办详情进入。只有当前复核人且为管辖督导，或通过该待办 REVIEWER 交接接任的本店在职执行总监可以转派。单有创建人、店长或执行人身份不授予转派权限。
+2. GET /api/v1/actions/{id}/transfer-options 返回 current_assignee、assignees（人员字段为 user_id 和 name）及 version。排除原执行人，按账号去重。本店在职店长、店员、兼职及管辖督导均可接收，含食安整改。允许符合接单资格的复核人自留。仅有执行总监身份不能接单。
+3. 选择接收人并填写原因，核对原执行人及新执行人后确认。POST /api/v1/actions/{id}/transfer 仅提交 assignee_user_id、content_text 和 version。版本为本任务 revision 的十进制字符串，不转为 JavaScript 数字。提交时在门店锁内复验资格、状态和版本。交接或其他变更导致 409 时刷新任务并重新选择，禁止自动重发。
+4. 单条转派仅更换执行人和姓名快照，记录 TRANSFER 和操作前版本。复核人不变。换人后沿用原状态、历次说明、证据和打回标记，同人仍须按两步完成整改。
+5. 按 canDefer 展示延期入口。仅当前有本店访问权的复核人可延期未闭环整改、行动计划和筹备。POST /api/v1/actions/{id}/defer 提交更晚的 deadline_at，食安红线必填 reason。行动计划从北京时间复盘日起延期必填 review_conclusion 和 reason。首次期限不变，次数递增，记录 DEFER 前后日期与原因。交接后按当前职责重新计算权限。
 
 ## 联调条件
 

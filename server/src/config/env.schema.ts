@@ -30,6 +30,7 @@ export const envSchema = z.object({
   REDIS_DB: z.coerce.number().int().min(0).max(15).default(0),
   REDIS_KEY_PREFIX: z.string().default('store_copilot:'),
   REDIS_CONNECT_ON_BOOT: booleanFromEnv.default(true),
+  WECHAT_SEND_QPS: z.coerce.number().int().min(1).max(20).default(5),
 
   OSS_BUCKET: z
     .string()

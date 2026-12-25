@@ -18,8 +18,207 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_contract_version(self):
+        self.assertEqual(API["info"]["version"], "0.1.20")
+
+    def test_sop_promotion_modes(self):
+        post = API["paths"]["/api/v1/sop/promote"]["post"]
+        validate = OAS30Validator(body(post))
+        common = dict(title="效期", description="优化标签")
+        uid = "00000000-0000-4000-8000-000000000001"
+        single = dict(common, biz_type="MEMO_CARD", biz_id=uid)
+        group = dict(common, tag_item_id=uid, version="a"*64)
+        validate.validate(single)
+        validate.validate(group)
+        for value in [common, dict(group, biz_id=uid), dict(single, version="a"*64),
+                      dict(group, version=""), dict(group, sources=[])]:
+            self.assertFalse(validate.is_valid(value))
+        self.assertIn("409", post["responses"])
+        self.assertNotIn("sop_snapshot", SCHEMAS["Action"]["properties"])
+
+    def test_sop_review(self):
+        post = API["paths"]["/api/v1/sop/{id}/review"]["post"]
+        validator = OAS30Validator(body(post))
+        for status in ("DONE", "CLOSED"):
+            validator.validate(dict(status=status, content_text="评审意见"))
+            self.assertFalse(validator.is_valid(dict(status=status, content_text=" ")))
+        self.assertFalse(validator.is_valid(dict(status="TODO", content_text="重新打开")))
+        self.assertIn("can_review", SCHEMAS["SopSuggestion"]["required"])
+        self.assertIn("get", API["paths"]["/api/v1/sop/suggestions"])
+
+    def test_action_plan_store_options(self):
+        get = API["paths"]["/api/v1/stores/{id}/action-plan-options"]["get"]
+        self.assertEqual([(p["in"], p["name"]) for p in get["parameters"]], [("path", "id")])
+        self.assertIn("403", get["responses"])
+        response = get["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(response["allOf"][1]["properties"]["data"]["$ref"],
+                         "#/components/schemas/ActionPlanOptions")
+        schema = SCHEMAS["ActionPlanOptions"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertCountEqual(schema["required"], ["assignees", "default_assignee_user_id"])
+        self.assertEqual(schema["properties"]["assignees"]["$ref"], "#/components/schemas/ReportPeople")
+        self.assertTrue(schema["properties"]["default_assignee_user_id"]["nullable"])
+
+    def test_independent_action_plan_creation(self):
+        post = API["paths"]["/api/v1/actions"]["post"]
+        self.assertTrue({"403", "409"} <= post["responses"].keys())
+        schema = SCHEMAS["ActionInput"]
+        props = {**schema["properties"], "risk_level": SCHEMAS["RiskLevel"]}
+        validator = OAS30Validator({**schema, "properties": props},
+                                   format_checker=OAS30Validator.FORMAT_CHECKER)
+        uid = "00000000-0000-4000-8000-000000000001"
+        data = dict(client_msg_id="00000000-0000-4000-8000-000000000002",
+                    store_id=uid, category_id=uid, tag_item_ids=[], free_keywords=[],
+                    risk_level="NEUTRAL", title="套餐推广", description="复查动销",
+                    action_type="ACTION_PLAN", assignee_user_id=uid, reviewer_user_id=uid,
+                    deadline_at="2027-01-02T10:00:00+08:00", evidence_image_urls=[])
+        self.assertCountEqual(schema["required"], data)
+        self.assertCountEqual(props, data)
+        validator.validate(data)
+        validator.validate(dict(data, client_msg_id="00000000-0000-4000-8000-000000000003"))
+        for field in ("client_msg_id", "deadline_at", "reviewer_user_id"):
+            self.assertFalse(validator.is_valid({k: v for k, v in data.items() if k != field}))
+        for change in (dict(client_msg_id="bad"), dict(deadline_at=None), dict(source_id=uid),
+                       dict(original_action_id=uid), dict(parent_id=uid), dict(action_type="NEW_STORE_PREP")):
+            self.assertFalse(validator.is_valid({**data, **change}), change)
+        for field in ("client_msg_id", "create_payload_hash"):
+            self.assertNotIn(field, SCHEMAS["Action"]["properties"])
+
+    def test_action_creation_key_scope(self):
+        model = (ROOT / "schema.prisma").read_text().split("model ActionItem {")[1].split("}")[0]
+        self.assertIn("@@unique([tenantId, creatorUserId, clientMsgId]", model)
+        self.assertNotRegex(model, r"@@unique[^\n]*createPayloadHash")
+        self.assertNotRegex(model, r"createPayloadHash[^\n]*@unique")
+
+    def test_prep_submission_does_not_relax_fix_evidence(self):
+        paths = API["paths"]
+        prep = paths["/api/v1/actions/{id}/submit-prep"]["post"]
+        fix = paths["/api/v1/actions/{id}/submit-verify"]["post"]
+        self.assertEqual(body(prep)["required"], ["content_text"])
+        validator = OAS30Validator(body(prep))
+        for images in ({}, dict(image_urls=[]), dict(image_urls=["prep.jpg"])):
+            validator.validate(dict(content_text="培训已完成", **images))
+        for images in ({}, dict(image_urls=[])):
+            self.assertFalse(OAS30Validator(body(fix)).is_valid(dict(content_text="已处理", **images)))
+        for change in (dict(image_urls=[""]), dict(image_urls=None), dict(status="DONE")):
+            self.assertFalse(validator.is_valid(dict(content_text="培训已完成", **change)))
+
+    def test_action_review_requests(self):
+        for name in ("progress", "submit-prep", "approve", "reject", "complete", "close"):
+            with self.subTest(name=name):
+                post = API["paths"][f"/api/v1/actions/{{id}}/{name}"]["post"]
+                self.assertTrue({"403", "409"} <= post["responses"].keys())
+                response = post["responses"]["200"]["content"]["application/json"]["schema"]
+                ref = SCHEMAS[response["$ref"].split("/")[-1]]
+                self.assertEqual(ref["allOf"][1]["properties"]["data"]["$ref"],
+                                 "#/components/schemas/Action")
+                validator = OAS30Validator(body(post))
+                payload = {"image_urls": []} if name == "complete" else {}
+                validator.validate(dict(payload, content_text="已核实"))
+                self.assertFalse(validator.is_valid(payload))
+                self.assertFalse(validator.is_valid(dict(payload, content_text="  ")))
+                self.assertFalse(validator.is_valid(dict(payload, content_text="已核实", role="SUPERVISOR")))
+
+    def test_action_transfer_preview(self):
+        paths = API["paths"]
+        preview = paths["/api/v1/actions/{id}/transfer-options"]["get"]
+        self.assertTrue({"403", "409"} <= preview["responses"].keys())
+        data = preview["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(data["allOf"][1]["properties"]["data"]["$ref"],
+                         "#/components/schemas/ActionTransferOptions")
+        options = SCHEMAS["ActionTransferOptions"]
+        self.assertCountEqual(options["required"], ["version", "current_assignee", "assignees"])
+        self.assertEqual(options["properties"]["assignees"]["$ref"], "#/components/schemas/ReportPeople")
+        self.assertCountEqual(options["properties"]["current_assignee"]["required"], ["user_id", "name"])
+        self.assertFalse(options["additionalProperties"])
+
+    def test_action_transfer_commit(self):
+        post = API["paths"]["/api/v1/actions/{id}/transfer"]["post"]
+        self.assertTrue({"403", "409"} <= post["responses"].keys())
+        schema = body(post)
+        preview = SCHEMAS["ActionTransferOptions"]["properties"]["version"]
+        self.assertEqual(schema["properties"]["version"]["pattern"], preview["pattern"])
+        validator = OAS30Validator(schema)
+        request = dict(assignee_user_id="00000000-0000-4000-8000-000000000001",
+                       version="9007199254740993", content_text="调整分工")
+        self.assertCountEqual(schema["required"], request)
+        validator.validate(request)
+        validator.validate(dict(request, version="0"))
+        for value in (1, "01", "-1", "", "1.5", None):
+            self.assertFalse(validator.is_valid(dict(request, version=value)))
+        for key in request:
+            self.assertFalse(validator.is_valid({k: v for k, v in request.items() if k != key}))
+        self.assertFalse(validator.is_valid(dict(request, content_text=" ")))
+        self.assertFalse(validator.is_valid(dict(request, reviewer_user_id=request["assignee_user_id"])))
+
+    def test_action_defer(self):
+        post = API["paths"]["/api/v1/actions/{id}/defer"]["post"]
+        self.assertTrue({"403", "409"} <= post["responses"].keys())
+        schema = body(post)
+        self.assertEqual(schema["required"], ["deadline_at"])
+        self.assertEqual(schema["properties"]["deadline_at"]["format"], "date-time")
+        validator = OAS30Validator(schema)
+        request = dict(deadline_at="2026-12-31T13:00:00+08:00")
+        validator.validate(request)
+        validator.validate(dict(request, reason="等待更换设备"))
+        self.assertFalse(validator.is_valid(dict(request, reason=" ")))
+        for key in ("original_deadline_at", "defer_count", "canDefer", "status"):
+            self.assertFalse(validator.is_valid({**request, key: "1"}))
+
+    def test_review_defer(self):
+        post = API["paths"]["/api/v1/actions/{id}/defer"]["post"]
+        validator = OAS30Validator(body(post))
+        data = dict(deadline_at="2026-12-31T13:00:00+08:00", review_conclusion="仍未达标", reason="补测")
+        validator.validate(data)
+        for field in ("review_conclusion", "reason"):
+            self.assertFalse(validator.is_valid({**data, field: "  "}))
+        self.assertFalse(validator.is_valid({k: v for k, v in data.items() if k != "reason"}))
+        self.assertIn("当前复核人", SCHEMAS["Action"]["properties"]["canDefer"]["description"])
+
+    def test_fix_requests(self):
+        for operation in ("submit-verify", "approve", "reject"):
+            with self.subTest(operation=operation):
+                post = API["paths"][f"/api/v1/actions/{{id}}/{operation}"]["post"]
+                self.assertTrue({"403", "409"} <= post["responses"].keys())
+                self.assertTrue(post["requestBody"]["required"])
+                schema = body(post)
+                validator = OAS30Validator(schema)
+                payload = {"content_text": "核对说明"}
+                if operation == "submit-verify":
+                    for images in ([], [""]):
+                        self.assertFalse(validator.is_valid(dict(payload, image_urls=images)))
+                    payload["image_urls"] = ["after.jpg"]
+                self.assertEqual(set(schema["properties"]), set(payload))
+                self.assertEqual(set(schema["required"]), set(payload))
+                validator.validate(payload)
+                self.assertFalse(validator.is_valid(dict(payload, content_text="")))
+                for key in ("submission_id", "current_submission_id", "is_rejected"):
+                    self.assertFalse(validator.is_valid({**payload, key: True}))
+
+    def test_rejection_flag_is_derived_and_read_only(self):
+        action = SCHEMAS["Action"]
+        self.assertIn("is_rejected", action["required"])
+        flag = action["properties"]["is_rejected"]
+        self.assertTrue(flag["readOnly"])
+        self.assertEqual(flag["type"], "boolean")
+        self.assertFalse(OAS30Validator(flag).is_valid(None))
+        for name in ("ActionInput", "MemoActionInput"):
+            self.assertNotIn("is_rejected", SCHEMAS[name]["properties"])
+        for name in ("getActionsResponse", "getActionsIdResponse", "postMemoCardsIdActionsResponse",
+                     "postActionsIdSubmitVerifyResponse", "postActionsIdApproveResponse",
+                     "postActionsIdRejectResponse", "postActionsIdTransferResponse", "postActionsIdDeferResponse"):
+            data = SCHEMAS[name]["allOf"][1]["properties"]["data"]
+            if name == "getActionsResponse":
+                data = data["properties"]["items"]["items"]
+            self.assertEqual(data["$ref"], "#/components/schemas/Action", name)
+        states = ["TODO", "IN_PROGRESS_OR_VERIFY", "DONE", "CLOSED"]
+        self.assertCountEqual(SCHEMAS["ActionItemStatus"]["enum"], states)
+        prisma = (ROOT / "schema.prisma").read_text()
+        self.assertNotRegex(prisma, r"\b(is_rejected|isRejected)\b")
+        enum = re.search(r"enum ActionItemStatus\s*\{([^}]+)\}", prisma)
+        self.assertCountEqual(enum.group(1).split(), states)
+
     def test_ai_batch_contract(self):
-        self.assertEqual(API["info"]["version"], "0.1.14")
         for name, pending in [("MemoStatus", "PENDING"), ("InspectionStatus", "PROCESSING")]:
             for part in (pending, "60 秒", "120 秒", "180 秒"):
                 self.assertIn(part, SCHEMAS[name]["description"])
@@ -268,6 +467,12 @@ class ContractTests(unittest.TestCase):
         )
 
     def test_retry_and_notice(self):
+        page = SCHEMAS["getNotificationsResponse"]["allOf"][1]["properties"]["data"]
+        self.assertIn("unread_count", page["required"])
+        self.assertEqual(page["properties"]["unread_count"]["minimum"], 0)
+        self.assertIn("memo_id", SCHEMAS["Notice"]["required"])
+        self.assertTrue(SCHEMAS["Notice"]["properties"]["memo_id"]["nullable"])
+        self.assertEqual(SCHEMAS["Notice"]["properties"]["memo_id"]["format"], "uuid")
         retry = API["paths"]["/api/v1/inspections/{id}/retry"]["post"]
         self.assertEqual(retry.get("security", API["security"]), [{"Bearer": []}])
         self.assertTrue({"200", "409", "503"} <= retry["responses"].keys())

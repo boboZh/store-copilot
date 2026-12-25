@@ -34,7 +34,11 @@
       <text v-if="tagError" class="alert">{{ tagError }}</text>
       <text v-if="stale && !review && !busy" class="alert">记录刷新失败，请刷新后再提交。</text>
       <view v-if="review" class="panel">
-        <text class="alert">归类结果待核对，请先查看记事状态和卡片，避免重复归类。</text>
+        <text class="alert">{{
+          manual
+            ? '归类结果待核对，请先查看记事状态和卡片，避免重复归类。'
+            : '提报结果待核对，请查看客诉卡及 SOP 建议池，避免重复提交。'
+        }}</text>
         <text v-if="error" class="alert">{{ error }}</text>
         <button class="btn" :disabled="busy" @tap="reload()">刷新核对</button>
         <button
@@ -95,6 +99,13 @@
             转为待办
           </button>
         </template>
+        <SopPromote
+          v-if="user.isSupervisor && (card.canPromoteToSop || card.promotedSopId)"
+          :source="card"
+          kind="MEMO_CARD"
+          :disabled="busy || stale || !!review || !!converting"
+          @save="propose"
+        />
       </view>
     </template>
     <text v-else-if="!error" class="note">正在读取记事…</text>
@@ -110,6 +121,8 @@
   </view>
 </template>
 <script setup lang="ts">
+import SopPromote from '../todo/SopPromote.vue';
+import type { Promotion } from '@/api/sop';
 import { computed, ref } from 'vue';
 import { useUserStore } from '@/stores';
 import { report, type Memo, type Category, type CardInput } from '@/api/report';
@@ -233,6 +246,12 @@ function created(id: string) {
     void reload();
     uni.navigateTo({ url: '/pages/memos/action?id=' + id });
   }
+}
+function propose(input: Promotion) {
+  return writeCard(
+    () => report.submitSuggestion(input),
+    () => uni.showToast({ title: '已提报 SOP', icon: 'none' }),
+  );
 }
 </script>
 <style lang="scss" scoped>

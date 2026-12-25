@@ -117,6 +117,7 @@
           {{ app.isConnected ? '提交' : '保存到待同步队列' }}
         </button>
         <text v-if="!voice.text.trim() && !voice.busy" class="notice">录入文字后可提交</text>
+        <SubscribeHint v-if="stream === 'A' && app.isConnected" ref="subscription" />
       </view>
       <text
         v-if="
@@ -173,6 +174,8 @@ import { useVoiceQueue } from '@/features/voice/queue';
 import { useAppStore, useUserStore } from '@/stores';
 import { RequestError } from '@/types/api';
 
+import SubscribeHint from '../report/SubscribeHint.vue';
+const subscription = ref<InstanceType<typeof SubscribeHint>>();
 const user = useUserStore();
 const app = useAppStore();
 const queue = useVoiceQueue();
@@ -358,6 +361,8 @@ async function submit() {
   submitting.value = true;
   try {
     const text = editor.text;
+    if (stream.value === 'A' && visible && app.isConnected && user.currentRole)
+      subscription.value?.request();
     lastReceipt.value = await queue.enqueue(
       stream.value,
       text,

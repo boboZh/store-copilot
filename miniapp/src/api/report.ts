@@ -1,3 +1,4 @@
+import { submitSuggestion, type SopFields } from './sop';
 import { http } from '@/utils/request';
 import type { ActionItemType, ActionItemStatus, InspectMode, RiskLevel } from '@/types/domain';
 
@@ -44,7 +45,7 @@ export interface InspectionCard extends CardInput {
   action_item_id: string | null;
   assignee_name_snapshot: string | null;
 }
-export interface MemoCard extends Classification {
+export interface MemoCard extends Classification, SopFields {
   tag_items: { id: string; name: string }[];
   id: string;
   routing_target: string;
@@ -88,7 +89,17 @@ interface ActionInput {
   deadline_at: string;
   evidence_image_urls: string[];
 }
-export interface Action extends RecordBase {
+export interface Action extends RecordBase, SopFields {
+  assignee_user_id: string;
+  reviewer_user_id: string;
+  action_type: ActionItemType;
+  risk_level: RiskLevel;
+  is_overdue: boolean;
+  readonly is_rejected: boolean;
+  free_keywords: string[];
+  creator_name_snapshot: string;
+  original_deadline_at: string | null;
+  defer_count: number;
   tag_items: { id: string; name: string }[];
   title: string;
   description: string;
@@ -115,6 +126,7 @@ function post<T>(url: string, data: unknown = {}) {
 }
 
 export const report = {
+  submitSuggestion,
   tags: (workstream: 'A' | 'B') => get<Category[]>('/report/tags', { workstream }),
   receivers: (store: string) => get<Person[]>('/stores/' + store + '/handover-options'),
   memos: (store_id: string, category_id?: string, cursor?: string) =>

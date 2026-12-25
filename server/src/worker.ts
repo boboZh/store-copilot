@@ -14,6 +14,8 @@ import { TagsService } from './modules/tags/tags.service';
 import { TagRelationsService } from './modules/tags/tag-relations.service';
 import { InspectionWriter } from './modules/inspections/inspection-writer';
 import { MemoWriter } from './modules/memos/memo-writer';
+import { notificationWorker } from './modules/notifications/notification-worker';
+import { StoreAccessService } from './modules/permissions/store-access.service';
 
 // Nest cannot close a context whose init hook rejected. Defer only the worker's
 // connections until we own the context, preserving each service's boot policy.
@@ -65,17 +67,19 @@ class WorkerRedis extends RedisService {
     LlmRouterService,
     AiBatchService,
     AiWatchdog,
+    StoreAccessService,
   ],
 })
 class AiWorkerModule {}
 
 // Start in a dedicated process with a transactional business writer. No HTTP controllers,
 // fallback mock model, or result-only acknowledgements in the worker.
-export async function startAiWorker(writer?: AiWriter) {
+export async function startAiWorker(writer?: AiWriter, withNotifications = false) {
   if (writer !== undefined && typeof writer?.accept !== 'function')
     throw new Error('AI Worker 需要业务结果处理器');
   const app = await NestFactory.createApplicationContext(AiWorkerModule, { abortOnError: false });
   let watchdog: AiWatchdog | undefined;
+  let notifications: ReturnType<typeof notificationWorker> | undefined;
   let worker: ReturnType<typeof createAiConsumer> | undefined;
   let ready = false;
   let closing: Promise<void> | undefined;
@@ -89,7 +93,7 @@ export async function startAiWorker(writer?: AiWriter) {
       process.off('SIGINT', close);
       // A reconnecting BullMQ client may never resolve waitUntilReady().
       stopWaiting();
-      closing = Promise.all([worker?.close(!ready), watchdog?.stop()])
+      closing = Promise.all([worker?.close(!ready), watchdog?.stop(), notifications?.close()])
         .then(() => undefined)
         .finally(() => app.close());
     }
@@ -112,6 +116,13 @@ export async function startAiWorker(writer?: AiWriter) {
     } else {
       ready = true;
       watchdog.start();
+      if (withNotifications) {
+        notifications = notificationWorker(
+          app.get(ConfigService),
+          app.get(PrismaService),
+          app.get(StoreAccessService),
+        );
+      }
     }
     return { close };
   } catch (error) {
@@ -120,4 +131,4 @@ export async function startAiWorker(writer?: AiWriter) {
   }
 }
 
-if (require.main === module) void startAiWorker();
+if (require.main === module) void startAiWorker(undefined, true);

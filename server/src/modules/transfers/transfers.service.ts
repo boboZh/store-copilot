@@ -9,6 +9,7 @@ import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import { write } from '../organization/write-transaction';
+import { eligibleSupervisors } from '../sop/assignees';
 import { TransferAdmin } from './transfer-admin';
 import { Kind, openStatuses, Person, Scope, stale } from './transfer-inputs';
 import { lockWorkStore } from './work-store-lock';
@@ -91,13 +92,35 @@ export class TransfersService {
     return store?.region.path;
   }
 
+  // A mixed batch still moves as one unit. Never remove individual tasks
+  // from the preview to make an otherwise ineligible recipient fit.
+  private async candidates(scope: Scope, path: string) {
+    const people = await this.people.candidates(scope, path);
+    if (scope.kind === 'PENDING_INSPECTION' || !people.length) return people;
+    const proposals = await this.db.actionItem.findMany({
+      where: {
+        storeId: scope.storeId,
+        status: { in: openStatuses },
+        actionType: 'SOP_SUGGESTION',
+        ...(scope.kind === 'ASSIGNEE'
+          ? { assigneeUserId: scope.source }
+          : { reviewerUserId: scope.source }),
+      },
+      select: { storeId: true, sopSnapshot: true },
+    });
+    const promoted = proposals.filter((r) => r.sopSnapshot != null);
+    if (!promoted.length) return people;
+    const eligible = await eligibleSupervisors(this.db, promoted);
+    return people.filter((person) => eligible.has(person.userId));
+  }
+
   async preview(scope: Scope, withOptions = false) {
     const { entries, options } = await this.db.$transaction(
       async () => {
         const path = await this.storePath(scope.storeId);
         if (!path) throw new NotFoundException('未找到有效门店');
         const entries = await this.entries(scope);
-        const options = withOptions ? await this.people.candidates(scope, path) : [];
+        const options = withOptions ? await this.candidates(scope, path) : [];
         return { entries, options };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -141,7 +164,7 @@ export class TransfersService {
         )
       )
         stale();
-      const target = (await this.people.candidates(scope, path)).find(
+      const target = (await this.candidates(scope, path)).find(
         (person) => person.userId === input.target,
       );
       if (!target) throw new ConflictException('接收人不符合当前门店与职责要求，请重新选择');

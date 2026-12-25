@@ -6,6 +6,9 @@
     </view>
 
     <view v-if="userStore.currentStore && userStore.currentRole" class="welcome">
+      <view v-if="visible" class="inbox">
+        <NoticeBell />
+      </view>
       <view class="content">
         <text class="badge"
           >{{ ROLE_LABEL[userStore.currentRole] }} ·
@@ -31,8 +34,16 @@
       <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
       <text>语音录入</text>
     </navigator>
+    <HomeTasks
+      v-if="visible && userStore.currentStore"
+      :key="userStore.draftScope + userStore.currentRole + userStore.currentStoreId"
+    />
     <view v-if="userStore.currentStore" class="card">
-      <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index?pending=1">
+      <navigator
+        v-if="progress.canInspect && !userStore.isSupervisor"
+        class="entry"
+        url="/pages/inspections/index?pending=1"
+      >
         <text>待确认巡查</text>
         <text v-if="progress.count" class="count">{{ progress.count }}</text>
         <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
@@ -67,6 +78,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { onHide, onShow } from '@dcloudio/uni-app';
+import HomeTasks from './HomeTasks.vue';
+import NoticeBell from './NoticeBell.vue';
 import { useProgress } from '@/pages/report/progress';
 import { fetchHealthLive } from '@/api/health';
 import { appConfig } from '@/config';
@@ -80,11 +93,14 @@ const progress = useProgress();
 const floor = computed(() =>
   userStore.currentStore?.roles.some((r) => r === 'MANAGER' || r === 'STAFF' || r === 'PART_TIME'),
 );
+const visible = ref(false);
 let visit = 0;
 onHide(() => {
+  visible.value = false;
   visit++;
 });
 onShow(async () => {
+  visible.value = true;
   const request = ++visit;
   void progress.refresh();
   if (
@@ -139,6 +155,12 @@ async function handleCheckServer(): Promise<void> {
   background: linear-gradient(120deg, #c4f4e8, #abe9d9);
   border-radius: 36rpx;
   margin-bottom: 24rpx;
+}
+.inbox {
+  position: absolute;
+  top: 18rpx;
+  right: 20rpx;
+  z-index: 2;
 }
 .content {
   position: relative;

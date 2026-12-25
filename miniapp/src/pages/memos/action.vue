@@ -4,7 +4,9 @@
     <view v-if="row" class="panel">
       <view class="row"
         ><text class="heading">{{ row.title }}</text
-        ><text class="pill">{{ labels[row.status] }}</text></view
+        ><text class="pill">{{
+          row.status === 'IN_PROGRESS_OR_VERIFY' ? statusText(row) : labels[row.status]
+        }}</text></view
       >
       <text class="copy">{{ row.description }}</text>
       <text class="label">执行人 · {{ row.assignee_name_snapshot }}</text>
@@ -17,6 +19,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import { statusText } from '../todo/presentation';
 import { report } from '@/api/report';
 import { useRecord } from '../report/use-record';
 import { beijing } from '../report/model';

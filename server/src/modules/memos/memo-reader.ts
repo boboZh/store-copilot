@@ -5,6 +5,7 @@ import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { OssService } from '../files/oss.service';
 import { decodeCursor, encodeCursor, parse, uuid } from '../organization/inputs';
+import { detailFields, unavailable } from '../sop/detail';
 import { StoreAccessService } from '../permissions/store-access.service';
 import { HistoricalTag, presentTags, readHistoricalTags } from '../tags/tag-history';
 import { TagRelationsService } from '../tags/tag-relations.service';
@@ -60,10 +61,7 @@ export function presentCard(
     handover_acked_at: card.handoverAckedAt,
     is_manual_classified: card.isManualClassified,
     extracted_entities: card.extractedEntities,
-    promotedSopId: card.promotedSopId,
-    // SOP promotion and aggregation belong to M3.
-    canPromoteToSop: false,
-    hitHighFrequency: false,
+    ...unavailable,
   };
 }
 
@@ -181,6 +179,16 @@ export class MemoReader {
       'MEMO_CARD',
       page.flatMap((row) => row.cards.map((card) => card.id)),
     );
+    const fields =
+      id && page.length
+        ? await detailFields(
+            this.db,
+            this.access,
+            page[0].storeId,
+            'MEMO_CARD',
+            page[0].cards.filter((c) => c.category.code === 'COMPLAINT'),
+          )
+        : undefined;
     return {
       items: page.map((row) => ({
         id: row.id,
@@ -193,15 +201,16 @@ export class MemoReader {
           ? { content_text: row.contentText, keys: z.array(z.string()).parse(row.imageUrls) }
           : {}),
         cards: row.cards
-          .map((card) =>
-            presentCard(
+          .map((card) => ({
+            ...presentCard(
               card,
               tags.get(card.id) ?? [],
               row.handoverTargetUserId,
               available.has(row.storeId),
               !!card.actionItemId && tasks.has(card.actionItemId),
             ),
-          )
+            ...fields?.get(card.id),
+          }))
           .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned)),
       })),
       next_cursor:

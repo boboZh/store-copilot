@@ -264,3 +264,139 @@ BEGIN
   END;
 END $$;
 ROLLBACK;
+
+-- 同一人重复提交同一个创建请求仅一条，内容相同的新请求可独立创建。
+BEGIN;
+DO $$
+DECLARE
+  task action_items%ROWTYPE;
+  msg uuid := gen_random_uuid();
+  other_store uuid := gen_random_uuid();
+  other_region uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,action_type,
+    risk_level,title,description,creator_user_id,creator_name_snapshot,assignee_user_id,
+    assignee_name_snapshot,reviewer_user_id,reviewer_name_snapshot,deadline_at,original_deadline_at,
+    client_msg_id,create_payload_hash)
+    VALUES(gen_random_uuid(),'test_a',(SELECT id FROM stores WHERE tenant_id='test_a' LIMIT 1),
+      (SELECT id FROM tag_categories WHERE tenant_id='test_a' AND workstream='B' LIMIT 1),
+      'MANUAL','ACTION_PLAN','NEUTRAL','套餐推广','第二轮','reviewer','乙','manager','甲',
+      'reviewer','乙',now(),now(),msg,repeat('a',64))
+    RETURNING * INTO task;
+  UPDATE action_items SET deadline_at = now()+interval '1 day', defer_count=1,
+    assignee_user_id='another', assignee_name_snapshot='丙' WHERE id=task.id;
+  BEGIN
+    UPDATE action_items SET client_msg_id=gen_random_uuid() WHERE id=task.id;
+    RAISE EXCEPTION 'creation key changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE action_items SET create_payload_hash=repeat('b',64) WHERE id=task.id;
+    RAISE EXCEPTION 'creation payload changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE action_items SET creator_user_id='other' WHERE id=task.id;
+    RAISE EXCEPTION 'creation key reassigned';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE action_items SET source_id=gen_random_uuid() WHERE id=task.id;
+    RAISE EXCEPTION 'creation linked to another plan';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE action_items SET action_type='NEW_STORE_PREP' WHERE id=task.id;
+    RAISE EXCEPTION 'plan receipt accepted on prep';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  task.id := gen_random_uuid();
+  BEGIN
+    INSERT INTO action_items SELECT task.*;
+    RAISE EXCEPTION 'duplicate submission accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  task.client_msg_id := gen_random_uuid();
+  INSERT INTO action_items SELECT task.*;
+  task.id := gen_random_uuid();
+  task.client_msg_id := msg;
+  task.creator_user_id := 'another';
+  INSERT INTO action_items SELECT task.*;
+  BEGIN
+    task.id := gen_random_uuid();
+    task.client_msg_id := gen_random_uuid();
+    task.create_payload_hash := NULL;
+    INSERT INTO action_items SELECT task.*;
+    RAISE EXCEPTION 'incomplete receipt accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  INSERT INTO regions(id,tenant_id,path,name) VALUES(other_region,'test_b','/b/','B');
+  INSERT INTO stores(id,tenant_id,region_id,store_code,name,lifecycle_stage)
+    VALUES(other_store,'test_b',other_region,'002','B','REGULAR');
+  task.id := gen_random_uuid();
+  task.tenant_id := 'test_b';
+  task.store_id := other_store;
+  task.category_id := (SELECT id FROM tag_categories WHERE tenant_id='test_b' AND workstream='B' LIMIT 1);
+  task.creator_user_id := 'reviewer';
+  task.client_msg_id := msg;
+  task.create_payload_hash := repeat('a',64);
+  INSERT INTO action_items SELECT task.*;
+  ASSERT (SELECT count(*)=3 FROM action_items WHERE client_msg_id=msg);
+END $$;
+ROLLBACK;
+
+-- 先提报客诉，再转整改。直接待办和 SOP 分别关联，历史快照不可变。
+BEGIN;
+DO $$
+DECLARE
+  store uuid := (SELECT id FROM stores WHERE tenant_id='test_a' LIMIT 1);
+  category uuid := (SELECT id FROM tag_categories WHERE tenant_id='test_a' AND workstream='A' AND code='COMPLAINT');
+  memo uuid := gen_random_uuid();
+  card uuid := gen_random_uuid();
+  fix uuid := gen_random_uuid();
+  sop action_items%ROWTYPE;
+  snapshot jsonb := jsonb_build_object(
+    'from', now(), 'to', now(), 'store_count', 1, 'hit_count', 1, 'tags', '[]'::jsonb,
+    'sources', jsonb_build_array(jsonb_build_object('biz_type','MEMO_CARD','biz_id',card,
+      'store_id',store,'occurred_at',now())));
+BEGIN
+  INSERT INTO voice_memos(id,tenant_id,client_msg_id,store_id,store_lifecycle_snapshot,
+    creator_user_id,creator_name_snapshot,content_text,ai_status)
+    VALUES(memo,'test_a','sop-memo',store,'REGULAR','u1','甲','出餐慢','MANUAL');
+  INSERT INTO memo_cards(id,tenant_id,category_id,risk_level,summary,memo_id,routing_target,is_manual_classified)
+    VALUES(card,'test_a',category,'NORMAL_ISSUE','出餐慢',memo,'STORE_ACTION',true);
+  INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,action_type,risk_level,
+    title,description,creator_user_id,creator_name_snapshot,assignee_user_id,assignee_name_snapshot,
+    reviewer_user_id,reviewer_name_snapshot,sop_snapshot)
+    VALUES(gen_random_uuid(),'test_a',store,category,'MANUAL','SOP_SUGGESTION','NEUTRAL',
+      '出餐','出餐流程','u2','乙','u2','乙','u2','乙',snapshot)
+    RETURNING * INTO sop;
+  UPDATE memo_cards SET promoted_sop_id=sop.id WHERE id=card;
+  INSERT INTO action_items(id,tenant_id,store_id,category_id,source_type,source_id,action_type,risk_level,
+    title,description,creator_user_id,creator_name_snapshot,assignee_user_id,assignee_name_snapshot,
+    reviewer_user_id,reviewer_name_snapshot)
+    VALUES(fix,'test_a',store,category,'MEMO',card,'COMPLIANCE_FIX','NORMAL_ISSUE',
+      '整改','整改','u2','乙','u1','甲','u2','乙');
+  UPDATE memo_cards SET action_item_id=fix WHERE id=card;
+  ASSERT (SELECT promoted_sop_id=sop.id AND sop_snapshot IS NULL FROM action_items WHERE id=fix);
+  ASSERT (SELECT promoted_sop_id=sop.id AND action_item_id=fix FROM memo_cards WHERE id=card);
+  BEGIN
+    UPDATE action_items SET sop_snapshot=NULL WHERE id=sop.id;
+    RAISE EXCEPTION 'snapshot cleared';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  sop.id := gen_random_uuid();
+  BEGIN
+    sop.sop_snapshot := snapshot || '{"hit_count":2}'::jsonb;
+    INSERT INTO action_items SELECT sop.*;
+    RAISE EXCEPTION 'incorrect event count accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    sop.sop_snapshot := snapshot || '{"store_count":2}'::jsonb;
+    INSERT INTO action_items SELECT sop.*;
+    RAISE EXCEPTION 'incorrect store count accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+ROLLBACK;

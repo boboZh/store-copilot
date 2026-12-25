@@ -60,6 +60,11 @@ import { MemosController } from './modules/memos/memos.controller';
 import { MemosService } from './modules/memos/memos.service';
 import { MemoReader } from './modules/memos/memo-reader';
 import { MemoActions } from './modules/memos/memo-actions';
+import { ActionsController } from './modules/actions/actions.controller';
+import { SopFiles } from './modules/sop/export';
+import { SopController } from './modules/sop/sop.controller';
+import { NotificationsController } from './modules/notifications/notifications.controller';
+import { ActionsService } from './modules/actions/actions.service';
 import { ActionReader } from './modules/actions/action-reader';
 import { MemoWriter } from './modules/memos/memo-writer';
 
@@ -69,6 +74,9 @@ import { MemoWriter } from './modules/memos/memo-writer';
     MeController,
     FilesController,
     MemosController,
+    ActionsController,
+    SopController,
+    NotificationsController,
     InspectionsController,
     TestPhoneController,
     OrganizationController,
@@ -105,6 +113,8 @@ import { MemoWriter } from './modules/memos/memo-writer';
     MemoWriter,
     MemoActions,
     ActionReader,
+    ActionsService,
+    SopFiles,
     OrganizationService,
     OrganizationPolicy,
     OrganizationAdmin,

@@ -13,9 +13,21 @@
       }
     },
     {
+      "path": "pages/notifications/index",
+      "style": {
+        "navigationBarTitleText": "我的消息"
+      }
+    },
+    {
       "path": "pages/todo/index",
       "style": {
         "navigationBarTitleText": "跟进待办"
+      }
+    },
+    {
+      "path": "pages/todo/detail",
+      "style": {
+        "navigationBarTitleText": "待办详情"
       }
     },
     {

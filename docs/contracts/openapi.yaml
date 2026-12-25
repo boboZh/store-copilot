@@ -1,8 +1,13 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.14
+  version: 0.1.20
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
+x-notification-policy:
+  timing: 每日北京时间 09:00（含）至 09:30（不含）扫描。仅食安红线派给非本人的在职店长允许全天即时微信。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
+  rate: 同一小程序 AppID 下全部租户及 Worker 副本共享微信发送上限。默认每秒 5 条，服务端环境变量 WECHAT_SEND_QPS 仅允许 1～20 的整数。食安红线优先，超出速率排队，不丢弃，不增加后台配置页。
+  recipients: 临期、当日复盘或截止、超期站内提醒发给当前有权执行人和复核人，同人合并。微信按实际投递的北京时间自然日去重，失效事件不补发。
+  channels: 店长收食安红线派单和超期，督导收整改待验收和超期。其他场景仅站内。待验收、打回不提醒本人。拒收 43101 静默记录，微信失败不影响站内及业务。
 x-admin-cookie-identity:
   description: 管理端组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
   requiredHeaders: [X-Expected-Tenant-Id, X-Expected-User-Id]
@@ -1308,7 +1313,7 @@ paths:
     post:
       operationId: postMemoCardsIdActions
       summary: 确认将设备与现场异常、新店筹备或客诉卡转为待办
-      description: 仅在人工确认后调用。同卡只生成一条直接待办。有权读取原任务的相同请求返回原单，内容冲突或候选失效返回 409，禁止借重放读取无权任务。
+      description: 仅在人工确认后调用。同卡只生成一条直接待办。设备与现场异常、客诉转为 COMPLIANCE_FIX 后须提交并验收，新店筹备提交说明后待复核，复核人可通过、打回或直接销项。有权读取原任务的相同请求返回原单，内容冲突或候选失效返回 409，禁止借重放读取无权任务。
       parameters:
         - in: path
           name: id
@@ -1681,10 +1686,35 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}/action-plan-options:
+    get:
+      operationId: getStoreActionPlanOptions
+      summary: 按门店查询行动计划新建表单的执行人和默认值
+      description: id 是门店 ID。限当前租户内有该店访问权且在该店担任行动计划复核人的账号，不按岗位限制复核。候选包含本店在职店长、店员、兼职和管辖督导，按账号去重。优先在职店长，无店长时默认有接单资格的管辖复核督导本人，否则留空手选。无可用人选时不可创建。
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/ActionPlanOptions'}
+        '403':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/actions:
     get:
       operationId: getActions
       summary: 执行与督导视图
+      description: 执行端按食安红线、已打回、已超期、截止时间升序排列。整改打回和超期可同时展示。筹备提交后列表与详情显示待复核，督导视图将本人待复核的筹备列入 ATTENTION，其他复核人可在 MINE 办理。
       parameters:
         - in: query
           name: store_id
@@ -1758,7 +1788,7 @@ paths:
     post:
       operationId: postActions
       summary: 新建下一轮行动计划
-      description: 保留原有复盘下一轮流程，门店不提供独立新建入口。不得用此操作从记事派单。
+      description: 复盘后通过新建表单创建独立 ACTION_PLAN。复验租户、门店访问权、该店行动计划复核职责与执行人资格。禁止原计划 ID 或父子关联。仅按租户、创建人及 client_msg_id 防重复，同键同参经鉴权后返回首次创建的新单，同键异参返回 409。不同键允许内容完全相同。门店不提供独立新建入口。
       requestBody:
         required: true
         content:
@@ -1772,6 +1802,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1838,6 +1872,7 @@ paths:
     post:
       operationId: postActionsIdProgress
       summary: 记录进展
+      description: 未闭环 ACTION_PLAN 的当前执行人或复核人可追加文字或语音转写的非空进展，写 PROGRESS 日志。
       parameters:
         - in: path
           name: id
@@ -1857,6 +1892,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
               required:
                 - content_text
       responses:
@@ -1866,6 +1902,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdProgressResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1874,6 +1914,7 @@ paths:
     post:
       operationId: postActionsIdSubmitVerify
       summary: 提交整改
+      description: 所有 COMPLIANCE_FIX 均由当前执行人提交整改后照片及说明，TODO 进入 IN_PROGRESS_OR_VERIFY，记录 SUBMIT_VERIFY。含记事转整改、自留及换人后同人，须另行验收。回执不明时回读详情和日志，不自动重发。
       parameters:
         - in: path
           name: id
@@ -1893,6 +1934,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
                 image_urls:
                   type: array
                   items:
@@ -1909,14 +1951,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdSubmitVerifyResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
-  /api/v1/actions/{id}/approve:
+  /api/v1/actions/{id}/submit-prep:
     post:
-      operationId: postActionsIdApprove
-      summary: 验收通过
+      operationId: postActionsIdSubmitPrep
+      summary: 提交筹备完成说明，等待复核
+      description: 仅 NEW_STORE_PREP 当前执行人从 TODO 提交非空说明，照片可省略或为空。进入 IN_PROGRESS_OR_VERIFY，记录 SUBMIT_VERIFY，等待当前复核人复核。打回后可重新提交。
       parameters:
         - in: path
           name: id
@@ -1936,6 +1983,55 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
+                image_urls:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  description: 可选的本人 ACTION 图片对象键，省略按空数组处理。
+              required:
+                - content_text
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/postActionsIdSubmitPrepResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/approve:
+    post:
+      operationId: postActionsIdApprove
+      summary: 验收通过
+      description: 当前复核人填写意见，复核处理时最新的 COMPLIANCE_FIX 或 NEW_STORE_PREP 提交，不另限岗位，IN_PROGRESS_OR_VERIFY 进入 DONE，记录 APPROVE。允许同人分步验收。回执不明时回读详情和日志，不自动重发。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content_text:
+                  type: string
+                  minLength: 1
+                  pattern: '\S'
               required:
                 - content_text
       responses:
@@ -1945,6 +2041,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdApproveResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1953,6 +2053,7 @@ paths:
     post:
       operationId: postActionsIdReject
       summary: 打回
+      description: 当前复核人不另限岗位，填写打回原因，针对最新 COMPLIANCE_FIX 或 NEW_STORE_PREP 提交，IN_PROGRESS_OR_VERIFY 回到 TODO，记录 REJECT。仅合规整改置 is_rejected 为真，筹备按日志展示打回原因。允许同人分步验收。回执不明时回读详情和日志，不自动重发。
       parameters:
         - in: path
           name: id
@@ -1972,6 +2073,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
               required:
                 - content_text
       responses:
@@ -1981,6 +2083,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdRejectResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/actions/{id}/transfer-options:
+    get:
+      operationId: getActionsIdTransferOptions
+      summary: 按当前待办预览单条转派
+      description: 仅限未闭环任务的当前复核人，且须为管辖督导或经交接接任复核的本店执行总监。候选为本店在职店长、店员、兼职及管辖督导，按账号去重，排除当前执行人。复核人有接单资格时可自留。
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 成功，无候选时 assignees 为空数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActionTransferOptions'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1988,7 +2121,8 @@ paths:
   /api/v1/actions/{id}/transfer:
     post:
       operationId: postActionsIdTransfer
-      summary: 改派
+      summary: 单条转派执行人
+      description: 确认后原样提交本待办预览版本与非空原因。门店锁内复验当前复核人权限、接收资格与任务版本。冲突返回 409，须刷新后重新确认。只改变执行人及姓名快照，保留复核人、状态、打回标记和证据，记录 TRANSFER。
       parameters:
         - in: path
           name: id
@@ -2005,14 +2139,20 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                version:
+                  type: string
+                  pattern: '^(0|[1-9][0-9]{0,18})$'
+                  description: transfer-options 返回的当前待办 revision 十进制字符串
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
                 assignee_user_id:
                   type: string
                   minLength: 1
                   format: uuid
               required:
+                - version
                 - content_text
                 - assignee_user_id
       responses:
@@ -2022,6 +2162,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdTransferResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2030,6 +2174,7 @@ paths:
     post:
       operationId: postActionsIdClose
       summary: 关闭并记录原因
+      description: NEW_STORE_PREP 的当前复核人不另限岗位，可从 TODO 或 IN_PROGRESS_OR_VERIFY 直接关闭。必填关闭原因，写 close_reason 和 CLOSE 日志，进入 CLOSED。
       parameters:
         - in: path
           name: id
@@ -2049,6 +2194,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
               required:
                 - content_text
       responses:
@@ -2058,6 +2204,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdCloseResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2065,7 +2215,8 @@ paths:
   /api/v1/actions/{id}/complete:
     post:
       operationId: postActionsIdComplete
-      summary: 完成或自闭环
+      summary: 按待办类型完成任务
+      description: 禁止用于 COMPLIANCE_FIX。所有合规整改均需先提交再验收。ACTION_PLAN 由当前复核人从复盘日起填写结论完成。NEW_STORE_PREP 由当前复核人填写说明从 TODO 或 IN_PROGRESS_OR_VERIFY 直接完成。复核不另限岗位，均进入 DONE 并留痕。无图传空数组。
       parameters:
         - in: path
           name: id
@@ -2085,6 +2236,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
+                  pattern: '\S'
                 image_urls:
                   type: array
                   items:
@@ -2100,6 +2252,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdCompleteResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2107,7 +2263,8 @@ paths:
   /api/v1/actions/{id}/defer:
     post:
       operationId: postActionsIdDefer
-      summary: 延期，食安红线必须说明原因
+      summary: 当前复核人延期，复盘延期须填结论和原因
+      description: 按 canDefer 复验门店权限，仅当前复核人可延期，限未闭环非 SOP。新期限须晚于现有期限。保留首次期限、状态和打回标记，累计次数并记录 DEFER 及前后日期。ACTION_PLAN 从北京时间复盘日起必须同时填写 review_conclusion 和 reason，复盘日前及其他普通延期不传结论。食安红线必填 reason。
       parameters:
         - in: path
           name: id
@@ -2131,15 +2288,30 @@ paths:
                 reason:
                   type: string
                   minLength: 1
+                  pattern: '\S'
+                review_conclusion:
+                  description: 复盘结论。仅行动计划从复盘日起延期时必填，其他情况不传。
+                  type: string
+                  minLength: 1
+                  pattern: '\S'
               required:
                 - deadline_at
+              anyOf:
+                - not: {required: [review_conclusion]}
+                - required: [review_conclusion, reason]
       responses:
+        '400':
+          $ref: '#/components/responses/Failure'
         '200':
           description: 成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/postActionsIdDeferResponse'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2148,6 +2320,7 @@ paths:
     get:
       operationId: getSopHighFrequencyAlerts
       summary: 管辖区未提报的高频问题
+      description: 仅督导。按二级标签统计去重事件。筛选只收窄范围。若筛选后来源集合与完整聚合不同，提报前须重新查询未筛选结果并核对版本。
       parameters:
         - in: query
           name: store_id
@@ -2198,6 +2371,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/getSopHighFrequencyAlertsResponse'
+        '403': {$ref: '#/components/responses/Failure'}
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2205,7 +2379,8 @@ paths:
   /api/v1/sop/promote:
     post:
       operationId: postSopPromote
-      summary: 整改或客诉一键提报，重复返回 409
+      summary: 整改、客诉或高频标签聚合提报，重复或来源变化返回 409
+      description: 仅督导。单条提交 biz_type 和 biz_id。聚合提交 tag_item_id 和 version，重算完整管辖范围内的命中事件。两种方式互斥。
       requestBody:
         required: true
         content:
@@ -2229,11 +2404,20 @@ paths:
                 description:
                   type: string
                   minLength: 1
-              required:
-                - biz_type
-                - biz_id
-                - title
-                - description
+                tag_item_id: {type: string, format: uuid}
+                version: {type: string, pattern: '^[a-f0-9]{64}$'}
+              required: [title, description]
+              oneOf:
+                - required: [biz_type, biz_id]
+                  not:
+                    anyOf:
+                      - required: [tag_item_id]
+                      - required: [version]
+                - required: [tag_item_id, version]
+                  not:
+                    anyOf:
+                      - required: [biz_type]
+                      - required: [biz_id]
       responses:
         '200':
           description: 成功
@@ -2241,14 +2425,79 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postSopPromoteResponse'
+        '403': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/sop/suggestions:
+    get:
+      operationId: getSopSuggestions
+      summary: 查询全部来源门店均在当前督导管辖内的建议
+      parameters:
+        - {in: query, name: status, schema: {type: string, enum: [PENDING, DONE, CLOSED]}}
+        - {in: query, name: cursor, schema: {type: string, minLength: 1}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: 建议与线下评审结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [items, next_cursor]
+                        properties:
+                          items:
+                            type: array
+                            items: {$ref: '#/components/schemas/SopSuggestion'}
+                          next_cursor: {type: string, nullable: true}
+        '403': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/AuthStateUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/sop/{id}/review:
+    post:
+      operationId: reviewSop
+      summary: 当前有管辖权的复核人回填线下评审结果
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, content_text]
+              properties:
+                status: {type: string, enum: [DONE, CLOSED]}
+                content_text: {type: string, pattern: '\S'}
+      responses:
+        '200':
+          description: 已回填
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/SopSuggestion'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/AuthStateUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/sop/export:
     post:
       operationId: postSopExport
       summary: 导出建议池，文件返回短效下载地址
+      description: 仅督导。逐条复验全部来源门店的当前管辖权，任一越权则整批拒绝。TEXT 返回摘要，XLSX 和 PDF 返回下载地址及过期时间。
       requestBody:
         required: true
         content:
@@ -2281,6 +2530,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/postSopExportResponse'
+        '403': {$ref: '#/components/responses/Failure'}
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2877,6 +3127,34 @@ components:
         properties:
           user_id: {type: string, format: uuid}
           name: {type: string, minLength: 1}
+    ActionPlanOptions:
+      type: object
+      additionalProperties: false
+      required: [assignees, default_assignee_user_id]
+      properties:
+        assignees: {$ref: '#/components/schemas/ReportPeople'}
+        default_assignee_user_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 非空时须属于 assignees。默认人选失效时刷新重选。
+    ActionTransferOptions:
+      type: object
+      additionalProperties: false
+      required: [version, current_assignee, assignees]
+      properties:
+        version:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,18})$'
+          description: 当前待办 revision 十进制字符串，客户端不得转换为数字
+        current_assignee:
+          type: object
+          additionalProperties: false
+          required: [user_id, name]
+          properties:
+            user_id: {type: string, format: uuid}
+            name: {type: string, minLength: 1}
+        assignees: {$ref: '#/components/schemas/ReportPeople'}
     InspectionPeople:
       type: object
       additionalProperties: false
@@ -3202,6 +3480,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        client_msg_id:
+          type: string
+          format: uuid
+          description: 每次独立创建生成新的 UUID，同一次提交重试复用。与旧任务 ID 和网络请求追踪号无关。
         store_id:
           type: string
           minLength: 1
@@ -3231,12 +3513,14 @@ components:
           type: string
           minLength: 1
         action_type:
-          $ref: '#/components/schemas/ActionItemType'
+          type: string
+          enum: [ACTION_PLAN]
         assignee_user_id:
           type: string
           minLength: 1
           format: uuid
         reviewer_user_id:
+          description: 当前复盘人本人，服务端按登录身份复验。
           type: string
           minLength: 1
           format: uuid
@@ -3244,13 +3528,14 @@ components:
           type: string
           minLength: 1
           format: date-time
-          nullable: true
+          description: 本轮复盘日期，必须重新选择。
         evidence_image_urls:
           type: array
           items:
             type: string
             minLength: 1
       required:
+        - client_msg_id
         - store_id
         - category_id
         - tag_item_ids
@@ -3333,7 +3618,7 @@ components:
         canDefer:
           type: boolean
           readOnly: true
-          description: 当前用户有该店访问权，且为未闭环非 SOP 任务的创建人或复核人。提交延期时服务端重新校验。
+          description: 当前用户有该店访问权，且为未闭环整改、行动计划或筹备的当前复核人。提交延期时服务端重新校验。
         canPromoteToSop:
           type: boolean
         hitHighFrequency:
@@ -3375,6 +3660,10 @@ components:
           minimum: 0
         is_overdue:
           type: boolean
+        is_rejected:
+          type: boolean
+          readOnly: true
+          description: 仅 COMPLIANCE_FIX 处于 TODO 且同一待办最近一次提交或验收日志为 REJECT 时为真。延期、转派和交接保留，重提或闭环后为假。由服务端计算，可与超期并存。
         completed_at:
           type: string
           minLength: 1
@@ -3417,6 +3706,7 @@ components:
         - original_deadline_at
         - defer_count
         - is_overdue
+        - is_rejected
         - completed_at
         - close_reason
         - images
@@ -3458,6 +3748,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        memo_id:
+          description: 仅可见记事卡返回所属记事 ID，其余为 null
+          type: string
+          format: uuid
+          nullable: true
         id:
           type: string
           minLength: 1
@@ -3491,6 +3786,7 @@ components:
         - scene
         - biz_type
         - biz_id
+        - memo_id
     getMeResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4079,6 +4375,13 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/Action'
+    postActionsIdSubmitPrepResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Action'
     postActionsIdApproveResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4121,6 +4424,24 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/Action'
+    SopSuggestion:
+      type: object
+      additionalProperties: false
+      required: [id, title, description, status, creator_name_snapshot, created_at, can_review, tags, store_count, hit_count, review_text, reviewed_by, reviewed_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        status: {$ref: '#/components/schemas/ActionItemStatus'}
+        creator_name_snapshot: {type: string}
+        created_at: {type: string, format: date-time}
+        can_review: {type: boolean}
+        tags: {type: array, items: {type: string}}
+        store_count: {type: integer, minimum: 1, nullable: true}
+        hit_count: {type: integer, minimum: 1, nullable: true}
+        review_text: {type: string, nullable: true}
+        reviewed_by: {type: string, nullable: true}
+        reviewed_at: {type: string, format: date-time, nullable: true}
     getSopHighFrequencyAlertsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4140,6 +4461,8 @@ components:
                         type: string
                         minLength: 1
                         format: uuid
+                      tag_name: {type: string, minLength: 1}
+                      version: {type: string, pattern: '^[a-f0-9]{64}$'}
                       store_count:
                         type: integer
                         minimum: 1
@@ -4148,6 +4471,8 @@ components:
                         minimum: 1
                     required:
                       - tag_item_id
+                      - tag_name
+                      - version
                       - store_count
                       - hit_count
                 next_cursor:
@@ -4206,6 +4531,10 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/Notice'
+                unread_count:
+                  description: 当前收件人有权查看的全部站内未读数，不受分页及筛选影响
+                  type: integer
+                  minimum: 0
                 next_cursor:
                   type: string
                   minLength: 1
@@ -4213,6 +4542,7 @@ components:
               required:
                 - items
                 - next_cursor
+                - unread_count
     postNotificationsIdReadResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'

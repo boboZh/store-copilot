@@ -40,8 +40,52 @@ CREATE TRIGGER protect_other BEFORE DELETE ON tag_items
 CREATE TRIGGER stable_tag BEFORE UPDATE ON tag_items FOR EACH ROW
   WHEN (OLD.id <> NEW.id OR OLD.tenant_id <> NEW.tenant_id OR OLD.category_id <> NEW.category_id
     OR OLD.is_default_other <> NEW.is_default_other) EXECUTE FUNCTION preserve_fixed_fields();
+ALTER TABLE action_items ADD CONSTRAINT valid_sop_snapshot CHECK (
+  sop_snapshot IS NULL OR (
+    action_type = 'SOP_SUGGESTION' AND jsonb_typeof(sop_snapshot) = 'object'
+    AND sop_snapshot ?& ARRAY['sources','from','to','store_count','hit_count','tags']
+    AND jsonb_typeof(sop_snapshot->'sources') = 'array'
+    AND jsonb_typeof(sop_snapshot->'tags') = 'array'
+    AND jsonb_typeof(sop_snapshot->'from') = 'string'
+    AND jsonb_typeof(sop_snapshot->'to') = 'string'
+    AND jsonb_typeof(sop_snapshot->'store_count') = 'number'
+    AND (sop_snapshot->>'store_count') ~ '^[1-9][0-9]*$'
+    AND (sop_snapshot->>'store_count')::numeric <= jsonb_array_length(sop_snapshot->'sources')
+    AND jsonb_array_length(sop_snapshot->'sources') > 0
+    AND sop_snapshot->'hit_count' = to_jsonb(jsonb_array_length(sop_snapshot->'sources'))
+  )
+);
+CREATE TRIGGER stable_sop_snapshot BEFORE UPDATE ON action_items FOR EACH ROW
+  WHEN (NEW.sop_snapshot IS DISTINCT FROM OLD.sop_snapshot)
+  EXECUTE FUNCTION preserve_fixed_fields();
+-- 客诉已提报后才转成整改，沿用同一建议。普通转单仍为 NULL。
+CREATE FUNCTION inherit_complaint_sop() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.action_type = 'COMPLIANCE_FIX' AND NEW.source_type = 'MEMO' THEN
+    SELECT c.promoted_sop_id INTO NEW.promoted_sop_id
+      FROM memo_cards c JOIN tag_categories t ON t.tenant_id = c.tenant_id AND t.id = c.category_id
+      WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.source_id
+        AND t.workstream = 'A' AND t.code = 'COMPLAINT';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER inherit_sop BEFORE INSERT ON action_items
+  FOR EACH ROW EXECUTE FUNCTION inherit_complaint_sop();
 CREATE TRIGGER original_deadline BEFORE UPDATE ON action_items FOR EACH ROW
   WHEN (NEW.original_deadline_at IS DISTINCT FROM OLD.original_deadline_at)
+  EXECUTE FUNCTION preserve_fixed_fields();
+-- 历史单、巡查派单、记事转单等未使用独立创建接口的记录保留两个 NULL。
+ALTER TABLE action_items ADD CONSTRAINT action_create_receipt CHECK (
+  (client_msg_id IS NULL AND create_payload_hash IS NULL) OR
+  (client_msg_id IS NOT NULL AND create_payload_hash IS NOT NULL
+    AND create_payload_hash ~ '^[0-9a-f]{64}$'
+    AND action_type = 'ACTION_PLAN' AND source_type = 'MANUAL' AND source_id IS NULL)
+);
+CREATE TRIGGER stable_action_create_receipt BEFORE UPDATE ON action_items FOR EACH ROW
+  WHEN (OLD.client_msg_id IS DISTINCT FROM NEW.client_msg_id
+    OR OLD.create_payload_hash IS DISTINCT FROM NEW.create_payload_hash
+    OR (OLD.client_msg_id IS NOT NULL AND
+      (OLD.tenant_id <> NEW.tenant_id OR OLD.creator_user_id <> NEW.creator_user_id)))
   EXECUTE FUNCTION preserve_fixed_fields();
 CREATE TRIGGER stable_inspection_input BEFORE UPDATE ON inspection_sessions FOR EACH ROW
   WHEN (OLD.submitted_inspect_mode IS DISTINCT FROM NEW.submitted_inspect_mode

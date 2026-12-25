@@ -371,6 +371,7 @@ model MemoCard {
   @@unique([tenantId, id])
   @@index([tenantId, memoId])
   @@index([tenantId, categoryId, riskLevel])
+  @@index([tenantId, promotedSopId])
   @@map("memo_cards")
 }
 
@@ -460,6 +461,9 @@ model ActionItem {
   revision               BigInt              @default(0)
   id                    String           @id @default(uuid()) @db.Uuid
   tenantId              String           @map("tenant_id") @db.VarChar(64)
+  /// 仅独立新建行动计划使用。请求重试沿用同一标识，摘要仅供同键重放核对。
+  clientMsgId           String?          @map("client_msg_id") @db.Uuid
+  createPayloadHash     String?          @map("create_payload_hash") @db.VarChar(64)
   storeId               String           @map("store_id") @db.Uuid
   sourceType            Source           @map("source_type")
   sourceId              String?          @map("source_id") @db.Uuid
@@ -484,6 +488,8 @@ model ActionItem {
   closeReason           String?          @map("close_reason")
   promotedSopId         String?          @map("promoted_sop_id") @db.Uuid
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// SOP 提报时的来源、标签及聚合统计，仅用于服务端追溯。
+  sopSnapshot           Json?            @map("sop_snapshot") @db.JsonB
   sourceMemoCards       MemoCard[]       @relation("MemoCardActionItem")
   promotedComplaints    MemoCard[]       @relation("MemoCardPromotedSop")
   sourceInspectionCards InspectionCard[] @relation("InspectionCardActionItem")
@@ -494,11 +500,13 @@ model ActionItem {
   logs                  ActionItemLog[]  @relation("ActionItemLogActionItem")
 
   @@unique([tenantId, id])
+  @@unique([tenantId, creatorUserId, clientMsgId], map: "action_create_request")
   @@index([tenantId, storeId, status, deadlineAt])
   @@index([tenantId, assigneeUserId, status, deadlineAt])
   @@index([tenantId, reviewerUserId, status, deadlineAt])
   @@index([tenantId, status, deadlineAt])
   @@index([tenantId, sourceType, sourceId])
+  @@index([tenantId, promotedSopId])
   @@map("action_items")
 }
 

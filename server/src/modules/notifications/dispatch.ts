@@ -12,18 +12,20 @@ export async function dispatchEvent(
     return;
   if (!db.inTransaction) throw new Error('派单事件需要确认事务');
   const wechat = action.assigneeUserId === managerUserId;
+  const data = {
+    tenantId: requestContext.requireTenant(),
+    userId: action.assigneeUserId,
+    scene: 'FOOD_SAFETY_DISPATCH',
+    bizType: 'ACTION_ITEM',
+    bizId: action.id,
+    bizDate: new Date(shanghaiTime(action.createdAt).slice(0, 10)),
+    title: action.title,
+  } as const;
+  if (wechat)
+    await db.notificationLog.create({
+      data: { ...data, channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING', sentAt: null },
+    });
   await db.notificationLog.create({
-    data: {
-      tenantId: requestContext.requireTenant(),
-      userId: action.assigneeUserId,
-      channel: wechat ? 'WECHAT_SUBSCRIBE' : 'IN_APP',
-      scene: 'FOOD_SAFETY_DISPATCH',
-      bizType: 'ACTION_ITEM',
-      bizId: action.id,
-      bizDate: new Date(shanghaiTime(action.createdAt).slice(0, 10)),
-      title: action.title,
-      sendStatus: wechat ? 'PENDING' : 'SENT',
-      sentAt: wechat ? null : action.createdAt,
-    },
+    data: { ...data, channel: 'IN_APP', sendStatus: 'SENT', sentAt: action.createdAt },
   });
 }

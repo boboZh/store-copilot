@@ -49,10 +49,11 @@
 | 状态 | 显示文字 | 建议色对 | 候选图标 |
 | --- | --- | --- | --- |
 | TODO | 待处理 | neutral / neutral-bg | clipboard-list |
-| IN_PROGRESS_OR_VERIFY | 处理中。已提交整改且等待验收时显示“待验收” | 处理中用 info / info-bg，待验收用 warning / warning-bg | info、clipboard-check |
+| IN_PROGRESS_OR_VERIFY | 处理中。整改提交后显示“待验收”，筹备提交后显示“待复核” | 处理中用 info / info-bg，待验收和待复核用 warning / warning-bg | info、clipboard-check |
 | DONE | 已完成 | success / success-bg | circle-check |
 | CLOSED | 已关闭 | neutral / neutral-bg | x |
 
+- 列表和详情统一显示筹备待复核。筹备打回后显示待处理，详情从流转日志展示打回原因。仅合规整改使用 `is_rejected` 标红。
 - **任务状态与风险分开排**。食安红线、已打回、已超期可用 danger / danger-bg 加 triangle-alert、clipboard-x 或 calendar-clock。保留具体原因和截止时间，避免整卡大面积铺红。执行端优先顺序遵循食安红线、已打回、已超期、截止时间升序。
-- **超期与延期**。仅未闭环且超过当前截止时间才标超期。延期不增加第五种状态。打回重改回到 TODO，打回提示独立保留。
+- **超期与延期**。仅未闭环且超过当前截止时间才标超期。延期不增加第五种状态。打回回到 TODO，按服务端只读 `is_rejected` 标红。延期或换人保留标记，重新提交或闭环后清除。
 - **示例**。一条整改被打回且已超期时，第一行保留任务标题和“待处理”，下一行显示“已打回”“已超期”和截止时间。详情优先展示需要修改的内容。不要用单一“失败”覆盖两条信息。

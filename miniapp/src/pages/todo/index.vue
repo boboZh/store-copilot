@@ -1,39 +1,86 @@
 <template>
-  <view class="page">
+  <view class="sheet">
     <inspection-progress />
-    <view class="card">
-      <text class="title">统一跟进待办</text>
-      <text class="desc">
-        预留页面：后续承载店长「我的待办」与督导「需我处理 / 跟进中」双端分层视图。
-      </text>
+    <view v-if="!pool" class="row">
+      <text class="heading">我的待办</text>
+      <button class="chip" :disabled="busy" :loading="busy" @tap="load()">刷新</button>
     </view>
+    <text v-if="!pool" class="note">我执行或复核的未闭环任务</text>
+    <view class="choices">
+      <button
+        v-for="filter in filters"
+        :key="filter.label"
+        class="chip"
+        :class="{ selected: filter.type === category }"
+        @tap="select(filter.type)"
+      >
+        {{ filter.label }}
+      </button>
+    </view>
+    <SopPool v-if="pool" :active="visible" />
+    <TaskList
+      v-else
+      :rows="rows"
+      :busy="busy"
+      :now="now"
+      :next="next"
+      :error="error"
+      :empty="category ? '该分类暂无待办' : '暂无待办'"
+      @load="load"
+    />
   </view>
 </template>
-
-<script setup lang="ts"></script>
-
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue';
+import { fetchActions } from '@/api/actions';
+import type { ActionItemType } from '@/types/domain';
+import { useList } from '../report/use-list';
+import SopPool from './SopPool.vue';
+import { onShow, onHide } from '@dcloudio/uni-app';
+import TaskList from './TaskList.vue';
+import { useClock } from './presentation';
+const visible = ref(true);
+onShow(() => {
+  visible.value = true;
+});
+onHide(() => {
+  visible.value = false;
+});
+const category = ref<ActionItemType>();
+const { user, rows, busy, error, next, load } = useList((cursor) =>
+  category.value === 'SOP_SUGGESTION'
+    ? Promise.resolve({ items: [], next_cursor: null })
+    : fetchActions('MINE', category.value, cursor),
+);
+const pool = computed(() => category.value === 'SOP_SUGGESTION' && user.isSupervisor);
+const now = useClock(() => rows.value);
+const filters = computed(() => {
+  const options: { label: string; type?: ActionItemType }[] = [
+    { label: '全部' },
+    { label: '整改', type: 'COMPLIANCE_FIX' },
+    { label: '行动计划', type: 'ACTION_PLAN' },
+    { label: '筹备', type: 'NEW_STORE_PREP' },
+  ];
+  if (user.isSupervisor) options.push({ label: 'SOP 建议池', type: 'SOP_SUGGESTION' });
+  return options;
+});
+watch(
+  () => [user.currentRole, user.draftScope],
+  () => {
+    category.value = undefined;
+  },
+);
+function select(type?: ActionItemType) {
+  category.value = type;
+  void load();
+}
+</script>
 <style lang="scss" scoped>
-.page {
-  padding: 28rpx;
+@use '../report/report.scss';
+.choices {
+  gap: 10rpx;
 }
-
-.card {
-  padding: 32rpx;
-  border-radius: $sc-radius-md;
-  background-color: $sc-bg-card;
-  border: 1rpx solid $sc-border-color;
-}
-
-.title {
-  display: block;
-  margin-bottom: 12rpx;
-  font-size: 32rpx;
-  font-weight: 600;
-}
-
-.desc {
-  display: block;
-  font-size: 26rpx;
-  color: $sc-text-secondary;
+.chip {
+  padding: 12rpx 18rpx;
 }
 </style>

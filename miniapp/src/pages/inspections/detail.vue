@@ -138,6 +138,7 @@
           张生成待办，其余归档。确认后不可再编辑。</text
         >
         <text v-if="blocked" class="alert">{{ blocked }}</text>
+        <SubscribeHint v-else ref="subscription" />
         <button
           class="btn primary"
           :disabled="busy || !ready || !!blocked"
@@ -190,6 +191,8 @@ import { useRecord } from '../report/use-record';
 import { useProgress } from '../report/progress';
 import CardEditor from '../report/CardEditor.vue';
 import Photos from '../report/Photos.vue';
+import SubscribeHint from '../report/SubscribeHint.vue';
+const subscription = ref<InstanceType<typeof SubscribeHint>>();
 const user = useUserStore(),
   progress = useProgress();
 const people = ref<People>(),
@@ -338,6 +341,7 @@ function confirm() {
   if (!pending.value || editing.value || !ready.value || blocked.value) return;
   return run(async () => {
     try {
+      if (user.currentRole) subscription.value?.request();
       await report.confirm(row.value!.id);
       void progress.refresh();
       await reload();
