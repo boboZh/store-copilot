@@ -10,13 +10,27 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
 import { RedisService } from '../redis/redis.service';
+import { ScopePlan, storeSql } from './store-scope';
 import { tenantQuery } from './tenant-query';
 
-type Models = Pick<Prisma.TransactionClient, Uncapitalize<Prisma.ModelName>>;
+export type Models = Pick<Prisma.TransactionClient, Uncapitalize<Prisma.ModelName>>;
 type Transaction = { dirty: boolean; client?: Models };
 type Options = { isolationLevel?: Prisma.TransactionIsolationLevel };
 type InteractiveOptions = Options & { maxWait?: number; timeout?: number };
-const scopeModels = new Set(['Store', 'Region', 'SupervisorScope', 'UserStoreRole']);
+const scopeModels = new Set([
+  'Store',
+  'Region',
+  'TenantAuthz',
+  'PermissionDefinition',
+  'RoleDefinition',
+  'RolePermission',
+  'MemberGrant',
+  'GrantScope',
+  'DelegatedRole',
+  'DelegatedPermission',
+  'BusinessProfile',
+  'Departure',
+]);
 
 @Injectable()
 export class PrismaService implements OnModuleInit, OnModuleDestroy {
@@ -82,12 +96,6 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       const where = { id: { in: [...ids] }, tenantId };
       let count = 0;
       switch (type) {
-        case 'REGION':
-          count = await db.region.count({ where });
-          break;
-        case 'STORE':
-          count = await db.store.count({ where });
-          break;
         case 'MEMO':
         case 'MEMO_CARD':
           count = await db.memoCard.count({ where });
@@ -137,6 +145,89 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Only these fixed statements run with raw access. Never pass a caller callback into this scope.
+  #lockTransaction() {
+    const tx = this.#transactions.getStore()?.client;
+    if (!tx) throw new Error('身份锁需要交互事务');
+    return tx as Prisma.TransactionClient;
+  }
+
+  // The caller supplies only a verified tenant. Reuse the profile transaction when present.
+  async ensureTenant(tenantId: string): Promise<void> {
+    if (requestContext.requireTenant() !== tenantId)
+      throw new ForbiddenException('禁止跨租户初始化');
+    const initialize = async () => {
+      const tx = this.#lockTransaction();
+      await tx.tenantAuthz.createMany({ data: [{ tenantId }], skipDuplicates: true });
+      const { seedVersion } = await this.lockTenantAuthz('update');
+      await this.#fixedSql.run(true, async () => {
+        if (seedVersion === 0) {
+          await tx.$queryRaw`SELECT public.seed_builtin_v1(${tenantId})`;
+        } else if (seedVersion === 1) {
+          await tx.$queryRaw`SELECT public.verify_builtin_v1(${tenantId})`;
+        } else {
+          throw new Error('不支持的租户初始化版本');
+        }
+      });
+    };
+    if (this.inTransaction) return initialize();
+    await this.$transaction(initialize);
+  }
+
+  // Callers acquire control, session and profile locks in that order before business locks.
+  async lockTenantAuthz(mode: 'share' | 'update') {
+    const tx = this.#lockTransaction();
+    const tenant = requestContext.requireTenant();
+    const lock = mode === 'update' ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`;
+    return this.#fixedSql.run(true, async () => {
+      const [control] = await tx.$queryRaw<{ version: bigint; seedVersion: number }[]>`
+        SELECT version, seed_version AS "seedVersion" FROM tenant_authz
+        WHERE tenant_id = ${tenant} ${lock}`;
+      if (!control) throw new Error('缺少租户控制行');
+      return control;
+    });
+  }
+
+  async lockRoleSession(clientId: string, sessionRef: string) {
+    const tx = this.#lockTransaction();
+    const tenant = requestContext.requireTenant();
+    return this.#fixedSql.run(true, async () => {
+      const rows = await tx.$queryRaw<{ membershipId: string }[]>`
+        SELECT membership_id AS "membershipId" FROM role_sessions
+        WHERE tenant_id = ${tenant} AND client_id = ${clientId} AND session_ref = ${sessionRef}
+        FOR UPDATE`;
+      return rows[0]?.membershipId ?? null;
+    });
+  }
+
+  async lockProfiles(membershipIds: string[]) {
+    const tx = this.#lockTransaction();
+    const tenant = requestContext.requireTenant();
+    const ids = [...new Set(membershipIds)];
+    if (!ids.length) return;
+    await this.#fixedSql.run(true, async () => {
+      const rows = await tx.$queryRaw<{ membership_id: string }[]>`
+        SELECT membership_id FROM business_profiles
+        WHERE tenant_id = ${tenant} AND membership_id = ANY(${ids}::uuid[])
+        ORDER BY membership_id FOR UPDATE`;
+      if (rows.length !== ids.length) throw new ForbiddenException('未找到当前租户的成员关系');
+    });
+  }
+
+  async scopedStoreIds(plan: ScopePlan) {
+    const tx = this.#lockTransaction();
+    if (
+      plan.tenantId !== requestContext.requireTenant() ||
+      plan.membershipId !== requestContext.requireMember().membershipId
+    )
+      throw new ForbiddenException('范围不属于当前身份');
+    return this.#fixedSql.run(true, async () => {
+      const rows = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT s.id FROM stores s WHERE ${storeSql(plan)} ORDER BY s.id`;
+      return rows.map((r) => r.id);
+    });
+  }
+
   async lockTagConfiguration(categoryId?: string) {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('标签配置锁需要交互事务');
@@ -185,7 +276,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('列表分页需要交互事务');
     const tenant = requestContext.requireTenant();
-    const user = requestContext.requireUser();
+    const membershipId = requestContext.requireMember().membershipId;
     const { after, categoryId, from, to, stores, take, tagItemId } = filter;
     const common = Prisma.sql`
       p.tenant_id = ${tenant} AND p.store_id = ANY(${stores}::uuid[])
@@ -207,13 +298,13 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
             AND k.workstream = 'A' AND (
               (k.code = 'HANDOVER' AND p.store_id = ANY(${filter.floorStores}::uuid[]))
               OR (k.code NOT IN ('HANDOVER', 'OTHER') AND p.store_id = ANY(${filter.managedStores}::uuid[]))
-              OR (k.code <> 'HANDOVER' AND p.creator_user_id = ${user})
+              OR (k.code <> 'HANDOVER' AND p.creator_membership_id = ${membershipId}::uuid)
             )
           GROUP BY p.id
           HAVING bool_or(k.code = 'COMPLAINT' AND c.risk_level = 'FOOD_SAFETY_REDLINE') = ${filter.pinned}
           ${order}`;
       }
-      // Unfiltered sessions may have no cards yet. A director's access requires
+      // Unfiltered sessions may have no cards yet. Received access requires
       // a receipt in this store, even if the original submitter is now the owner.
       const cards =
         tagItemId || categoryId
@@ -229,14 +320,14 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       const total = filter.count ? Prisma.sql`, (count(*) OVER ())::int AS total` : Prisma.empty;
       return await tx.$queryRaw<{ id: string; total?: number }[]>`
         SELECT p.id ${total} FROM inspection_sessions p ${cards} ${tags}
-        WHERE ${common} ${status} AND p.supervisor_user_id = ${user}
+        WHERE ${common} ${status} AND p.supervisor_membership_id = ${membershipId}::uuid
           AND (p.store_id = ANY(${filter.supervised}::uuid[]) OR EXISTS (
             SELECT 1 FROM system_audit_logs a
             WHERE a.tenant_id = p.tenant_id AND a.resource_type = 'INSPECTION_SESSION'
               AND a.resource_id = p.id::text AND a.action = 'TRANSFER'
               AND a.metadata->>'kind' = 'PENDING_INSPECTION'
               AND a.metadata->>'storeId' = p.store_id::text
-              AND a.metadata #> '{to,userId}' = to_jsonb(${user}::text)
+              AND a.metadata #> '{to,membershipId}' = to_jsonb(${membershipId}::text)
           ))
         GROUP BY p.id ${order}`;
     });
@@ -278,11 +369,11 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('确认巡查需要交互事务');
     const tenant = requestContext.requireTenant();
-    const owner = requestContext.requireUser();
+    const owner = requestContext.requireMember().membershipId;
     return this.#fixedSql.run(true, async () => {
       const updated = await tx.$queryRaw<{ store_id: string }[]>`
         UPDATE inspection_sessions SET ai_status='CONFIRMED', confirmed_at=NOW(), updated_at=NOW()
-        WHERE tenant_id=${tenant} AND id=${id}::uuid AND supervisor_user_id=${owner}
+        WHERE tenant_id=${tenant} AND id=${id}::uuid AND supervisor_membership_id=${owner}::uuid
           AND ai_status='PENDING_CONFIRM'
         RETURNING store_id`;
       if (updated.length !== 1) return false;
@@ -334,17 +425,50 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get systemAuditLog() {
     return this.#models.systemAuditLog;
   }
+  get businessProfile() {
+    return this.#models.businessProfile;
+  }
+  get invitationReceipt() {
+    return this.#models.invitationReceipt;
+  }
   get region() {
     return this.#models.region;
   }
   get store() {
     return this.#models.store;
   }
-  get userStoreRole() {
-    return this.#models.userStoreRole;
+  get tenantAuthz() {
+    return this.#models.tenantAuthz;
   }
-  get supervisorScope() {
-    return this.#models.supervisorScope;
+  get permissionDefinition() {
+    return this.#models.permissionDefinition;
+  }
+  get roleDefinition() {
+    return this.#models.roleDefinition;
+  }
+  get rolePermission() {
+    return this.#models.rolePermission;
+  }
+  get memberGrant() {
+    return this.#models.memberGrant;
+  }
+  get grantScope() {
+    return this.#models.grantScope;
+  }
+  get delegatedRole() {
+    return this.#models.delegatedRole;
+  }
+  get delegatedPermission() {
+    return this.#models.delegatedPermission;
+  }
+  get roleSession() {
+    return this.#models.roleSession;
+  }
+  get storeDefault() {
+    return this.#models.storeDefault;
+  }
+  get departure() {
+    return this.#models.departure;
   }
   get tagCategory() {
     return this.#models.tagCategory;

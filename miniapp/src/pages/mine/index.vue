@@ -16,7 +16,7 @@
             <text class="muted">{{ user.tenantName ? '当前企业' : '企业 ID' }}</text>
             <text>{{ user.tenantName || user.tenantId }}</text>
           </view>
-          <text class="action">切换企业 ›</text>
+          <text class="action">查看企业 ›</text>
         </button>
       </view>
       <view class="heading">
@@ -51,7 +51,7 @@
       <navigator v-if="user.currentStore" class="panel row" url="/pages/memos/index"
         >本店记事与交接 ›</navigator
       >
-      <view class="panel queue">
+      <view v-if="user.currentStore" class="panel queue">
         <text class="section">离线待同步</text>
         <text v-if="!queue.storageError" class="muted">
           当前企业 · {{ queue.pending }} 条待同步
@@ -119,7 +119,13 @@ function select(id: string, role: UserRole) {
 }
 
 function switchTenant() {
-  uni.navigateTo({ url: '/pages/login/index?switch=1' });
+  uni.showModal({
+    title: '切换企业',
+    content: '切换后未保存的内容将丢失，是否继续？',
+    success(res) {
+      if (res.confirm) uni.navigateTo({ url: '/pages/login/index?switch=1' });
+    },
+  });
 }
 
 function login() {
@@ -127,8 +133,7 @@ function login() {
 }
 
 function logout() {
-  user.clearSession();
-  uni.reLaunch({ url: '/pages/login/index?logout=1' });
+  return user.logout();
 }
 </script>
 

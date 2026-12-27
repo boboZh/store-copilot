@@ -22,6 +22,8 @@ export interface StoreBinding {
 }
 
 export interface UserProfile {
+  sessionRef: string;
+  clientId: string;
   userId: string;
   tenantId: string;
   name: string;

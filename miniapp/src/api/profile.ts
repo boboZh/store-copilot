@@ -10,6 +10,8 @@ import { RequestError } from '@/types/api';
 import { validId } from './auth';
 
 interface MeResponse {
+  session_ref: string;
+  client_id: string;
   user_id: string;
   tenant_id: string;
   roles: {
@@ -43,8 +45,7 @@ function mapProfile(me: MeResponse): UserProfile {
     !Array.isArray(me.supervised_store_ids)
   )
     invalid();
-  if (!me.roles.length || !me.stores.length)
-    throw new Error('尚未关联有效门店，请联系管理员添加账号');
+  if (!/^[a-f0-9]{64}$/.test(me.session_ref) || !me.client_id) invalid();
   const direct = new Map<string, Set<UserRole>>();
   let supervisor = false;
   for (const role of me.roles) {
@@ -103,7 +104,9 @@ function mapProfile(me: MeResponse): UserProfile {
   return {
     userId: me.user_id,
     tenantId: me.tenant_id,
-    name: me.roles[0].user_name_snapshot,
+    sessionRef: me.session_ref,
+    clientId: me.client_id,
+    name: me.roles[0]?.user_name_snapshot ?? '个人账号',
     supervisedStoreIds: [...scope],
     stores,
   };
@@ -119,7 +122,7 @@ export async function fetchProfile(token: string): Promise<UserProfile> {
       }),
     );
   } catch (error) {
-    if (error instanceof RequestError && error.statusCode === 403) {
+    if (error instanceof RequestError && error.statusCode === 403 && !error.details) {
       error.message = '无可用门店权限，请联系管理员添加账号';
     }
     throw error;

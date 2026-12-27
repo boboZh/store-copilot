@@ -5,6 +5,7 @@ const booleanFromEnv = z.union([z.boolean(), z.string()]).transform((val) => {
   return val.toLowerCase() === 'true' || val === '1';
 });
 
+export const clientId = z.string().regex(/^cli_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/);
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_NAME: z.string().min(1).default('store-copilot-server'),
@@ -62,10 +63,11 @@ export const envSchema = z.object({
     .default(''),
   IAM_PRODUCT_CODE: z
     .string()
-    .regex(/^[a-zA-Z0-9_.-]*$/)
+    .regex(/^(?:[A-Z][A-Z0-9_]{0,31})?$/)
+    .refine((value) => value !== 'IAM_ADMIN')
     .default(''),
   IAM_JWKS_URL: z.union([z.string().url(), z.literal('')]).default(''),
-  IAM_INTERNAL_TOKEN: z.string().default(''),
+  IAM_MINI_CLIENT_ID: clientId.or(z.literal('')).default(''),
   IAM_REDIS_URL: z
     .string()
     .refine((value) => !value || /^rediss?:\/\//.test(value))
@@ -78,9 +80,9 @@ export const envSchema = z.object({
     .url()
     .refine((value) => new URL(value).origin === value)
     .default('http://localhost:2001'),
-  BFF_CLIENT_ID: z.string().default(''),
+  BFF_CLIENT_ID: clientId.or(z.literal('')).default(''),
   BFF_CLIENT_SECRET: z.string().default(''),
-  BFF_SCOPE: z.string().default('openid profile'),
+  BFF_SCOPE: z.literal('openid').default('openid'),
   BFF_ME_URL: z.union([z.string().url(), z.literal('')]).default(''),
   BASE_PLATFORM_MODE: z.enum(['mock', 'http']).default('mock'),
   BASE_PLATFORM_URL: z.string().default('http://127.0.0.1:4000'),
@@ -125,11 +127,22 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
   ) {
     throw new Error('Test phone login requires non-production mock mode');
   }
-  if (env.NODE_ENV === 'production' && env.IAM_JWKS_URL) {
+  if (
+    env.NODE_ENV === 'production' &&
+    (env.IAM_JWKS_URL || env.BFF_CLIENT_SECRET || env.BASE_PLATFORM_MODE === 'http')
+  ) {
     if (
       env.BASE_PLATFORM_MODE !== 'http' ||
       !env.IAM_PRODUCT_CODE ||
-      !env.IAM_INTERNAL_TOKEN ||
+      !env.IAM_MEMBERS_URL ||
+      !env.IAM_MEMBERS_CERT ||
+      !env.IAM_MEMBERS_KEY ||
+      !env.IAM_REDIS_URL ||
+      !env.IAM_MINI_CLIENT_ID ||
+      !env.BFF_CLIENT_ID ||
+      env.IAM_MINI_CLIENT_ID === env.BFF_CLIENT_ID ||
+      env.IAM_JWKS_URL !== env.IAM_ISSUER + '/.well-known/jwks.json' ||
+      env.BASE_PLATFORM_URL !== env.IAM_ISSUER ||
       ![env.IAM_JWKS_URL, env.IAM_ISSUER, env.BASE_PLATFORM_URL].every((url) =>
         url.startsWith('https://'),
       )
@@ -142,7 +155,8 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
       env.BFF_ORIGIN,
       env.BASE_PLATFORM_URL,
       env.IAM_ISSUER,
-      env.IAM_JWKS_URL || env.BFF_ME_URL,
+      env.IAM_JWKS_URL,
+      ...(env.BFF_ME_URL ? [env.BFF_ME_URL] : []),
     ]) {
       if (!url.startsWith('https://')) throw new Error('Production BFF endpoints require HTTPS');
     }

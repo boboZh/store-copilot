@@ -8,10 +8,6 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { IamService } from './modules/auth/iam.service';
-import { StoreAccessService } from './modules/permissions/store-access.service';
-import { registerVoiceGateway, voiceConfig } from './modules/voice/voice-gateway';
-import { registerVoicePoc } from './modules/voice-poc/voice-poc';
 import { requestContext, resolveRequestId } from './common/context/request-context';
 
 async function bootstrap(): Promise<void> {
@@ -52,32 +48,6 @@ async function bootstrap(): Promise<void> {
     origin: corsOrigins,
     credentials: true,
   });
-
-  await registerVoiceGateway(fastifyInstance, {
-    path: '/' + apiPrefix + '/voice/stream',
-    iam: app.get(IamService),
-    access: app.get(StoreAccessService),
-    ...voiceConfig(configService),
-  });
-
-  if (configService.get<boolean>('VOICE_POC_ENABLED')) {
-    if (configService.get<string>('NODE_ENV') === 'production') {
-      throw new Error('Voice POC must not be enabled in production');
-    }
-    await registerVoicePoc(fastifyInstance, {
-      token: configService.getOrThrow<string>('VOICE_POC_TOKEN'),
-      apiKey: configService.getOrThrow<string>('ASR_API_KEY'),
-      upstreamUrl: configService.getOrThrow<string>('DASHSCOPE_WS_URL'),
-      major: {
-        model: configService.getOrThrow<string>('ASR_MODEL_MAJOR'),
-        vocabularyId: configService.getOrThrow<string>('MAJOR_VOCABULARY_ID'),
-      },
-      backup: {
-        model: configService.getOrThrow<string>('ASR_MODEL_FALLBACK'),
-        vocabularyId: configService.getOrThrow<string>('FALLBACK_VOCABULARY_ID'),
-      },
-    });
-  }
 
   app.setGlobalPrefix(apiPrefix);
   app.enableShutdownHooks();

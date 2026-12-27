@@ -5,6 +5,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { requestContext } from '../context/request-context';
 import { BusinessException } from '../exceptions/business.exception';
+import { isTransactionConflict } from '../exceptions/transaction-conflict';
 import { ErrorCode } from '../exceptions/error-code.enum';
 import { ApiErrorResponse } from '../types/api-response.type';
 
@@ -20,26 +21,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const request = ctx.getRequest<FastifyRequest>();
     const reply = ctx.getResponse<FastifyReply>();
-    const isProd = this.configService.get<string>('app.nodeEnv') === 'production';
+    const hideDetails =
+      this.configService.get<string>('app.nodeEnv') === 'production' ||
+      reply.getHeader('cache-control') === 'no-store';
 
     const requestId = requestContext.getRequestId() || String(request?.id ?? '');
-    const resolved = this.resolveException(exception, isProd);
+    const resolved = this.resolveException(exception, hideDetails);
 
     const logMeta = {
       requestId,
       method: request?.method,
-      url: request?.url?.split('?')[0],
+      url: request?.routeOptions?.url,
       statusCode: resolved.httpStatus,
       errorCode: resolved.code,
     };
 
     if (resolved.httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(
-        { ...logMeta, err: exception instanceof Error ? exception : undefined },
-        resolved.message,
-      );
+      this.logger.error(logMeta, '请求处理失败');
     } else {
-      this.logger.warn(logMeta, resolved.message);
+      this.logger.warn(logMeta, '请求被拒绝');
     }
 
     const body: ApiErrorResponse = {
@@ -51,12 +51,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
     };
 
+    const retry = (resolved.details as { retry_after?: number } | undefined)?.retry_after;
+    if (typeof retry === 'number' && Number.isSafeInteger(retry))
+      reply.header('Retry-After', String(retry));
     void reply.status(resolved.httpStatus).send(body);
   }
 
   private resolveException(
     exception: unknown,
-    isProd: boolean,
+    hideDetails: boolean,
   ): {
     httpStatus: number;
     code: ErrorCode;
@@ -113,12 +116,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         httpStatus: HttpStatus.BAD_REQUEST,
         code: ErrorCode.DATABASE_ERROR,
-        message: isProd ? '数据参数格式异常' : exception.message,
+        message: hideDetails ? '数据参数格式异常' : exception.message,
       };
     }
 
     const message =
-      !isProd && exception instanceof Error ? exception.message : '服务器内部异常，请稍后重试';
+      !hideDetails && exception instanceof Error ? exception.message : '服务器内部异常，请稍后重试';
     return {
       httpStatus: HttpStatus.INTERNAL_SERVER_ERROR,
       code: ErrorCode.INTERNAL_ERROR,
@@ -132,13 +135,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
     message: string;
     details?: unknown;
   } {
+    if (isTransactionConflict(error)) {
+      return {
+        httpStatus: HttpStatus.CONFLICT,
+        code: ErrorCode.CONFLICT,
+        message: '数据已变化，请刷新后重新确认',
+        details: { reason: 'REVISION_CONFLICT' },
+      };
+    }
     switch (error.code) {
       case 'P2002':
         return {
           httpStatus: HttpStatus.CONFLICT,
           code: ErrorCode.CONFLICT,
           message: '数据已存在，请勿重复提交',
-          details: error.meta,
         };
       case 'P2025':
         return {

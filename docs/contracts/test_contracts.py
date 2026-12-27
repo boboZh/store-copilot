@@ -19,7 +19,7 @@ def body(operation):
 
 class ContractTests(unittest.TestCase):
     def test_contract_version(self):
-        self.assertEqual(API["info"]["version"], "0.1.20")
+        self.assertEqual(API["info"]["version"], "0.1.21")
 
     def test_sop_promotion_modes(self):
         post = API["paths"]["/api/v1/sop/promote"]["post"]
@@ -86,7 +86,7 @@ class ContractTests(unittest.TestCase):
 
     def test_action_creation_key_scope(self):
         model = (ROOT / "schema.prisma").read_text().split("model ActionItem {")[1].split("}")[0]
-        self.assertIn("@@unique([tenantId, creatorUserId, clientMsgId]", model)
+        self.assertIn("@@unique([tenantId, creatorMembershipId, clientMsgId]", model)
         self.assertNotRegex(model, r"@@unique[^\n]*createPayloadHash")
         self.assertNotRegex(model, r"createPayloadHash[^\n]*@unique")
 
@@ -415,18 +415,14 @@ class ContractTests(unittest.TestCase):
             self.assertFalse(validator.is_valid({"name": "华东", **change}))
 
     def test_refresh_round_trip(self):
-        schemas = IAM["components"]["schemas"]
         refresh = body(IAM["paths"]["/api/auth/refresh"]["post"])
-        for name in ("Token", "Success"):
-            self.assertEqual(schemas[name]["properties"]["refresh_token"],
-                             refresh["properties"]["refresh_token"])
-        token = OAS30Validator(schemas["RefreshToken"])
+        self.assertCountEqual(refresh["required"], ["client_id", "refresh_token"])
+        token = OAS30Validator(refresh["properties"]["refresh_token"])
         example = (ROOT.parent / "微信小程序登录请求响应契约.md").read_text()
         login = json.loads(re.search(r"```json\n(.*?)\n```", example, re.S).group(1))
         token.validate(login["refresh_token"])
-        token.validate("a" * 41 + "_-")
-        for invalid in ("", "x" * 42, "x" * 44, "x" * 42 + "+"):
-            self.assertFalse(token.is_valid(invalid))
+        token.validate("opaque")
+        self.assertFalse(token.is_valid(""))
 
     def test_nullable_enums(self):
         paths = API["paths"]

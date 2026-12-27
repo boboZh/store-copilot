@@ -1,25 +1,312 @@
-import { ConflictException } from '@nestjs/common';
+import { beginManagementAudit } from './management-audit';
+import { createHash } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../infra/prisma/prisma.service';
+import { requestContext } from '../../common/context/request-context';
+import { isTransactionConflict } from '../../common/exceptions/transaction-conflict';
+import { BusinessException } from '../../common/exceptions/business.exception';
+import { Models, PrismaService } from '../../infra/prisma/prisma.service';
+import { changed, denied } from '../permissions/authorization-errors';
+import { Operation, operations } from '../permissions/catalog';
+import {
+  AuthorizationService,
+  CheckedResource,
+  ResourceResolver,
+  Subject,
+  Target,
+} from '../permissions/store-access.service';
 
-// PrismaService propagates the transaction to its tenant-scoped delegates.
-// Serializable also protects subtree scans against concurrent moves and inserts.
-export async function write<T>(
-  db: PrismaService,
-  work: () => Promise<T>,
-  options: { retryP2034Once?: boolean } = {},
-): Promise<T> {
-  try {
-    return await db.$transaction(work, { isolationLevel: 'Serializable', timeout: 15000 });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2034') {
-        // Only opt in for work that can be repeated in full after rollback.
-        if (options.retryP2034Once) return write(db, work);
-        throw new ConflictException('数据已变化，请刷新后重试');
-      }
-      if (error.code === 'P2003') throw new ConflictException('数据仍被引用或关联已变更');
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const keyed = new Set<Operation>(['role.create', 'role.copy', 'grant.create']);
+const compareRevision = new Set<Operation>([
+  'role.copy',
+  'role.update',
+  'role.disable',
+  'role.delete',
+  'role.permissions.update',
+  'delegation.update',
+  'grant.update',
+  'grant.revoke',
+  'store.default.update',
+  'departure.complete',
+]);
+const exclusive = new Set<Operation>([
+  ...keyed,
+  'role.update',
+  'role.disable',
+  'role.delete',
+  'role.permissions.update',
+  'delegation.update',
+  'grant.update',
+  'grant.revoke',
+  'region.create',
+  'region.status',
+  'region.delete',
+  'store.create',
+  'store.status',
+  'store.move',
+  'departure.start',
+  'departure.complete',
+]);
+
+type ProtectedTarget = { op: Operation; target: Target; resolve?: ResourceResolver };
+export type WriteCommand = ProtectedTarget & {
+  relatedMembershipIds?: readonly string[];
+  ifMatch?: string;
+  // For tenant-wide delegation and departure commands, target identifies
+  // the tenant; the role or departure is resolved separately under that lock.
+  tenantResourceId?: string;
+  loadRevision?: (tx: Models, checked: CheckedResource) => Promise<bigint>;
+  idempotencyKey?: string;
+  // Validated, normalized business DTO only. Never store it in the audit log.
+  payload?: Prisma.InputJsonObject;
+  canReplay?: (tx: Models, id: string) => Promise<boolean>;
+};
+
+type Snapshot = {
+  revision?: bigint;
+  status?: 'ACTIVE' | 'DISABLED' | 'REVOKED' | 'OPEN' | 'DONE';
+  permissions?: readonly Operation[];
+  scopeIds?: readonly string[];
+  membershipId?: string;
+};
+type Mutation = {
+  id: string;
+  count: number;
+  before?: Snapshot;
+  after?: Snapshot;
+  targetMembershipId?: string;
+  // Organization and default-duty writes must supply the domain impact count,
+  // including an explicit zero when no membership is affected.
+  affectedMembers?: number;
+};
+
+function snapshot(data?: Snapshot) {
+  if (!data) return null;
+  return {
+    revision: data.revision?.toString() ?? null,
+    status: data.status ?? null,
+    permissions: data.permissions?.filter((code) => operations.has(code)) ?? [],
+    scopeIds: data.scopeIds?.filter((id) => uuid.test(id)) ?? [],
+    membershipId: data.membershipId && uuid.test(data.membershipId) ? data.membershipId : null,
+  };
+}
+
+function fingerprint(command: WriteCommand, actor: Subject) {
+  const { op, target, ifMatch, payload } = command;
+  const json = JSON.stringify(
+    { op, target, roleId: actor.roleId, ifMatch, payload },
+    (_, value: unknown) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+      return Object.fromEntries(
+        Object.keys(value)
+          .sort()
+          .map((k) => [k, (value as Record<string, unknown>)[k]]),
+      );
+    },
+  );
+  return createHash('sha256').update(json).digest('hex');
+}
+
+async function operator(tx: Models, actor: Subject) {
+  const { tenantId, membershipId, accountId } = actor;
+  const profile = await tx.businessProfile.findFirstOrThrow({
+    where: { membershipId, accountId },
+    select: { nameSnapshot: true },
+  });
+  return {
+    tenantId,
+    operatorMembershipId: membershipId,
+    operatorAccountId: accountId,
+    operatorNameSnapshot: profile.nameSnapshot,
+    requestId: requestContext.getRequestId(),
+    roleId: actor.roleId,
+    contextVersion: actor.contextVersion,
+  };
+}
+
+function denialReason(error: HttpException) {
+  const details = error instanceof BusinessException ? error.details : undefined;
+  if (details && typeof details === 'object' && 'reason' in details) {
+    switch (details.reason) {
+      case 'NOT_PRODUCT_ADMIN':
+      case 'LOCAL_USER_NOT_AUTHORIZED':
+      case 'BUSINESS_CONDITION_DENIED':
+      case 'PRODUCT_NOT_SUBSCRIBED':
+        return details.reason;
     }
-    throw error;
+  }
+  return error instanceof BusinessException && error.code === 20001
+    ? 'STORE_SCOPE_DENIED'
+    : 'PERMISSION_DENIED';
+}
+
+@Injectable()
+export class ProtectedTransactions {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly auth: AuthorizationService,
+  ) {}
+
+  // Guard checks admission only. Resource reads and writes must check again in their own snapshot.
+  async checkEntry(op: Operation, method: string, id?: string) {
+    const actor = requestContext.requireSubject();
+    try {
+      await this.db.$transaction((tx) => this.auth.scope(tx, actor, op), {
+        isolationLevel: 'RepeatableRead',
+      });
+    } catch (error) {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
+        await this.recordDenial(error, actor, op, id);
+      throw error;
+    }
+  }
+
+  read<T>(
+    { op, target, resolve }: ProtectedTarget,
+    work: (tx: Models, checked: CheckedResource) => Promise<T>,
+  ) {
+    const actor = requestContext.requireSubject();
+    return this.db.$transaction(
+      async (tx) => {
+        const checked = await this.auth.require(tx, actor, op, target, resolve);
+        return work(tx, checked);
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  private async recordDenial(error: unknown, actor: Subject, op: Operation, id?: string) {
+    if (
+      !(error instanceof HttpException) ||
+      error.getStatus() !== 403 ||
+      !operations.get(op)?.clients.some((client) => client === 'WEB')
+    )
+      return;
+    // This transaction starts only after rollback. No raw DTO, exception text or key is copied.
+    await this.db.$transaction(async (tx) => {
+      await tx.systemAuditLog.create({
+        data: {
+          ...(await operator(tx, actor)),
+          action: op,
+          resourceType: op.split('.')[0].toUpperCase(),
+          resourceId: id && uuid.test(id) ? id : null,
+          metadata: { result: 'DENIED', reason: denialReason(error) },
+        },
+      });
+    });
+  }
+
+  async write(
+    command: WriteCommand,
+    work: (tx: Models, checked: CheckedResource) => Promise<Mutation>,
+  ) {
+    const actor = requestContext.requireSubject();
+    const { op, target, resolve, ifMatch, idempotencyKey: key } = command;
+    const changesScope = exclusive.has(op);
+    const departure = op === 'departure.start' || op === 'departure.complete';
+    const tenantResource = op === 'delegation.update' || op === 'departure.complete';
+    try {
+      if (op.endsWith('.read') || op.endsWith('.preview') || !operations.has(op)) denied();
+      if (keyed.has(op) && (!key || !uuid.test(key) || !command.payload || !command.canReplay))
+        throw new BadRequestException('缺少有效的幂等请求信息');
+      if (compareRevision.has(op) && (!ifMatch || !/^"[0-9]+"$/.test(ifMatch)))
+        throw new BadRequestException('需要带引号的 If-Match 版本');
+      const hash = keyed.has(op) ? fingerprint(command, actor) : null;
+      return await this.db.$transaction(
+        async (tx) => {
+          const control = await this.db.lockTenantAuthz(changesScope ? 'update' : 'share');
+          const member = await this.db.lockRoleSession(actor.clientId, actor.sessionRef);
+          if (member !== actor.membershipId) changed('SESSION_CHANGED');
+          await this.db.lockProfiles([actor.membershipId, ...(command.relatedMembershipIds ?? [])]);
+          let checked = await this.auth.require(tx, actor, op, target, resolve);
+          // A matching receipt is a read after reauthorization. Only a new copy
+          // needs the source revision to still match the original If-Match.
+          if (hash) {
+            const previous = await tx.systemAuditLog.findFirst({
+              where: { operatorMembershipId: actor.membershipId, action: op, idempotencyKey: key },
+              select: { resourceId: true, metadata: true },
+            });
+            if (previous) {
+              const meta = previous.metadata as Prisma.JsonObject | null;
+              if (meta?.request_hash !== hash) changed('REVISION_CONFLICT');
+              if (!previous.resourceId || !(await command.canReplay!(tx, previous.resourceId)))
+                throw new NotFoundException();
+              return { id: previous.resourceId, replayed: true };
+            }
+          }
+          if (compareRevision.has(op) && !tenantResource) {
+            const revision = checked.revision ?? (await command.loadRevision?.(tx, checked));
+            if (revision === undefined || revision !== BigInt(ifMatch!.slice(1, -1)))
+              changed('REVISION_CONFLICT');
+          }
+          const resourceId = tenantResource ? command.tenantResourceId : checked.id;
+          if (!resourceId || (tenantResource && !uuid.test(resourceId)))
+            throw new BadRequestException('需要有效的管理目标');
+          const management = await beginManagementAudit(tx, op, resourceId);
+          if (tenantResource) {
+            if (management?.revision !== BigInt(ifMatch!.slice(1, -1)))
+              changed('REVISION_CONFLICT');
+            checked = { ...checked, id: resourceId, revision: management.revision };
+          }
+          const identity = await operator(tx, actor);
+          const result = await work(tx, checked);
+          if (result.count !== 1) changed('REVISION_CONFLICT');
+          if (!uuid.test(result.id)) throw new Error('缺少审计目标');
+          const audit = await management?.finish(result.id);
+          const affectedMembers = result.affectedMembers ?? audit?.affectedMembers;
+          if (
+            audit &&
+            (affectedMembers === undefined ||
+              !Number.isSafeInteger(affectedMembers) ||
+              affectedMembers < 0)
+          )
+            throw new Error('缺少有效的审计影响人数');
+          const version = changesScope
+            ? (
+                await tx.tenantAuthz.update({
+                  where: { tenantId: actor.tenantId },
+                  data: { version: { increment: 1 } },
+                })
+              ).version
+            : control.version;
+          await tx.systemAuditLog.create({
+            data: {
+              ...identity,
+              action: op,
+              resourceType: op.split('.')[0].toUpperCase(),
+              resourceId: result.id,
+              targetMembershipId: audit?.membershipId ?? result.targetMembershipId,
+              idempotencyKey: hash ? key : null,
+              metadata: {
+                result: 'SUCCESS',
+                request_hash: hash,
+                before: audit ? audit.before : snapshot(result.before),
+                after: audit ? audit.after : snapshot(result.after),
+                affected_members: affectedMembers ?? 0,
+                previous_authz_version: control.version.toString(),
+                authz_version: version.toString(),
+              },
+            },
+          });
+          return { id: result.id, replayed: false };
+        },
+        { isolationLevel: departure ? 'ReadCommitted' : 'Serializable', timeout: 15000 },
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (isTransactionConflict(error)) changed('REVISION_CONFLICT');
+        if (error.code === 'P2003') throw new ConflictException('数据仍被引用或关联已变更');
+      }
+      const deniedId = tenantResource ? command.tenantResourceId : target.id;
+      await this.recordDenial(error, actor, op, deniedId);
+      throw error;
+    }
   }
 }

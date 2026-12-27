@@ -128,6 +128,7 @@
 	</GcPage>
 </template>
 <script setup lang="ts">
+import { memberKeyword } from '@/utils/iam'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -184,11 +185,18 @@ function open() {
 }
 function search(value: string) {
 	if (value.trim()) userId.value = ''
-	query = value.trim()
+	query = ''
 	cursor.value = null
 	results.value = []
 	sequence++
 	searching.value = false
+	message.value = ''
+	try {
+		query = memberKeyword(value)
+	} catch {
+		message.value = '请输入完整手机号或末四位'
+		return
+	}
 	if (query) void findMore()
 }
 async function findMore() {

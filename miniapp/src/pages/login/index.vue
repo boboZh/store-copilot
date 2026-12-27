@@ -85,7 +85,7 @@
       url="/pages/voice-poc/index"
       >开发调试 · 语音录入</navigator
     >
-    <text class="footnote">如未加入企业，请联系管理员添加成员</text>
+    <text class="footnote">请使用个人账号，未加入企业请联系管理员邀请</text>
   </view>
 </template>
 
@@ -94,6 +94,7 @@ import { computed, ref } from 'vue';
 import { onLoad, onUnload } from '@dcloudio/uni-app';
 import {
   bindPhone,
+  cancelBinding,
   loginWithTestPhone,
   loginWithWechat,
   type LoginStep,
@@ -127,8 +128,19 @@ function networkChanged({ isConnected }: { isConnected: boolean }) {
   else if (isConnected && retryOnReconnect) void start();
 }
 
-async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
+function warnSwitch(issued: boolean) {
+  if (originalScope !== user.draftScope) return;
+  const title = issued
+    ? '已签发新企业凭证，本机未确认切换，请重新同步企业偏好'
+    : '切换结果未确认，请重新核对企业偏好';
+  if (active) message.value = title;
+  else uni.showToast({ title, icon: 'none', duration: 4000 });
+}
+
+async function run(action: (beforeSwitch: () => void) => Promise<LoginStep>, tenant?: Tenant) {
   if (busy.value || !current()) return;
+  let switchSent = false;
+  let issued = false;
   busy.value = true;
   retryOnReconnect = false;
   reconnectedWhileBusy = false;
@@ -138,8 +150,16 @@ async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
       await user.reloadProfile();
       if (!current()) return;
     } else {
-      const next = await action();
-      if (!current()) return;
+      const next = await action(() => {
+        // 获取来源 AT 期间可能已返回，此时没有必要再发切换请求。
+        if (!current()) throw new Error('已取消切换');
+        switchSent = true;
+      });
+      issued = switchSent && next.status === 'SUCCESS';
+      if (!current()) {
+        if (issued) warnSwitch(true);
+        return;
+      }
       if (switching.value && next.status === 'BINDING_REQUIRED')
         throw new Error('当前微信未绑定，请先退出后重新登录');
       if (next.status !== 'SUCCESS') {
@@ -155,6 +175,13 @@ async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
     }
     if (active) uni.reLaunch({ url: '/pages/home/index' });
   } catch (error) {
+    if (
+      switchSent &&
+      (issued || !(error instanceof RequestError) || !error.statusCode || error.statusCode >= 500)
+    ) {
+      warnSwitch(issued);
+      return;
+    }
     // 会话已从内存清空时，本地清理失败也应允许原页重新登录。
     if (active && !switching.value && !user.draftScope) originalScope = '';
     if (current() && error instanceof RequestError && error.statusCode === 0) {
@@ -172,6 +199,13 @@ async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
 function start() {
   if (busy.value) return;
   test = false;
+  if (switching.value)
+    return run(async () => {
+      const tenants = await user.candidates();
+      if (!tenants.length) throw new Error('暂无可用企业，请联系管理员');
+      if (tenants.length === 1) throw new Error('当前仅有一家可用企业 · ' + tenants[0].tenant_name);
+      return { status: 'TENANT_SELECTION_REQUIRED', tenants };
+    });
   return run(loginWithWechat);
 }
 
@@ -184,7 +218,9 @@ function testLogin() {
 function authorize(event: { detail: { code?: string; errMsg?: string } }) {
   if (busy.value || !binding.value) return;
   const { code, errMsg } = event.detail;
+  step.value = undefined;
   if (!code) {
+    cancelBinding();
     message.value = /deny|cancel/i.test(errMsg ?? '')
       ? '已取消授权，可再次点击登录'
       : '获取手机号失败，请重试';
@@ -198,8 +234,10 @@ function choose(tenant: Tenant) {
   if (step.value?.status !== 'TENANT_SELECTION_REQUIRED' || tenant.tenant_id === user.tenantId)
     return;
   run(
-    () =>
-      test ? loginWithTestPhone(phone.value, tenant.tenant_id) : loginWithWechat(tenant.tenant_id),
+    (beforeSwitch) =>
+      test
+        ? loginWithTestPhone(phone.value, tenant.tenant_id)
+        : user.changeTenant(tenant.tenant_id, beforeSwitch),
     tenant,
   );
 }
@@ -226,6 +264,7 @@ function cancel() {
 
 onUnload(() => {
   active = false;
+  cancelBinding();
   uni.offNetworkStatusChange(networkChanged);
 });
 onLoad((query) => {
@@ -236,7 +275,10 @@ onLoad((query) => {
     message.value = '登录或门店权限已失效，请重新登录或联系管理员添加账号';
     return;
   }
-  if (query?.logout) return;
+  if (query?.logout) {
+    if (query.local) message.value = '已在本机退出，远端会话撤销未确认';
+    return;
+  }
   if (user.token && !user.isLoggedIn && !switching.value) uni.onNetworkStatusChange(networkChanged);
   return start();
 });

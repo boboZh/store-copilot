@@ -46,17 +46,28 @@ enum ActionItemStatus {
 
 /// 基础审计日志表（后续业务表均须遵循全表带 tenant_id + 复合索引规范）
 model SystemAuditLog {
-  id           String   @id @default(uuid()) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.VarChar(64)
-  operatorId   String?  @map("operator_id") @db.VarChar(64)
-  operatorName String?  @map("operator_name") @db.VarChar(128)
-  action       String   @db.VarChar(64)
-  resourceType String   @map("resource_type") @db.VarChar(64)
-  resourceId   String?  @map("resource_id") @db.VarChar(64)
-  requestId    String?  @map("request_id") @db.VarChar(64)
-  metadata     Json?
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @map("tenant_id") @db.VarChar(64)
+  operatorMembershipId String?  @map("operator_membership_id") @db.Uuid
+  operatorAccountId    String?  @map("operator_account_id") @db.Uuid
+  operatorNameSnapshot String?  @map("operator_name_snapshot")
+  action               String   @db.VarChar(64)
+  resourceType         String   @map("resource_type") @db.VarChar(64)
+  resourceId           String?  @map("resource_id") @db.VarChar(64)
+  requestId            String?  @map("request_id") @db.VarChar(64)
+  metadata             Json?
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  operator           BusinessProfile? @relation("SystemAuditLogOperator", fields: [tenantId, operatorMembershipId, operatorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  roleId             String?          @map("role_id") @db.Uuid
+  contextVersion     BigInt?          @map("context_version")
+  targetMembershipId String?          @map("target_membership_id") @db.Uuid
+  idempotencyKey     String?          @map("idempotency_key") @db.Uuid
+  role               RoleDefinition?  @relation("SystemAuditLogRole", fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  target             BusinessProfile? @relation("SystemAuditLogTarget", fields: [tenantId, targetMembershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, resourceType, resourceId, action])
+  @@index([tenantId, targetMembershipId, createdAt])
   @@index([tenantId, createdAt])
   @@index([tenantId, resourceType, resourceId])
   @@map("system_audit_logs")
@@ -65,19 +76,6 @@ model SystemAuditLog {
 enum Active {
   ACTIVE
   DISABLED
-}
-
-enum Role {
-  PART_TIME
-  STAFF
-  MANAGER
-  SUPERVISOR
-  DIRECTOR
-}
-
-enum Scope {
-  REGION
-  STORE
 }
 
 enum Stream {
@@ -183,6 +181,8 @@ model Region {
   children  Region[] @relation("RegionParent")
   stores    Store[]  @relation("StoreRegion")
 
+  grantScopes GrantScope[] @relation("GrantScopeRegion")
+
   @@unique([tenantId, id])
   @@index([tenantId, parentId, sortOrder])
   @@index([tenantId, path(ops: raw("text_pattern_ops"))])
@@ -199,45 +199,17 @@ model Store {
   status         Active              @default(ACTIVE)
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   region         Region              @relation("StoreRegion", fields: [tenantId, regionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  roles          UserStoreRole[]     @relation("UserStoreRoleStore")
   memos          VoiceMemo[]         @relation("VoiceMemoStore")
   inspections    InspectionSession[] @relation("InspectionSessionStore")
   actions        ActionItem[]        @relation("ActionItemStore")
+
+  grantScopes GrantScope[]  @relation("GrantScopeStore")
+  defaults    StoreDefault? @relation("StoreDefaultStore")
 
   @@unique([tenantId, id])
   @@unique([tenantId, storeCode])
   @@index([tenantId, regionId, status])
   @@map("stores")
-}
-
-model UserStoreRole {
-  id               String   @id @default(uuid()) @db.Uuid
-  tenantId         String   @map("tenant_id") @db.VarChar(64)
-  userId           String   @map("user_id")
-  userNameSnapshot String   @map("user_name_snapshot")
-  storeId          String   @map("store_id") @db.Uuid
-  roleCode         Role     @map("role_code")
-  status           Active   @default(ACTIVE)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  store            Store    @relation("UserStoreRoleStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([tenantId, id])
-  @@unique([tenantId, userId, storeId, roleCode])
-  @@index([tenantId, storeId, status])
-  @@map("user_store_roles")
-}
-
-model SupervisorScope {
-  id        String   @id @default(uuid()) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.VarChar(64)
-  userId    String   @map("user_id")
-  scopeType Scope    @map("scope_type")
-  scopeId   String   @map("scope_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  @@unique([tenantId, id])
-  @@unique([tenantId, userId, scopeType, scopeId])
-  @@map("supervisor_scopes")
 }
 
 model TagCategory {
@@ -283,13 +255,13 @@ model TagItem {
 
 model BizTagRelation {
   /// 关联创建时的名称。迁移前未记录的名称为 NULL，读取时按原 ID 查询。
-  tagNameSnapshot String? @map("tag_name_snapshot")
-  tenantId  String   @map("tenant_id") @db.VarChar(64)
-  bizType   Biz      @map("biz_type")
-  bizId     String   @map("biz_id") @db.Uuid
-  tagItemId String   @map("tag_item_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  tagItem   TagItem  @relation("BizTagRelationTagItem", fields: [tenantId, tagItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  tagNameSnapshot String?  @map("tag_name_snapshot")
+  tenantId        String   @map("tenant_id") @db.VarChar(64)
+  bizType         Biz      @map("biz_type")
+  bizId           String   @map("biz_id") @db.Uuid
+  tagItemId       String   @map("tag_item_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  tagItem         TagItem  @relation("BizTagRelationTagItem", fields: [tenantId, tagItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([tenantId, bizType, bizId, tagItemId])
   @@index([tenantId, bizType, tagItemId])
@@ -315,58 +287,79 @@ model TagFreeKeyword {
 }
 
 model VoiceMemo {
-  id                     String              @id @default(uuid()) @db.Uuid
-  tenantId               String              @map("tenant_id") @db.VarChar(64)
-  clientMsgId            String              @map("client_msg_id")
-  storeId                String              @map("store_id") @db.Uuid
-  storeLifecycleSnapshot StoreLifecycleStage @map("store_lifecycle_snapshot")
-  imageUrls              Json                @default("[]") @map("image_urls") @db.JsonB
-  aiRetryCount           Int                 @default(0) @map("ai_retry_count")
-  aiBatchStartedAt       DateTime            @default(now()) @map("ai_batch_started_at") @db.Timestamptz(3)
-  aiExecutionStartedAt   DateTime?           @map("ai_execution_started_at") @db.Timestamptz(3)
-  aiAttemptCount         Int                 @default(0) @map("ai_attempt_count")
-  aiErrorMsg             String?             @map("ai_error_msg")
-  creatorUserId          String              @map("creator_user_id")
-  creatorNameSnapshot    String              @map("creator_name_snapshot")
-  handoverTargetUserId   String?             @map("handover_target_user_id")
-  contentText            String              @map("content_text")
-  aiStatus               MemoStatus          @default(PENDING) @map("ai_status")
-  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  store                  Store               @relation("VoiceMemoStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  cards                  MemoCard[]          @relation("MemoCardMemo")
-  updatedAt              DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                         String              @id @default(uuid()) @db.Uuid
+  tenantId                   String              @map("tenant_id") @db.VarChar(64)
+  clientMsgId                String              @map("client_msg_id")
+  storeId                    String              @map("store_id") @db.Uuid
+  storeLifecycleSnapshot     StoreLifecycleStage @map("store_lifecycle_snapshot")
+  imageUrls                  Json                @default("[]") @map("image_urls") @db.JsonB
+  aiRetryCount               Int                 @default(0) @map("ai_retry_count")
+  aiBatchStartedAt           DateTime            @default(now()) @map("ai_batch_started_at") @db.Timestamptz(3)
+  aiExecutionStartedAt       DateTime?           @map("ai_execution_started_at") @db.Timestamptz(3)
+  aiAttemptCount             Int                 @default(0) @map("ai_attempt_count")
+  aiErrorMsg                 String?             @map("ai_error_msg")
+  creatorMembershipId        String              @map("creator_membership_id") @db.Uuid
+  creatorAccountId           String              @map("creator_account_id") @db.Uuid
+  creatorNameSnapshot        String              @map("creator_name_snapshot")
+  handoverTargetMembershipId String?             @map("handover_target_membership_id") @db.Uuid
+  handoverTargetAccountId    String?             @map("handover_target_account_id") @db.Uuid
+  handoverTargetNameSnapshot String?             @map("handover_target_name_snapshot")
+  contentText                String              @map("content_text")
+  aiStatus                   MemoStatus          @default(PENDING) @map("ai_status")
+  createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  store                      Store               @relation("VoiceMemoStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  cards                      MemoCard[]          @relation("MemoCardMemo")
+  updatedAt                  DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  creator             BusinessProfile      @relation("VoiceMemoCreator", fields: [tenantId, creatorMembershipId, creatorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  handoverTarget      BusinessProfile?     @relation("VoiceMemoHandoverTarget", fields: [tenantId, handoverTargetMembershipId, handoverTargetAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  aiRoleId            String               @map("ai_role_id") @db.Uuid
+  aiGrantId           String               @map("ai_grant_id") @db.Uuid
+  aiOperation         String               @map("ai_operation")
+  aiActorMembershipId String               @map("ai_actor_membership_id") @db.Uuid
+  aiActorAccountId    String               @map("ai_actor_account_id") @db.Uuid
+  aiActorNameSnapshot String               @map("ai_actor_name_snapshot")
+  aiRole              RoleDefinition       @relation("VoiceMemoAiRole", fields: [tenantId, aiRoleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  aiGrant             MemberGrant          @relation("VoiceMemoAiGrant", fields: [tenantId, aiGrantId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  aiPermission        PermissionDefinition @relation("VoiceMemoAiPermission", fields: [tenantId, aiOperation], references: [tenantId, code], onDelete: Restrict, onUpdate: Restrict)
+  aiActor             BusinessProfile      @relation("VoiceMemoAiActor", fields: [tenantId, aiActorMembershipId, aiActorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
   @@unique([tenantId, clientMsgId])
+  @@index([tenantId, handoverTargetMembershipId])
   @@index([tenantId, aiStatus, updatedAt])
   @@index([tenantId, aiStatus, aiBatchStartedAt])
   @@index([tenantId, aiStatus, aiExecutionStartedAt])
   @@index([tenantId, storeId, createdAt])
-  @@index([tenantId, creatorUserId, createdAt])
+  @@index([tenantId, creatorMembershipId, createdAt])
   @@map("voice_memos")
 }
 
 model MemoCard {
-  id                 String      @id @default(uuid()) @db.Uuid
-  tenantId           String      @map("tenant_id") @db.VarChar(64)
-  categoryId         String      @map("category_id") @db.Uuid
-  freeKeywords       Json        @default("[]") @map("free_keywords") @db.JsonB
-  riskLevel          RiskLevel   @map("risk_level")
+  id                          String      @id @default(uuid()) @db.Uuid
+  tenantId                    String      @map("tenant_id") @db.VarChar(64)
+  categoryId                  String      @map("category_id") @db.Uuid
+  freeKeywords                Json        @default("[]") @map("free_keywords") @db.JsonB
+  riskLevel                   RiskLevel   @map("risk_level")
   /// 本卡首次通过校验的 AI 结构化结果，仅建卡时写入，之后不得覆盖或清空。手动建卡保留 {}。
-  extractedEntities  Json        @default("{}") @map("extracted_entities") @db.JsonB
-  summary            String
-  actionItemId       String?     @map("action_item_id") @db.Uuid
-  memoId             String      @map("memo_id") @db.Uuid
-  routingTarget      Route       @map("routing_target")
-  isManualClassified Boolean     @default(false) @map("is_manual_classified")
-  handoverAckedAt    DateTime?   @map("handover_acked_at") @db.Timestamptz(3)
-  handoverAckedBy    String?     @map("handover_acked_by")
-  promotedSopId      String?     @map("promoted_sop_id") @db.Uuid
-  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  category           TagCategory @relation("MemoCardCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  actionItem         ActionItem? @relation("MemoCardActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  memo               VoiceMemo   @relation("MemoCardMemo", fields: [tenantId, memoId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  promotedSop        ActionItem? @relation("MemoCardPromotedSop", fields: [tenantId, promotedSopId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  extractedEntities           Json        @default("{}") @map("extracted_entities") @db.JsonB
+  summary                     String
+  actionItemId                String?     @map("action_item_id") @db.Uuid
+  memoId                      String      @map("memo_id") @db.Uuid
+  routingTarget               Route       @map("routing_target")
+  isManualClassified          Boolean     @default(false) @map("is_manual_classified")
+  handoverAckedAt             DateTime?   @map("handover_acked_at") @db.Timestamptz(3)
+  handoverAckedByMembershipId String?     @map("handover_acked_by_membership_id") @db.Uuid
+  handoverAckedByAccountId    String?     @map("handover_acked_by_account_id") @db.Uuid
+  handoverAckedByNameSnapshot String?     @map("handover_acked_by_name_snapshot")
+  promotedSopId               String?     @map("promoted_sop_id") @db.Uuid
+  createdAt                   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  category                    TagCategory @relation("MemoCardCategory", fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  actionItem                  ActionItem? @relation("MemoCardActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  memo                        VoiceMemo   @relation("MemoCardMemo", fields: [tenantId, memoId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  promotedSop                 ActionItem? @relation("MemoCardPromotedSop", fields: [tenantId, promotedSopId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  handoverAckedBy BusinessProfile? @relation("MemoCardHandoverAckedBy", fields: [tenantId, handoverAckedByMembershipId, handoverAckedByAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
   @@index([tenantId, memoId])
@@ -376,38 +369,54 @@ model MemoCard {
 }
 
 model InspectionSession {
-  revision               BigInt              @default(0)
-  id                     String              @id @default(uuid()) @db.Uuid
-  tenantId               String              @map("tenant_id") @db.VarChar(64)
-  clientMsgId            String              @map("client_msg_id")
-  storeId                String              @map("store_id") @db.Uuid
-  storeLifecycleSnapshot StoreLifecycleStage @map("store_lifecycle_snapshot")
-  imageUrls              Json                @default("[]") @map("image_urls") @db.JsonB
-  aiRetryCount           Int                 @default(0) @map("ai_retry_count")
-  aiBatchStartedAt       DateTime            @default(now()) @map("ai_batch_started_at") @db.Timestamptz(3)
-  aiExecutionStartedAt   DateTime?           @map("ai_execution_started_at") @db.Timestamptz(3)
-  aiAttemptCount         Int                 @default(0) @map("ai_attempt_count")
-  aiErrorMsg             String?             @map("ai_error_msg")
-  supervisorUserId       String              @map("supervisor_user_id")
-  supervisorNameSnapshot String              @map("supervisor_name_snapshot")
+  revision                BigInt              @default(0)
+  id                      String              @id @default(uuid()) @db.Uuid
+  tenantId                String              @map("tenant_id") @db.VarChar(64)
+  clientMsgId             String              @map("client_msg_id")
+  storeId                 String              @map("store_id") @db.Uuid
+  storeLifecycleSnapshot  StoreLifecycleStage @map("store_lifecycle_snapshot")
+  imageUrls               Json                @default("[]") @map("image_urls") @db.JsonB
+  aiRetryCount            Int                 @default(0) @map("ai_retry_count")
+  aiBatchStartedAt        DateTime            @default(now()) @map("ai_batch_started_at") @db.Timestamptz(3)
+  aiExecutionStartedAt    DateTime?           @map("ai_execution_started_at") @db.Timestamptz(3)
+  aiAttemptCount          Int                 @default(0) @map("ai_attempt_count")
+  aiErrorMsg              String?             @map("ai_error_msg")
+  supervisorMembershipId  String              @map("supervisor_membership_id") @db.Uuid
+  supervisorAccountId     String              @map("supervisor_account_id") @db.Uuid
+  supervisorNameSnapshot  String              @map("supervisor_name_snapshot")
   /// 首次提交的方式（可为空）与提交人，独立于 AI 回填及后续交接。
-  submittedInspectMode   InspectMode?        @map("submitted_inspect_mode")
-  submittedByUserId      String              @map("submitted_by_user_id")
-  inspectMode            InspectMode?        @map("inspect_mode")
-  rawText                String              @map("raw_text")
-  aiStatus               InspectionStatus    @default(PROCESSING) @map("ai_status")
-  confirmedAt            DateTime?           @map("confirmed_at") @db.Timestamptz(3)
-  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  store                  Store               @relation("InspectionSessionStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  cards                  InspectionCard[]    @relation("InspectionCardSession")
-  updatedAt              DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submittedInspectMode    InspectMode?        @map("submitted_inspect_mode")
+  submittedByMembershipId String              @map("submitted_by_membership_id") @db.Uuid
+  submittedByAccountId    String              @map("submitted_by_account_id") @db.Uuid
+  submittedByNameSnapshot String              @map("submitted_by_name_snapshot")
+  inspectMode             InspectMode?        @map("inspect_mode")
+  rawText                 String              @map("raw_text")
+  aiStatus                InspectionStatus    @default(PROCESSING) @map("ai_status")
+  confirmedAt             DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  createdAt               DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  store                   Store               @relation("InspectionSessionStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  cards                   InspectionCard[]    @relation("InspectionCardSession")
+  updatedAt               DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supervisor          BusinessProfile      @relation("InspectionSessionSupervisor", fields: [tenantId, supervisorMembershipId, supervisorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy         BusinessProfile      @relation("InspectionSessionSubmittedBy", fields: [tenantId, submittedByMembershipId, submittedByAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  aiRoleId            String               @map("ai_role_id") @db.Uuid
+  aiGrantId           String               @map("ai_grant_id") @db.Uuid
+  aiOperation         String               @map("ai_operation")
+  aiActorMembershipId String               @map("ai_actor_membership_id") @db.Uuid
+  aiActorAccountId    String               @map("ai_actor_account_id") @db.Uuid
+  aiActorNameSnapshot String               @map("ai_actor_name_snapshot")
+  aiRole              RoleDefinition       @relation("InspectionSessionAiRole", fields: [tenantId, aiRoleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  aiGrant             MemberGrant          @relation("InspectionSessionAiGrant", fields: [tenantId, aiGrantId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  aiPermission        PermissionDefinition @relation("InspectionSessionAiPermission", fields: [tenantId, aiOperation], references: [tenantId, code], onDelete: Restrict, onUpdate: Restrict)
+  aiActor             BusinessProfile      @relation("InspectionSessionAiActor", fields: [tenantId, aiActorMembershipId, aiActorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
   @@unique([tenantId, clientMsgId])
   @@index([tenantId, aiStatus, updatedAt])
   @@index([tenantId, aiStatus, aiBatchStartedAt])
   @@index([tenantId, aiStatus, aiExecutionStartedAt])
-  @@index([tenantId, supervisorUserId, aiStatus])
+  @@index([tenantId, supervisorMembershipId, aiStatus, storeId])
   @@index([tenantId, storeId, createdAt])
   @@map("inspection_sessions")
 }
@@ -425,7 +434,8 @@ model InspectionCard {
   sessionId            String                 @map("session_id") @db.Uuid
   generateAction       Boolean                @default(false) @map("generate_action")
   suggestedActionType  ActionItemType?        @map("suggested_action_type")
-  assigneeUserId       String?                @map("assignee_user_id")
+  assigneeMembershipId String?                @map("assignee_membership_id") @db.Uuid
+  assigneeAccountId    String?                @map("assignee_account_id") @db.Uuid
   assigneeNameSnapshot String?                @map("assignee_name_snapshot")
   deadlineAt           DateTime?              @map("deadline_at") @db.Timestamptz(3)
   evidenceImageUrls    Json                   @default("[]") @map("evidence_image_urls") @db.JsonB
@@ -436,6 +446,9 @@ model InspectionCard {
   session              InspectionSession      @relation("InspectionCardSession", fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   targets              InspectionCardTarget[] @relation("InspectionCardTargetCard")
 
+  assignee       BusinessProfile? @relation("InspectionCardAssignee", fields: [tenantId, assigneeMembershipId, assigneeAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  assigneeOrigin String?          @map("assignee_origin")
+
   @@unique([tenantId, id])
   @@index([tenantId, sessionId, cardStatus])
   @@index([tenantId, categoryId, riskLevel])
@@ -443,22 +456,25 @@ model InspectionCard {
 }
 
 model InspectionCardTarget {
-  id               String         @id @default(uuid()) @db.Uuid
-  tenantId         String         @map("tenant_id") @db.VarChar(64)
-  cardId           String         @map("card_id") @db.Uuid
-  userId           String         @map("user_id")
-  userNameSnapshot String         @map("user_name_snapshot")
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  card             InspectionCard @relation("InspectionCardTargetCard", fields: [tenantId, cardId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.VarChar(64)
+  cardId       String         @map("card_id") @db.Uuid
+  membershipId String         @map("membership_id") @db.Uuid
+  accountId    String         @map("account_id") @db.Uuid
+  nameSnapshot String         @map("name_snapshot")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  card         InspectionCard @relation("InspectionCardTargetCard", fields: [tenantId, cardId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  recipient BusinessProfile @relation("InspectionCardTargetRecipient", fields: [tenantId, membershipId, accountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
-  @@unique([tenantId, cardId, userId])
-  @@index([tenantId, userId])
+  @@unique([tenantId, cardId, membershipId])
+  @@index([tenantId, membershipId])
   @@map("inspection_card_targets")
 }
 
 model ActionItem {
-  revision               BigInt              @default(0)
+  revision              BigInt           @default(0)
   id                    String           @id @default(uuid()) @db.Uuid
   tenantId              String           @map("tenant_id") @db.VarChar(64)
   /// 仅独立新建行动计划使用。请求重试沿用同一标识，摘要仅供同键重放核对。
@@ -475,11 +491,14 @@ model ActionItem {
   title                 String
   description           String
   evidenceImageUrls     Json             @default("[]") @map("evidence_image_urls") @db.JsonB
-  creatorUserId         String           @map("creator_user_id")
+  creatorMembershipId   String           @map("creator_membership_id") @db.Uuid
+  creatorAccountId      String           @map("creator_account_id") @db.Uuid
   creatorNameSnapshot   String           @map("creator_name_snapshot")
-  assigneeUserId        String           @map("assignee_user_id")
+  assigneeMembershipId  String           @map("assignee_membership_id") @db.Uuid
+  assigneeAccountId     String           @map("assignee_account_id") @db.Uuid
   assigneeNameSnapshot  String           @map("assignee_name_snapshot")
-  reviewerUserId        String           @map("reviewer_user_id")
+  reviewerMembershipId  String           @map("reviewer_membership_id") @db.Uuid
+  reviewerAccountId     String           @map("reviewer_account_id") @db.Uuid
   reviewerNameSnapshot  String           @map("reviewer_name_snapshot")
   originalDeadlineAt    DateTime?        @map("original_deadline_at") @db.Timestamptz(3)
   deadlineAt            DateTime?        @map("deadline_at") @db.Timestamptz(3)
@@ -499,11 +518,17 @@ model ActionItem {
   promotedActions       ActionItem[]     @relation("ActionItemPromotedSop")
   logs                  ActionItemLog[]  @relation("ActionItemLogActionItem")
 
+  creator  BusinessProfile @relation("ActionItemCreator", fields: [tenantId, creatorMembershipId, creatorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  assignee BusinessProfile @relation("ActionItemAssignee", fields: [tenantId, assigneeMembershipId, assigneeAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+  reviewer BusinessProfile @relation("ActionItemReviewer", fields: [tenantId, reviewerMembershipId, reviewerAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([tenantId, id])
-  @@unique([tenantId, creatorUserId, clientMsgId], map: "action_create_request")
+  @@unique([tenantId, creatorMembershipId, clientMsgId], map: "action_create_request")
+  @@index([tenantId, storeId, reviewerMembershipId, status])
+  @@index([tenantId, storeId, assigneeMembershipId, status])
   @@index([tenantId, storeId, status, deadlineAt])
-  @@index([tenantId, assigneeUserId, status, deadlineAt])
-  @@index([tenantId, reviewerUserId, status, deadlineAt])
+  @@index([tenantId, assigneeMembershipId, status, deadlineAt])
+  @@index([tenantId, reviewerMembershipId, status, deadlineAt])
   @@index([tenantId, status, deadlineAt])
   @@index([tenantId, sourceType, sourceId])
   @@index([tenantId, promotedSopId])
@@ -515,7 +540,8 @@ model ActionItemLog {
   tenantId             String     @map("tenant_id") @db.VarChar(64)
   actionItemId         String     @map("action_item_id") @db.Uuid
   logType              LogType    @map("log_type")
-  operatorUserId       String     @map("operator_user_id")
+  operatorMembershipId String     @map("operator_membership_id") @db.Uuid
+  operatorAccountId    String     @map("operator_account_id") @db.Uuid
   operatorNameSnapshot String     @map("operator_name_snapshot")
   contentText          String     @map("content_text")
   imageUrls            Json       @default("[]") @map("image_urls") @db.JsonB
@@ -523,30 +549,37 @@ model ActionItemLog {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   actionItem           ActionItem @relation("ActionItemLogActionItem", fields: [tenantId, actionItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
+  operator BusinessProfile @relation("ActionItemLogOperator", fields: [tenantId, operatorMembershipId, operatorAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([tenantId, id])
   @@index([tenantId, actionItemId, createdAt])
   @@map("action_item_logs")
 }
 
 model NotificationLog {
-  id         String    @id @default(uuid()) @db.Uuid
-  tenantId   String    @map("tenant_id") @db.VarChar(64)
-  userId     String    @map("user_id")
-  channel    Channel
-  scene      Scene
-  bizType    Biz       @map("biz_type")
-  bizId      String    @map("biz_id") @db.Uuid
-  bizDate    DateTime  @map("biz_date") @db.Date
-  title      String
-  isRead     Boolean   @default(false) @map("is_read")
-  sendStatus Delivery  @default(PENDING) @map("send_status")
-  errorMsg   String?   @map("error_msg")
-  sentAt     DateTime? @map("sent_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.VarChar(64)
+  membershipId String    @map("membership_id") @db.Uuid
+  accountId    String    @map("account_id") @db.Uuid
+  nameSnapshot String    @map("name_snapshot")
+  channel      Channel
+  scene        Scene
+  bizType      Biz       @map("biz_type")
+  bizId        String    @map("biz_id") @db.Uuid
+  bizDate      DateTime  @map("biz_date") @db.Date
+  title        String
+  isRead       Boolean   @default(false) @map("is_read")
+  sendStatus   Delivery  @default(PENDING) @map("send_status")
+  errorMsg     String?   @map("error_msg")
+  sentAt       DateTime? @map("sent_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  recipient BusinessProfile @relation("NotificationLogRecipient", fields: [tenantId, membershipId, accountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
-  @@unique([tenantId, userId, channel, scene, bizId, bizDate])
-  @@index([tenantId, userId, channel, isRead, createdAt])
+  @@unique([tenantId, membershipId, channel, scene, bizId, bizDate])
+  @@index([tenantId, channel, sendStatus, createdAt])
+  @@index([tenantId, membershipId, channel, isRead, createdAt])
   @@map("notification_logs")
 }
 
@@ -563,4 +596,289 @@ model TenantRule {
 
   @@unique([tenantId])
   @@map("tenant_rules")
+}
+
+model TenantAuthz {
+  tenantId    String   @map("tenant_id") @db.VarChar(64)
+  version     BigInt   @default(1)
+  seedVersion Int      @default(0) @map("seed_version")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  businessProfiles      BusinessProfile[]      @relation("BusinessProfileTenant")
+  invitationReceipts    InvitationReceipt[]    @relation("InvitationReceiptTenant")
+  permissionDefinitions PermissionDefinition[] @relation("PermissionDefinitionTenant")
+  roleDefinitions       RoleDefinition[]       @relation("RoleDefinitionTenant")
+  rolePermissions       RolePermission[]       @relation("RolePermissionTenant")
+  memberGrants          MemberGrant[]          @relation("MemberGrantTenant")
+  grantScopes           GrantScope[]           @relation("GrantScopeTenant")
+  delegatedRoles        DelegatedRole[]        @relation("DelegatedRoleTenant")
+  delegatedPermissions  DelegatedPermission[]  @relation("DelegatedPermissionTenant")
+  roleSessions          RoleSession[]          @relation("RoleSessionTenant")
+  storeDefaults         StoreDefault[]         @relation("StoreDefaultTenant")
+  departures            Departure[]            @relation("DepartureTenant")
+
+  @@id([tenantId])
+  @@map("tenant_authz")
+}
+
+model BusinessProfile {
+  tenantId              String    @map("tenant_id") @db.VarChar(64)
+  membershipId          String    @map("membership_id") @db.Uuid
+  accountId             String    @map("account_id") @db.Uuid
+  nameSnapshot          String    @map("name_snapshot")
+  accessStatus          String    @map("access_status")
+  removedAt             DateTime? @map("removed_at") @db.Timestamptz(3)
+  lastMembershipVersion BigInt    @default(1) @map("last_membership_version")
+  lastAdminVersion      BigInt    @default(1) @map("last_admin_version")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant                        TenantAuthz            @relation("BusinessProfileTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  invitationReceipts            InvitationReceipt[]    @relation("InvitationReceiptProfile")
+  memberGrants                  MemberGrant[]          @relation("MemberGrantProfile")
+  roleSessions                  RoleSession[]          @relation("RoleSessionProfile")
+  departure                     Departure?             @relation("DepartureProfile")
+  assigneeDefaults              StoreDefault[]         @relation("StoreDefaultAssignee")
+  reviewerDefaults              StoreDefault[]         @relation("StoreDefaultReviewer")
+  startedDepartures             Departure[]            @relation("DepartureStartedByProfile")
+  completedDepartures           Departure[]            @relation("DepartureCompletedByProfile")
+  operatorSystemAuditLogs       SystemAuditLog[]       @relation("SystemAuditLogOperator")
+  creatorVoiceMemos             VoiceMemo[]            @relation("VoiceMemoCreator")
+  handoverTargetVoiceMemos      VoiceMemo[]            @relation("VoiceMemoHandoverTarget")
+  handoverAckedByMemoCards      MemoCard[]             @relation("MemoCardHandoverAckedBy")
+  supervisorInspectionSessions  InspectionSession[]    @relation("InspectionSessionSupervisor")
+  submittedByInspectionSessions InspectionSession[]    @relation("InspectionSessionSubmittedBy")
+  assigneeInspectionCards       InspectionCard[]       @relation("InspectionCardAssignee")
+  creatorActionItems            ActionItem[]           @relation("ActionItemCreator")
+  assigneeActionItems           ActionItem[]           @relation("ActionItemAssignee")
+  reviewerActionItems           ActionItem[]           @relation("ActionItemReviewer")
+  operatorActionItemLogs        ActionItemLog[]        @relation("ActionItemLogOperator")
+  receivedNotificationLogs      NotificationLog[]      @relation("NotificationLogRecipient")
+  receivedInspectionCardTargets InspectionCardTarget[] @relation("InspectionCardTargetRecipient")
+  aiActorVoiceMemos             VoiceMemo[]            @relation("VoiceMemoAiActor")
+  aiActorInspectionSessions     InspectionSession[]    @relation("InspectionSessionAiActor")
+  targetAuditLogs               SystemAuditLog[]       @relation("SystemAuditLogTarget")
+
+  @@id([tenantId, membershipId])
+  @@unique([tenantId, membershipId, accountId])
+  @@index([tenantId, nameSnapshot])
+  @@index([tenantId, accountId, createdAt])
+  @@map("business_profiles")
+}
+
+model InvitationReceipt {
+  tenantId     String    @map("tenant_id") @db.VarChar(64)
+  membershipId String    @map("membership_id") @db.Uuid
+  accountId    String    @map("account_id") @db.Uuid
+  invitationId String    @map("invitation_id") @db.Uuid
+  grantedAt    DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  tenant  TenantAuthz     @relation("InvitationReceiptTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  profile BusinessProfile @relation("InvitationReceiptProfile", fields: [tenantId, membershipId, accountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, membershipId, invitationId])
+  @@unique([tenantId, invitationId])
+  @@map("invitation_receipts")
+}
+
+model PermissionDefinition {
+  tenantId     String   @map("tenant_id") @db.VarChar(64)
+  code         String
+  name         String
+  module       String
+  clients      String[]
+  scopeKind    String   @map("scope_kind")
+  configurable Boolean
+
+  tenant               TenantAuthz           @relation("PermissionDefinitionTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  rolePermissions      RolePermission[]      @relation("RolePermissionPermission")
+  delegatedPermissions DelegatedPermission[] @relation("DelegatedPermissionPermission")
+  voiceMemos           VoiceMemo[]           @relation("VoiceMemoAiPermission")
+  inspectionSessions   InspectionSession[]   @relation("InspectionSessionAiPermission")
+
+  @@id([tenantId, code])
+  @@index([tenantId, module, code])
+  @@map("permission_definitions")
+}
+
+model RoleDefinition {
+  tenantId    String    @map("tenant_id") @db.VarChar(64)
+  id          String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind        String
+  builtinCode String?   @map("builtin_code")
+  name        String
+  status      String
+  revision    BigInt    @default(1)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant                       TenantAuthz           @relation("RoleDefinitionTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  rolePermissions              RolePermission[]      @relation("RolePermissionRole")
+  memberGrants                 MemberGrant[]         @relation("MemberGrantRole")
+  roleSessions                 RoleSession[]         @relation("RoleSessionRole")
+  outgoingDelegatedRoles       DelegatedRole[]       @relation("DelegatedRoleSourceRole")
+  outgoingDelegatedPermissions DelegatedPermission[] @relation("DelegatedPermissionSourceRole")
+  incomingDelegatedRoles       DelegatedRole[]       @relation("DelegatedRoleTargetRole")
+  voiceMemos                   VoiceMemo[]           @relation("VoiceMemoAiRole")
+  inspectionSessions           InspectionSession[]   @relation("InspectionSessionAiRole")
+  systemAuditLogs              SystemAuditLog[]      @relation("SystemAuditLogRole")
+
+  @@id([tenantId, id])
+  @@unique([tenantId, builtinCode])
+  @@index([tenantId, status, kind])
+  @@map("role_definitions")
+}
+
+model RolePermission {
+  tenantId       String @map("tenant_id") @db.VarChar(64)
+  roleId         String @map("role_id") @db.Uuid
+  permissionCode String @map("permission_code")
+
+  tenant     TenantAuthz          @relation("RolePermissionTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  permission PermissionDefinition @relation("RolePermissionPermission", fields: [tenantId, permissionCode], references: [tenantId, code], onDelete: Restrict, onUpdate: Restrict)
+  role       RoleDefinition       @relation("RolePermissionRole", fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, roleId, permissionCode])
+  @@index([tenantId, permissionCode, roleId])
+  @@map("role_permissions")
+}
+
+model MemberGrant {
+  tenantId     String    @map("tenant_id") @db.VarChar(64)
+  id           String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  membershipId String    @map("membership_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  status       String
+  revision     BigInt    @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  tenant             TenantAuthz         @relation("MemberGrantTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  role               RoleDefinition      @relation("MemberGrantRole", fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  profile            BusinessProfile     @relation("MemberGrantProfile", fields: [tenantId, membershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+  grantScopes        GrantScope[]        @relation("GrantScopeGrant")
+  roleSessions       RoleSession[]       @relation("RoleSessionGrant")
+  voiceMemos         VoiceMemo[]         @relation("VoiceMemoAiGrant")
+  inspectionSessions InspectionSession[] @relation("InspectionSessionAiGrant")
+
+  @@id([tenantId, id])
+  @@index([tenantId, roleId, status, membershipId])
+  @@map("member_grants")
+}
+
+model GrantScope {
+  tenantId String  @map("tenant_id") @db.VarChar(64)
+  id       String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  grantId  String  @map("grant_id") @db.Uuid
+  purpose  String
+  kind     String
+  regionId String? @map("region_id") @db.Uuid
+  storeId  String? @map("store_id") @db.Uuid
+
+  tenant TenantAuthz @relation("GrantScopeTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  grant  MemberGrant @relation("GrantScopeGrant", fields: [tenantId, grantId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  region Region?     @relation("GrantScopeRegion", fields: [tenantId, regionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  store  Store?      @relation("GrantScopeStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, storeId, grantId])
+  @@index([tenantId, regionId, grantId])
+  @@map("grant_scopes")
+}
+
+model DelegatedRole {
+  tenantId     String @map("tenant_id") @db.VarChar(64)
+  sourceRoleId String @map("source_role_id") @db.Uuid
+  targetRoleId String @map("target_role_id") @db.Uuid
+  kind         String
+
+  tenant     TenantAuthz    @relation("DelegatedRoleTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  sourceRole RoleDefinition @relation("DelegatedRoleSourceRole", fields: [tenantId, sourceRoleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targetRole RoleDefinition @relation("DelegatedRoleTargetRole", fields: [tenantId, targetRoleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, sourceRoleId, kind, targetRoleId])
+  @@index([tenantId, targetRoleId, kind])
+  @@map("delegated_roles")
+}
+
+model DelegatedPermission {
+  tenantId       String @map("tenant_id") @db.VarChar(64)
+  sourceRoleId   String @map("source_role_id") @db.Uuid
+  permissionCode String @map("permission_code")
+
+  tenant     TenantAuthz          @relation("DelegatedPermissionTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  permission PermissionDefinition @relation("DelegatedPermissionPermission", fields: [tenantId, permissionCode], references: [tenantId, code], onDelete: Restrict, onUpdate: Restrict)
+  sourceRole RoleDefinition       @relation("DelegatedPermissionSourceRole", fields: [tenantId, sourceRoleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, sourceRoleId, permissionCode])
+  @@index([tenantId, permissionCode])
+  @@map("delegated_permissions")
+}
+
+model RoleSession {
+  tenantId       String    @map("tenant_id") @db.VarChar(64)
+  clientId       String    @map("client_id")
+  sessionRef     String    @map("session_ref") @db.Char(64)
+  membershipId   String    @map("membership_id") @db.Uuid
+  roleId         String?   @map("role_id") @db.Uuid
+  grantId        String?   @map("grant_id") @db.Uuid
+  contextVersion BigInt    @default(1) @map("context_version")
+  authzVersion   BigInt    @default(1) @map("authz_version")
+  adminVersion   BigInt    @default(1) @map("admin_version")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz(3)
+
+  tenant  TenantAuthz     @relation("RoleSessionTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  role    RoleDefinition? @relation("RoleSessionRole", fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  profile BusinessProfile @relation("RoleSessionProfile", fields: [tenantId, membershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+  grant   MemberGrant?    @relation("RoleSessionGrant", fields: [tenantId, grantId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, clientId, sessionRef])
+  @@index([tenantId, expiresAt])
+  @@index([tenantId, membershipId, closedAt])
+  @@map("role_sessions")
+}
+
+model StoreDefault {
+  tenantId             String  @map("tenant_id") @db.VarChar(64)
+  storeId              String  @map("store_id") @db.Uuid
+  assigneeMembershipId String? @map("assignee_membership_id") @db.Uuid
+  reviewerMembershipId String? @map("reviewer_membership_id") @db.Uuid
+  assigneeNameSnapshot String? @map("assignee_name_snapshot")
+  reviewerNameSnapshot String? @map("reviewer_name_snapshot")
+  revision             BigInt  @default(1)
+
+  tenant   TenantAuthz      @relation("StoreDefaultTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  store    Store            @relation("StoreDefaultStore", fields: [tenantId, storeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignee BusinessProfile? @relation("StoreDefaultAssignee", fields: [tenantId, assigneeMembershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+  reviewer BusinessProfile? @relation("StoreDefaultReviewer", fields: [tenantId, reviewerMembershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, storeId])
+  @@index([tenantId, reviewerMembershipId, storeId])
+  @@index([tenantId, assigneeMembershipId, storeId])
+  @@map("store_defaults")
+}
+
+model Departure {
+  tenantId     String    @map("tenant_id") @db.VarChar(64)
+  id           String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  membershipId String    @map("membership_id") @db.Uuid
+  mode         String
+  status       String
+  revision     BigInt    @default(1)
+  startedBy    String    @map("started_by") @db.Uuid
+  startedAt    DateTime  @map("started_at") @db.Timestamptz(3)
+  completedBy  String?   @map("completed_by") @db.Uuid
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
+  result       Json?     @db.JsonB
+
+  tenant             TenantAuthz      @relation("DepartureTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  profile            BusinessProfile  @relation("DepartureProfile", fields: [tenantId, membershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+  startedByProfile   BusinessProfile  @relation("DepartureStartedByProfile", fields: [tenantId, startedBy], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+  completedByProfile BusinessProfile? @relation("DepartureCompletedByProfile", fields: [tenantId, completedBy], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, membershipId])
+  @@index([tenantId, status, startedAt])
+  @@map("departures")
 }

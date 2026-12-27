@@ -1,15 +1,23 @@
-# Store Copilot · M0 契约基线 0.1.20
+# Store Copilot · 契约基线 0.1.21
 
-2026-12-25 项目内冻结。以本目录作为联调输入，未部署业务接口或修改运行库。IAM 以当前小程序、仓库登录契约和 IAM POC 为准，尚未获得底座 V1 联签。微信进度见[审核台账](../wechat-review.md)。
+> **2026-12-27 · M3-S01**　存储契约已切换到[唯一空库基线](../../server/prisma/README.md)，按租户和本次任职建档，业务人员引用同时核对账号。以下历史升级路径和旧授权说明不适用于本次隔离构建。HTTP 契约仍为 0.1.21，未适配的路由不注册。IAM 跨仓比对和原指纹差异按[09 K 组](../iam-store-rbac/09-test-plan.md)单列至 M4-S01。
+
+2026-12-25 项目内冻结。以本目录作为联调输入，未部署业务接口或修改运行库。IAM 采用已确认 V1 公共契约，环境联验独立记录。微信进度见[审核台账](../wechat-review.md)。
 
 | 文件 | 使用方式 |
 | --- | --- |
-| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，6 个操作，独立响应格式 |
+| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，1.0.0 子集，15 个操作，独立响应格式 |
 | [openapi.yaml](openapi.yaml) | 业务服务根地址，70 个操作，路径含 /api/v1。未在计划中命名的路径、字段及 HTTP 200 成功码为项目约定 |
-| [schema.prisma](schema.prisma) | PostgreSQL 数据模型，16 张核心表、租户规则及现有审计表。M1 合入 server 前对已部署库先做增量 diff |
+| [schema.prisma](schema.prisma) | PostgreSQL 数据模型，业务表、建档与邀请记录、租户规则及审计表。仅在已确认的独立空库部署 |
 | [constraints.sql](constraints.sql) | 随初始迁移执行一次，包含部分唯一索引、检查约束和不可变字段触发器 |
-| [seed.sql](seed.sql) | 按租户初始化字典和阈值，不创建虚构员工、组织或凭证 |
+| [seed.sql](seed.sql) | 按租户初始化目录、内置角色、权限边、字典和阈值，零成员授权 |
 | [test.sql](test.sql) | 仅用于空白临时库，含两租户样本和反例测试 |
+
+## 0.1.21 IAM V1 业务适配
+
+- 参见 [部署、分工与接口说明](../iam-integration.md) 和 [微信契约](../微信小程序登录请求响应契约.md)。覆盖 0.1.2 的令牌格式和旧多租户登录约定。业务 /me 增加 client_id、session_ref。BFF 和 IAM 的本人候选接口均不授予任何本地权限。
+- 先执行增量迁移 202612250003_iam_profiles。按租户和账号建档，邀请基础资格按租户、账号和邀请 ID 去重，已有门店、角色、管理权限仍在每次业务访问时独立核对。
+- [V1 正反例](test_iam_v1.py)验证接入子集和相邻仓库的一致性。环境证书及微信等真实链路单独验收。
 
 ## 0.1.20 站内消息和微信投递（M3-S06）
 
@@ -229,20 +237,18 @@ GET /api/v1/memo-cards/{id}/action-options 只返回当前卡片所属门店有�
 
 ## 登录、切换及鉴权
 
-1. 小程序请求 IAM 时只使用一个 /api 前缀。新 wx.login code 调 login，未绑定时先说明用途，用户同意后取 phone_code 和另一个全新登录 code 调 bind。拒绝即停止。两个请求均不带旧 AT。禁止客户端传手机号、微信标识、账号或密钥，响应 no-store。不得记录令牌和一次性凭证。
-2. IAM 校验绑定、在职成员及产品订阅。单租户直进，多租户返回非空候选，绑定已持久化。选择后用新 code 和 tenant_id 再调 login。仅 SUCCESS 保存 AT/RT。未登记或无权提示联系管理员。业务端再查 /me 和每次请求的有效门店或管辖范围，无绑定拒绝业务访问。IAM 成员资格不授予门店权限。
-3. 小程序主动切换用新 code 和目标 tenant_id 重新登录，成功后原子替换身份并清空旧租户缓存、隔离草稿、重载角色。失败保留原上下文。刷新串行执行，返回无 status 的令牌对。Web 使用授权码、PKCE S256 和 BFF，机密客户端 Basic 切换仅在后端进行。底座 V1 若启用自动选租户、tenant_fallback 或不同 client_type，先升级契约再切换。
-4. 通过远程 JWKS 校验 RS256 签名，并核对 iss、exp、aud 包含配置产品、sub（global_account_id）、tenant_id、sid、client_id、client_type（WEB/WX_MINI）。按下表只读 MGET 一次。非 ACTIVE、版本不等、到期即拒绝，明确拒绝优先于其他键缺失。
+1. 使用 IAM 选定的租户。业务 /me 允许空角色及空门店，仍需逐操作核验业务权限。Web 采用授权码、一次性 state、nonce、PKCE S256 和服务端 ID Token 核验。两端查询本人候选后以 Bearer 换取目标租户独立会话。
+2. 通过远程 JWKS 校验 RS256、kid、iss、jti、iat、exp、可选 nbf、唯一产品数组 aud、sub、tenant_id、sid、登记 client_id 和 WEB / WECHAT_MINI。按下表执行独立只读 MGET。
 
 | 顺序 | Redis 键，花括号表示替换参数 | 校验 |
 | --- | --- | --- |
 | 1 | iam:account:ver:{sub} | version = account_token_version |
 | 2 | iam:tenant:{tenant_id} | version = tenant_version |
 | 3 | iam:membership:{sub}:{tenant_id} | version = membership_version |
-| 4 | iam:entitlement:{tenant_id}:{productCode} | version = entitlement_version，expiresAt 显式 null 或未来秒值 |
+| 4 | iam:entitlement:{tenant_id}:{productCode} | version = entitlement_version，startsAt 已到，expiresAt 显式 null 或未来秒值 |
 | 5 | iam:session:state:{sid} | idleExpiresAt 与 absoluteExpiresAt 均晚于当前 epoch 秒 |
 
-版本均为正整数。缺失、损坏或 Redis 故障经内部令牌请求 auth-state，不透传用户 AT，重新校验全部状态。404 或撤销返回 401。双故障或回源不完整返回 503，业务错误码 50003，details.reason 为 AUTH_STATE_UNAVAILABLE。回源连接与读取预算、Outbox 撤销传播窗口待底座确认，不承诺未实测的时延。
+版本均为正安全整数。先拒绝可见 BLOCKED（503），再拒绝 REVOKED（401）。缺失、损坏或 Redis 故障经内网 mTLS 合并在途回源，不透传用户 AT，各自重验全部状态。仅明确的 404 AUTH_CONTEXT_NOT_FOUND 按撤销返回 401。订阅不可用返回 403。双故障或回源不完整返回 503，业务错误码 50003，details.reason 为 AUTH_STATE_UNAVAILABLE。回源连接与读取预算、Outbox 撤销传播窗口待底座确认，不承诺未实测的时延。
 
 ## 业务与持久化规则
 
@@ -286,17 +292,17 @@ GET /api/v1/memo-cards/{id}/action-options 只返回当前卡片所属门店有�
 
 ## 验证与变更
 
-在仓库根目录使用 server 已安装的 Prisma 6。DATABASE_URL 只指向可丢弃的空白测试库。test.sql 内部会执行 Seed，不在业务库运行。
+在仓库根目录使用 server 已安装的 Prisma 6。DATABASE_URL 只指向可丢弃的空白测试库。test.sql 内部会执行隔离夹具，需按[空库说明](../../server/prisma/README.md)预置不可登录的 store_seed_owner 和受限运行账号 rbac_runtime。K 组与空库验证分开执行，记录已有指纹和跨仓差异。
 
 ```sh
 set -e
 shasum -a 256 -c docs/contracts/SHA256SUMS
 uv run --with openapi-spec-validator python -m openapi_spec_validator docs/contracts/base-platform.yaml docs/contracts/openapi.yaml
-uv run --with openapi-spec-validator python docs/contracts/test_contracts.py
+uv run --with openapi-spec-validator python -m unittest discover -s docs/contracts
 server/node_modules/.bin/prisma validate --schema docs/contracts/schema.prisma
 ddl=$(mktemp)
 server/node_modules/.bin/prisma migrate diff --from-empty --to-schema-datamodel docs/contracts/schema.prisma --script > "$ddl"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$ddl" -f docs/contracts/constraints.sql -f docs/contracts/test.sql
 ```
 
-完成迁移后单租户初始化使用 `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f docs/contracts/seed.sql`。变更时同步版本、兼容性说明、测试和 SHA256SUMS。删除字段、收窄枚举、调整认证流程或唯一键需先协调消费者及迁移顺序。
+M3-S02 已接入[固定版本初始化](../../server/prisma/README.md)，seed.sql 仅接受租户标识。变更时同步版本、兼容性说明、测试和 SHA256SUMS。删除字段、收窄枚举、调整认证流程或唯一键需先协调消费者及迁移顺序。

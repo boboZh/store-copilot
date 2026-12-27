@@ -15,7 +15,7 @@ export const appConfig = {
     /\/+$/,
     '',
   ),
-  clientId: 'store-copilot-mini',
+  clientId: import.meta.env.VITE_IAM_CLIENT_ID || '',
   testPhoneEnabled: import.meta.env.DEV && import.meta.env.VITE_TEST_PHONE_ENABLED === 'true',
   voicePocUrl: import.meta.env.DEV ? import.meta.env.VITE_VOICE_POC_WS_URL || '' : '',
   voicePocToken: import.meta.env.DEV ? import.meta.env.VITE_VOICE_POC_TOKEN || '' : '',

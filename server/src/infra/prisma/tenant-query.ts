@@ -10,7 +10,6 @@ const relations = new Map(
 );
 // These references cannot use a composite foreign key because their target table varies.
 const referenceFields = new Map([
-  ['SupervisorScope', ['scopeType', 'scopeId']],
   ['BizTagRelation', ['bizType', 'bizId']],
   ['NotificationLog', ['bizType', 'bizId']],
   ['ActionItem', ['sourceType', 'sourceId']],

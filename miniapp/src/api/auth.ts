@@ -1,19 +1,22 @@
 import { appConfig } from '@/config';
 import { send } from '@/utils/transport';
+import { RequestError } from '@/types/api';
 
 export interface Tenant {
   tenant_id: string;
   tenant_name: string;
 }
-
 export interface WechatSession {
   access_token: string;
   refresh_token: string;
   token_type: 'Bearer';
   expires_in: number;
-  scope: string;
+  tenant_id: string;
+  tenant_fallback: boolean;
+  scope?: string;
 }
 
+// Page states are local. The public IAM endpoints return a plain token pair.
 export type LoginStep =
   | { status: 'BINDING_REQUIRED' }
   | { status: 'TENANT_SELECTION_REQUIRED'; tenants: Tenant[] }
@@ -22,84 +25,154 @@ export type LoginStep =
 export function validId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }
-
 function validText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
+  return typeof value === 'string' && !!value.trim();
 }
-
 export function validTokens(value: WechatSession): boolean {
   return (
     validText(value?.access_token) &&
     validText(value.refresh_token) &&
-    /^[A-Za-z0-9_-]{43}$/.test(value.refresh_token) &&
     value.token_type === 'Bearer' &&
     Number.isSafeInteger(value.expires_in) &&
     value.expires_in > 0 &&
-    typeof value.scope === 'string'
+    validId(value.tenant_id) &&
+    typeof value.tenant_fallback === 'boolean' &&
+    (value.scope === undefined || validText(value.scope))
   );
 }
-
-function parseStep(result: LoginStep, allowBinding: boolean): LoginStep {
-  if (result?.status === 'SUCCESS' && validTokens(result) && Object.keys(result).length === 6) {
-    return result;
-  }
-  if (allowBinding && result?.status === 'BINDING_REQUIRED' && Object.keys(result).length === 1) {
-    return result;
-  }
-  if (
-    result?.status === 'TENANT_SELECTION_REQUIRED' &&
-    Object.keys(result).length === 2 &&
-    Array.isArray(result.tenants) &&
-    result.tenants.length &&
-    result.tenants.every(
-      (t) => validId(t?.tenant_id) && validText(t.tenant_name) && Object.keys(t).length === 2,
-    )
-  ) {
-    return result;
-  }
-  throw new Error('登录响应异常，请重新登录');
+function parsePair(value: WechatSession) {
+  if (!validTokens(value) || 'status' in value || 'openid' in value)
+    throw new Error('登录响应异常，请重新登录');
+  const { access_token, refresh_token, token_type, expires_in, tenant_id, tenant_fallback, scope } =
+    value;
+  return {
+    access_token,
+    refresh_token,
+    token_type,
+    expires_in,
+    tenant_id,
+    tenant_fallback,
+    ...(scope ? { scope } : {}),
+  };
+}
+function client() {
+  if (!/^cli_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/.test(appConfig.clientId))
+    throw new Error('微信登录客户端未配置，请联系管理员');
+  return appConfig.clientId;
+}
+function iamPost(url: string, data: Record<string, string>, token?: string) {
+  return send<WechatSession>({
+    url,
+    method: 'POST',
+    data,
+    service: 'iam',
+    silentError: true,
+    header: token ? { Authorization: 'Bearer ' + token } : {},
+  });
 }
 
-async function getWechatCode(): Promise<string> {
+let binding: { ticket: string; until: number; client: string } | undefined;
+let attempt = 0;
+export function cancelBinding() {
+  binding = undefined;
+  attempt++;
+}
+
+export async function loginWithWechat(): Promise<LoginStep> {
+  cancelBinding();
+  const current = attempt;
+  const client_id = client();
   const { code } = await uni.login({ provider: 'weixin' });
   if (!validText(code)) throw new Error('微信登录失败，请重试');
-  return code;
+  const until = Date.now() + 300000;
+  try {
+    const pair = parsePair(await iamPost('/auth/wechat/login', { code, client_id }));
+    return { status: 'SUCCESS', ...pair };
+  } catch (error) {
+    if (
+      current !== attempt ||
+      !(error instanceof RequestError) ||
+      error.statusCode !== 409 ||
+      error.code !== 'UNBOUND_EXTERNAL_IDENTITY'
+    )
+      throw error;
+    const details = error.details as { binding_ticket?: string; expires_in?: number };
+    if (!validText(details?.binding_ticket) || details.expires_in !== 300 || until <= Date.now())
+      throw new Error('绑定凭证异常，请重新登录');
+    binding = { ticket: details.binding_ticket, until, client: client_id };
+    return { status: 'BINDING_REQUIRED' };
+  }
 }
-
-function iamPost<T>(url: string, data: Record<string, string>) {
-  return send<T>({ url, method: 'POST', data, service: 'iam', silentError: true });
-}
-
-export async function loginWithWechat(tenantId?: string): Promise<LoginStep> {
-  const code = await getWechatCode();
-  return parseStep(
-    await iamPost('/auth/wechat/login', tenantId ? { code, tenant_id: tenantId } : { code }),
-    true,
+export async function bindPhone(phone_code: string): Promise<LoginStep> {
+  const pending = binding;
+  cancelBinding();
+  if (!validText(phone_code)) throw new Error('获取手机号失败，请重新授权');
+  if (!pending || pending.client !== client() || Date.now() >= pending.until)
+    throw new Error('绑定已过期，请重新登录');
+  const pair = parsePair(
+    await iamPost('/auth/wechat/bind', { binding_ticket: pending.ticket, phone_code }),
   );
+  return { status: 'SUCCESS', ...pair };
 }
 
-export async function bindPhone(phoneCode: string): Promise<LoginStep> {
-  if (!validText(phoneCode)) throw new Error('获取手机号失败，请重新授权');
-  const code = await getWechatCode();
-  if (code === phoneCode) throw new Error('微信凭证异常，请重新授权');
-  return parseStep(await iamPost('/auth/wechat/bind', { code, phone_code: phoneCode }), false);
+function validTenant(t: Tenant) {
+  return validId(t?.tenant_id) && validText(t.tenant_name);
 }
-
 export async function loginWithTestPhone(phone: string, tenantId?: string): Promise<LoginStep> {
   if (!appConfig.testPhoneEnabled || !/^1\d{10}$/.test(phone))
     throw new Error('请输入有效的测试手机号');
+  cancelBinding();
   const result = await send<LoginStep>({
     url: '/auth/test-phone',
     method: 'POST',
     silentError: true,
     data: tenantId ? { phone, tenant_id: tenantId } : { phone },
   });
-  return parseStep(result, false);
+  if (
+    result?.status === 'TENANT_SELECTION_REQUIRED' &&
+    Array.isArray(result.tenants) &&
+    result.tenants.length &&
+    result.tenants.every(validTenant)
+  )
+    return result;
+  if (result?.status === 'SUCCESS' && validTokens(result)) return result;
+  throw new Error('测试登录响应异常');
 }
 
-export async function refreshSession(refreshToken: string): Promise<WechatSession> {
-  const pair = await iamPost<WechatSession>('/auth/refresh', { refresh_token: refreshToken });
-  if (!validTokens(pair) || Object.keys(pair).length !== 5)
-    throw new Error('刷新凭证异常，请重新登录');
-  return pair;
+export async function refreshSession(refresh_token: string) {
+  return parsePair(await iamPost('/auth/refresh', { client_id: client(), refresh_token }));
+}
+export async function fetchTenants(token: string, userId: string, tenantId: string) {
+  const me = await send<{ account_id: string; tenant_id: string; tenants: Tenant[] }>({
+    url: '/iam/me',
+    service: 'iam',
+    silentError: true,
+    header: { Authorization: 'Bearer ' + token },
+  });
+  if (
+    !me ||
+    me.account_id !== userId ||
+    me.tenant_id !== tenantId ||
+    !Array.isArray(me.tenants) ||
+    !me.tenants.every(validTenant) ||
+    new Set(me.tenants.map((t) => t.tenant_id)).size !== me.tenants.length
+  )
+    throw new Error('企业身份不匹配，请重新登录');
+  return me.tenants;
+}
+export async function switchTenant(token: string, target_tenant_id: string): Promise<LoginStep> {
+  const value = await iamPost('/auth/switch-tenant', { target_tenant_id }, token);
+  const pair = parsePair(value);
+  if (pair.tenant_id !== target_tenant_id || pair.tenant_fallback)
+    throw new Error('切换结果异常，请重新同步企业');
+  return { status: 'SUCCESS', ...pair };
+}
+export function logoutIam(token: string) {
+  return send<void>({
+    url: '/auth/logout',
+    method: 'POST',
+    service: 'iam',
+    silentError: true,
+    header: { Authorization: 'Bearer ' + token },
+  });
 }

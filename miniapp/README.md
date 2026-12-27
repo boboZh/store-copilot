@@ -52,15 +52,7 @@ npm run dev:mp-weixin
 | `VITE_API_BASE_URL` | `http://127.0.0.1:3000/api/v1` | 默认业务请求，例如 `/health/live` |
 | `VITE_IAM_BASE_URL` | `http://127.0.0.1:8080/api` | `service: 'iam'`，微信登录追加 `/auth/wechat/login` |
 
-登录和绑定遵循 [IAM 契约](../docs/contracts/base-platform.yaml) 和 [业务 API 0.1.7](../docs/contracts/README.md#017-本人督导管辖范围)。初次登录向 `POST /api/auth/wechat/login` 提交 `{ code }`。两个接口均按 HTTP 200 响应的 `status` 继续流程。
-
-- `BINDING_REQUIRED` 显示手机号授权按钮。授权成功后获取新的微信登录凭证，向 `POST /api/auth/wechat/bind` 提交 `{ code, phone_code }`。
-- `TENANT_SELECTION_REQUIRED` 展示非空企业列表。选定后重新获取微信登录凭证，向登录接口提交 `{ code, tenant_id }`。绑定后选择企业无需再次授权。
-- `SUCCESS` 后先用候选访问令牌请求业务 `GET /me`。有效账号、企业、门店与角色核对通过后，才整体保存会话并进入工作台。单企业直登没有企业名称时展示企业 ID。
-- 「我的」可切换企业、门店及角色。切换企业沿用微信登录和选择流程，用新的 code 提交目标 tenant_id，核对原账号和目标企业。失败或取消保留原身份，成功后重新进入工作台，丢弃原会话的迟到响应。不会向 IAM 发送旧令牌或明文手机号。
-- 任职角色按 `roles[].store_id` 归属，督导视角只在 `supervised_store_ids` 列出的门店出现。缺少该字段时检查业务服务版本。首次使用选取返回的首家门店和首个有效角色。重启先复验权限，再恢复有效选择。返回前台联网时和打开「我的」时重查权限。业务授权由服务端复验。
-- 新版使用单键 `sc_session_v2` 保存令牌对、账号与企业标识、当前视角及会话分区。旧版分散保存的会话升级后需要重新登录。退出清除本机会话。草稿按身份分区，切换企业不读取原企业草稿。
-- 访问令牌到期后，并发请求合并为一次 `POST /api/auth/refresh`，只提交原 43 位刷新令牌。刷新期间撤下旧持久化会话，防止重启重放。刷新失败或当前业务身份收到 401 后需要重新登录，不自动重发写请求。
+构建时设置 VITE_IAM_CLIENT_ID，与服务端 IAM_MINI_CLIENT_ID 一致。正式登录、票据绑定、自动选择企业、刷新与远端退出见 [IAM V1 微信接入](../docs/微信小程序登录请求响应契约.md)。已认证用户可没有门店，按业务 /me 的有效任职及管辖加载视角。切换企业先查 IAM 本人候选，再用当前 AT 换取目标企业的新会话。旧请求和离线队列按原会话或企业分区隔离。
 
 ### 测试手机号
 

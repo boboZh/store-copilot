@@ -1,158 +1,197 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
-import { Prisma, Store, Stream } from '@prisma/client';
-import { z } from 'zod';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { requestContext } from '../../common/context/request-context';
-import { BusinessException } from '../../common/exceptions/business.exception';
-import { ErrorCode } from '../../common/exceptions/error-code.enum';
-import { PrismaService } from '../../infra/prisma/prisma.service';
-import { RedisService } from '../../infra/redis/redis.service';
+import { Models } from '../../infra/prisma/prisma.service';
+import { ScopePlan, storeWhere, withinRegion } from '../../infra/prisma/store-scope';
+import { Operation, operations } from './catalog';
+import { Duty, localCandidates, VerifiedMembers } from './eligibility';
+import { changed, denied, outsideScope } from './authorization-errors';
 
-function denied(): never {
-  throw new BusinessException(
-    ErrorCode.STORE_SCOPE_DENIED,
-    '无该门店的操作权限',
-    HttpStatus.FORBIDDEN,
-  );
-}
+// The IAM adapter supplies these verified values. Only the session row selects a role.
+export type Subject = {
+  tenantId: string;
+  accountId: string;
+  membershipId: string;
+  clientId: string;
+  clientType: 'WEB' | 'WECHAT_MINI';
+  sessionRef: string;
+  roleId: string;
+  grantId: string | null;
+  contextVersion: bigint;
+  productAdmin: boolean;
+  adminVersion: bigint;
+  membershipVersion: bigint;
+};
+export type Target = { kind: 'tenant' | 'region' | 'store' | 'resource'; id: string };
+export type ResourceEvidence = {
+  tenantId: string;
+  id: string;
+  revision: bigint;
+  storeIds: readonly string[];
+  permitted: boolean;
+  destinationRegionId?: string;
+};
+// The domain owner loads real sources and evaluates duties/status in this same snapshot.
+// Unmigrated resource and delegation paths have no resolver and remain closed.
+export type ResourceResolver = (
+  tx: Models,
+  actor: Subject,
+  op: Operation,
+  id: string,
+  plan: ScopePlan,
+) => Promise<ResourceEvidence | null>;
+export type CheckedResource = {
+  plan: ScopePlan;
+  id: string;
+  storeIds: readonly string[];
+  revision?: bigint;
+};
 
-function subtree(path: string): Prisma.RegionWhereInput {
-  // Match whole segments. Prisma startsWith uses LIKE, so escape pattern characters.
-  const prefix = (path.endsWith('/') ? path : path + '/').replace(/[\\%_]/g, '\\$&');
-  return { OR: [{ path }, { path: { startsWith: prefix } }] };
+export function entryOperation(op: string, client: Subject['clientType']) {
+  const definition = operations.get(op);
+  if (!definition || definition.qualification || !definition.clients.some((c) => c === client))
+    denied();
+  return definition;
 }
 
 @Injectable()
-export class StoreAccessService {
-  constructor(
-    private readonly db: PrismaService,
-    private readonly redis: RedisService,
-  ) {}
-
-  private async supervised(userId: string, cachedIds?: string[]): Promise<Store[]> {
-    const grants = await this.db.supervisorScope.findMany({ where: { userId } });
-    const storeIds = grants.filter((g) => g.scopeType === 'STORE').map((g) => g.scopeId);
-    const regionIds = grants.filter((g) => g.scopeType === 'REGION').map((g) => g.scopeId);
-    const roots = await this.db.region.findMany({
-      where: { id: { in: regionIds }, status: 'ACTIVE' },
-      select: { path: true },
-    });
-    // A stale or forged cache entry can never grant a store. Recheck both
-    // the current scope and the store's current region, including on a hit.
-    return this.db.store.findMany({
+export class AuthorizationService {
+  async scope(tx: Models, actor: Subject, op: Operation): Promise<ScopePlan> {
+    const definition = entryOperation(op, actor.clientType);
+    const identity = requestContext.requireMember();
+    if (
+      actor.tenantId !== requestContext.requireTenant() ||
+      actor.accountId !== identity.accountId ||
+      actor.membershipId !== identity.membershipId
+    )
+      changed('SESSION_CHANGED');
+    const session = await tx.roleSession.findFirst({
       where: {
-        status: 'ACTIVE',
-        region: { status: 'ACTIVE' },
-        ...(cachedIds ? { id: { in: cachedIds } } : {}),
-        OR: [
-          { id: { in: storeIds } },
-          ...roots
-            .filter((root) => root.path.length > 0)
-            .map((root) => ({ region: subtree(root.path) })),
-        ],
+        clientId: actor.clientId,
+        sessionRef: actor.sessionRef,
+        membershipId: actor.membershipId,
       },
-      orderBy: { id: 'asc' },
+      include: {
+        tenant: true,
+        profile: true,
+        role: { include: { rolePermissions: { where: { permissionCode: op } } } },
+        grant: {
+          include: { grantScopes: { where: { purpose: 'USE' }, include: { region: true } } },
+        },
+      },
     });
+    if (!session || session.closedAt || session.expiresAt.getTime() <= Date.now())
+      changed('SESSION_CHANGED');
+    const { role, grant, profile, tenant } = session;
+    if (
+      tenant.seedVersion !== 1 ||
+      profile.accessStatus === 'DISABLED' ||
+      profile.removedAt ||
+      profile.accountId !== actor.accountId
+    )
+      denied('LOCAL_USER_NOT_AUTHORIZED');
+    if (
+      actor.membershipVersion < profile.lastMembershipVersion ||
+      actor.adminVersion < profile.lastAdminVersion ||
+      session.authzVersion !== tenant.version ||
+      session.contextVersion !== actor.contextVersion ||
+      session.roleId !== actor.roleId ||
+      session.grantId !== actor.grantId ||
+      !role ||
+      role.status !== 'ACTIVE' ||
+      role.deletedAt
+    )
+      changed();
+    const admin = role.kind === 'ADMIN';
+    if (admin) {
+      if (!actor.productAdmin || actor.clientType !== 'WEB' || session.grantId !== null)
+        denied('NOT_PRODUCT_ADMIN');
+      if (session.adminVersion !== actor.adminVersion) changed();
+    } else if (
+      !grant ||
+      grant.status !== 'ACTIVE' ||
+      grant.membershipId !== actor.membershipId ||
+      grant.roleId !== role.id
+    )
+      denied();
+    if (!definition.configurable && !admin) denied('NOT_PRODUCT_ADMIN');
+    if (!role.rolePermissions.length) denied();
+    const structural = op.startsWith('region.') || op.startsWith('store.');
+    const scopes = grant?.grantScopes ?? [];
+    const tenantWide = admin || scopes.some((s) => s.kind === 'TENANT');
+    if (definition.scopeKind === 'TENANT' && !tenantWide) denied();
+    if (definition.scopeKind === 'DELEGATED' && !tenantWide && !scopes.length) denied();
+    const regionRoots = scopes.flatMap((s) =>
+      s.region && s.region.path.length > 1 && (structural || s.region.status === 'ACTIVE')
+        ? [s.region.path]
+        : [],
+    );
+    return {
+      tenantId: actor.tenantId,
+      membershipId: actor.membershipId,
+      roleId: role.id,
+      tenantWide,
+      structural,
+      regionRoots,
+      storeIds: scopes.flatMap((s) => (s.storeId ? [s.storeId] : [])),
+    };
   }
 
-  async current() {
-    const access = await this.forProfile();
-    if (!access.bindings.length) throw new ForbiddenException('联系管理员添加账号');
-    if (!access.stores.size) denied();
-    return access;
+  private async requireRegion(tx: Models, plan: ScopePlan, id: string) {
+    const region = await tx.region.findUnique({ where: { id }, select: { path: true } });
+    if (!region) throw new NotFoundException();
+    if (!plan.tenantWide && !plan.regionRoots.some((root) => withinRegion(region.path, root)))
+      outsideScope();
   }
 
-  // Management profiles may have no store assignments. Business checks still use current().
-  async forProfile() {
-    const userId = requestContext.requireUser();
-    const where: Prisma.UserStoreRoleWhereInput = {
-      userId,
-      status: 'ACTIVE',
-      store: { status: 'ACTIVE', region: { status: 'ACTIVE' } },
-    };
-    const inTransaction = this.db.inTransaction;
-    // This probe only decides whether to fetch cache hints, never authorization.
-    const probe = inTransaction
-      ? null
-      : await this.db.userStoreRole.findFirst({
-          where: { ...where, roleCode: 'SUPERVISOR' },
-          select: { id: true },
-        });
-    const cached = probe ? await this.redis.readScope(userId).catch(() => null) : null;
-    const ids = z.array(z.string().uuid()).safeParse(cached?.stores);
+  private async requireStores(tx: Models, plan: ScopePlan, stores: readonly string[]) {
+    const ids = [...new Set(stores)];
+    if (!ids.length) denied('BUSINESS_CONDITION_DENIED');
+    const where = { id: { in: ids } };
+    if ((await tx.store.count({ where })) !== ids.length) throw new NotFoundException();
+    if ((await tx.store.count({ where: { AND: [where, storeWhere(plan)] } })) !== ids.length)
+      outsideScope();
+  }
 
-    // Even include.store may run a separate query. Resolve all access from one snapshot.
-    const readSnapshot = async () => {
-      const bindings = await this.db.userStoreRole.findMany({
-        where,
-        include: { store: true },
-        orderBy: { id: 'asc' },
-      });
-      const scope = bindings.some((role) => role.roleCode === 'SUPERVISOR')
-        ? await this.supervised(userId, ids.success ? ids.data : undefined)
-        : null;
-      return { bindings, scope };
-    };
-    const { bindings, scope } = inTransaction
-      ? await readSnapshot()
-      : await this.db.$transaction(readSnapshot, { isolationLevel: 'RepeatableRead' });
-
-    if (scope && cached && !ids.success) {
-      await this.redis
-        .cacheScope(
-          userId,
-          scope.map((store) => store.id),
-          cached.generation,
-        )
-        .catch(() => undefined);
+  async require(
+    tx: Models,
+    actor: Subject,
+    op: Operation,
+    target: Target,
+    resolve?: ResourceResolver,
+  ): Promise<CheckedResource> {
+    const plan = await this.scope(tx, actor, op);
+    const { scopeKind } = entryOperation(op, actor.clientType);
+    const { kind, id } = target;
+    if (kind === 'tenant' && (scopeKind === 'TENANT' || op === 'region.create')) {
+      if (id !== actor.tenantId) throw new NotFoundException();
+      if (!plan.tenantWide) denied();
+      return { plan, id, storeIds: [] };
     }
-    const supervised = scope ?? [];
-    const direct = bindings.filter((role) => role.roleCode !== 'SUPERVISOR');
-    const stores = new Map(direct.map((role) => [role.storeId, role.store]));
-    for (const store of supervised) stores.set(store.id, store);
-    return { bindings, stores, supervised: new Set(supervised.map((store) => store.id)) };
-  }
-
-  async requireStore(storeId: string, stream: Stream) {
-    const access = await this.current();
-    const store = access.stores.get(storeId);
-    if (!store || (stream !== 'A' && !(stream === 'B' && access.supervised.has(storeId)))) denied();
-    return store;
-  }
-
-  // Recompute for each read, even for the original author. Historic name
-  // snapshots are display fields, never evidence of current membership.
-  async memoScope(storeId?: string) {
-    const access = await this.current();
-    if (storeId && !access.stores.has(storeId)) denied();
-    const stores = storeId ? [storeId] : [...access.stores.keys()];
-    const floor = new Set<string>();
-    const managed = new Set(stores.filter((id) => access.supervised.has(id)));
-    for (const role of access.bindings) {
-      if (storeId && role.storeId !== storeId) continue;
-      if (['PART_TIME', 'STAFF', 'MANAGER'].includes(role.roleCode)) floor.add(role.storeId);
-      if (role.roleCode === 'MANAGER') managed.add(role.storeId);
+    if (kind === 'region' && scopeKind === 'REGION') {
+      await this.requireRegion(tx, plan, id);
+      return { plan, id, storeIds: [] };
     }
-    const floorStores = [...floor];
-    const managedStores = [...managed];
-    const where: Prisma.MemoCardWhereInput = {
-      memo: { storeId: { in: stores } },
-      category: { workstream: 'A' },
-      OR: [
-        { memo: { storeId: { in: floorStores } }, category: { code: 'HANDOVER' } },
-        {
-          memo: { storeId: { in: managedStores } },
-          category: { code: { notIn: ['HANDOVER', 'OTHER'] } },
-        },
-        {
-          memo: { creatorUserId: requestContext.requireUser() },
-          category: { code: { not: 'HANDOVER' } },
-        },
-      ],
-    };
-    return { stores, floorStores, managedStores, where };
+    if (kind === 'store' && scopeKind === 'STORE') {
+      await this.requireStores(tx, plan, [id]);
+      return { plan, id, storeIds: [id] };
+    }
+    if (kind !== 'resource' || !resolve || (scopeKind !== 'RESOURCE' && scopeKind !== 'DELEGATED'))
+      denied();
+    const resource = await resolve(tx, actor, op, id, plan);
+    if (!resource || resource.id !== id || resource.tenantId !== actor.tenantId)
+      throw new NotFoundException();
+    if (scopeKind === 'RESOURCE' || resource.storeIds.length)
+      await this.requireStores(tx, plan, resource.storeIds);
+    if (op === 'store.move') {
+      if (!resource.destinationRegionId || !resource.storeIds.includes(id))
+        denied('BUSINESS_CONDITION_DENIED');
+      await this.requireRegion(tx, plan, resource.destinationRegionId);
+    }
+    if (resource.permitted !== true) denied('BUSINESS_CONDITION_DENIED');
+    return { plan, id, storeIds: resource.storeIds, revision: resource.revision };
   }
 
-  async memoCardWhere(storeId: string): Promise<Prisma.MemoCardWhereInput> {
-    return (await this.memoScope(storeId)).where;
+  eligible(tx: Models, people: VerifiedMembers, duty: Duty, stores: readonly string[]) {
+    return localCandidates(tx, duty, stores, people);
   }
 }

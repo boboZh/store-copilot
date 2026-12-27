@@ -23,6 +23,13 @@
       </view>
       <image src="/static/brand/xiaoqing.png" mode="aspectFit" class="guide" />
     </view>
+    <navigator
+      v-else-if="userStore.isLoggedIn"
+      class="card"
+      url="/pages/mine/index"
+      open-type="switchTab"
+      >尚未分配门店，请联系管理员或查看当前企业 ›</navigator
+    >
     <navigator v-else class="card" url="/pages/login/index" open-type="reLaunch"
       >登录后查看门店</navigator
     >

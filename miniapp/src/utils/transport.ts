@@ -11,7 +11,20 @@ export interface RequestOptions {
   silentError?: boolean;
 }
 
+const retryAt = new Map<string, number>();
 const iamErrors = new Map<string, string>([
+  ['INVALID_CREDENTIALS', '登录凭证已失效，请重新登录'],
+  ['INVALID_TOKEN', '登录凭证无效，请重新登录'],
+  ['TOKEN_EXPIRED', '登录凭证已到期，请重新操作'],
+  ['INVALID_REQUEST', '请检查登录配置或联系管理员'],
+  ['NO_AVAILABLE_TENANT', '暂无可用企业，请联系管理员邀请'],
+  ['PRODUCT_NOT_SUBSCRIBED', '当前企业订阅不可用，请联系管理员'],
+  ['ACCESS_DENIED', '当前无法访问，请联系企业管理员确认邀请'],
+  ['IDENTITY_CONFLICT', '微信或手机号已绑定其他身份，请联系管理员'],
+  ['RESOURCE_CONFLICT', '信息已变化，请刷新后确认'],
+  ['RATE_LIMITED', '请求过于频繁，请稍后重试'],
+  ['AUTH_STATE_UNAVAILABLE', '授权状态暂不可用，请稍后重试'],
+  ['LOCAL_USER_NOT_AUTHORIZED', '请联系管理员分配门店权限'],
   ['INVALID_WECHAT_REQUEST', '微信登录参数错误，请重新登录'],
   ['INVALID_WECHAT_CODE', '微信登录凭证已失效，请重试'],
   ['INVALID_WECHAT_PHONE_CODE', '手机号授权已失效，请重新授权'],
@@ -46,6 +59,17 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
   const fullUrl = /^https?:\/\//.test(url) ? url : `${baseUrl}/${url.replace(/^\/+/, '')}`;
 
   const requestId = generateRequestId();
+  const remaining = (retryAt.get(fullUrl) ?? 0) - Date.now();
+  if (remaining > 0)
+    return Promise.reject(
+      new RequestError({
+        message: '请在' + Math.ceil(remaining / 1000) + '秒后重试',
+        code: 'RATE_LIMITED',
+        statusCode: 429,
+        requestId,
+      }),
+    );
+  retryAt.delete(fullUrl);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-request-id': requestId,
@@ -62,9 +86,26 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
       success: (res) => {
         const statusCode = res.statusCode ?? 0;
         const body = res.data as
-          (Partial<Omit<ApiResponse<T>, 'code'>> & { code?: number | string }) | undefined;
+          | (Partial<Omit<ApiResponse<T>, 'code'>> & {
+              code?: number | string;
+              request_id?: string;
+              binding_ticket?: string;
+              expires_in?: number;
+            })
+          | undefined;
         const code = body?.code;
-        if (isIam && statusCode === 200 && body && typeof body === 'object' && code === undefined) {
+        if (isIam && url === '/auth/logout' && statusCode === 204) {
+          resolve(undefined as T);
+          return;
+        }
+        if (
+          isIam &&
+          url !== '/auth/logout' &&
+          statusCode === 200 &&
+          body &&
+          typeof body === 'object' &&
+          code === undefined
+        ) {
           resolve(body as T);
           return;
         }
@@ -74,16 +115,33 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
         }
 
         const unauthorized = statusCode === 401 || code === ErrorCode.UNAUTHORIZED;
-        const iamMessage = isIam && typeof code === 'string' ? iamErrors.get(code) : undefined;
+        const reason = isIam ? code : (body?.details as { reason?: string })?.reason;
+        const iamMessage = typeof reason === 'string' ? iamErrors.get(reason) : undefined;
+        const retry = Number(res.header?.['Retry-After'] ?? res.header?.['retry-after']);
+        if ([429, 503].includes(statusCode) && Number.isSafeInteger(retry) && retry > 0)
+          retryAt.set(fullUrl, Date.now() + retry * 1000);
+        const binding =
+          isIam &&
+          url === '/auth/wechat/login' &&
+          statusCode === 409 &&
+          code === 'UNBOUND_EXTERNAL_IDENTITY';
         const err = new RequestError({
           message:
             iamMessage ||
-            body?.message ||
+            (isIam
+              ? unauthorized
+                ? '登录已失效，请重新登录'
+                : '登录服务暂不可用，请稍后重试'
+              : body?.message) ||
             (unauthorized ? '登录状态已失效，请重新登录' : `请求失败 (${statusCode})`),
           code: code ?? (unauthorized ? ErrorCode.UNAUTHORIZED : ErrorCode.INTERNAL_ERROR),
           statusCode: unauthorized ? 401 : statusCode,
-          requestId: body?.requestId || requestId,
-          details: body?.details,
+          requestId: (isIam ? body?.request_id : body?.requestId) || requestId,
+          details: binding
+            ? { binding_ticket: body?.binding_ticket, expires_in: body?.expires_in }
+            : isIam
+              ? { reason }
+              : body?.details,
         });
 
         if (!silentError) {

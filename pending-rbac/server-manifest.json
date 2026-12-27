@@ -1,0 +1,2176 @@
+[
+  {
+    "path": "server/prisma/migrations/202612210001_baseline/migration.sql",
+    "sha256": "0ea8bfcb46e9171c45ee5523899b435596040db25afb2a4cbd5954b1c0a194bc",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612210002_business/migration.sql",
+    "sha256": "89873b3b820c9d379b9caa993a17abb46a28a8c90f6cdf2083e8390cea7d59a2",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612240001_ai_batch/migration.sql",
+    "sha256": "d0c564fe378c871e0c816d2de80b748790505e9e13e2b5034f49f0a481db4b66",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612240002_memo_actions/migration.sql",
+    "sha256": "b7cbeecf28e2b9369e52a84aff74dd2e6f489b83b4fcde863c6bb18670efe352",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612240003_tag_name_snapshot/migration.sql",
+    "sha256": "78e900c77deaf1346c165c51f1d6ced53c5069190712ba46e61a9c923208146c",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612250001_action_create_receipt/migration.sql",
+    "sha256": "1b8cff5fd03bb092759894d4a21273841bed092f5a7a5f583fa41d2f759d5e2b",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612250002_sop_snapshot/migration.sql",
+    "sha256": "e34f778565853e4a83bace732f03053711d7955f42b5049b7e162bc2e428b07b",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/prisma/migrations/202612250003_iam_profiles/migration.sql",
+    "sha256": "a9c3d1a03125288bc1876d25f6f0c2fb578b9e7169d3fd009fff44226d604c6c",
+    "imports": [],
+    "restore": "M9-S01"
+  },
+  {
+    "path": "server/src/app.module.ts",
+    "sha256": "a9d38e7628675d3ef7bffc6e1dee2028b8fd4034f2aea3b8a9d8f6fc17a137be",
+    "imports": [
+      "server/src/common/filters/all-exceptions.filter.ts",
+      "server/src/common/interceptors/transform-response.interceptor.ts",
+      "server/src/common/pipes/app-validation.pipe.ts",
+      "server/src/config/index.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/base-platform/iam-cache.ts",
+      "server/src/infra/observability/logger.module.ts",
+      "server/src/infra/prisma/prisma.module.ts",
+      "server/src/infra/redis/redis.module.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/actions/actions.controller.ts",
+      "server/src/modules/actions/actions.service.ts",
+      "server/src/modules/ai/ai.module.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts",
+      "server/src/modules/auth/bff.controller.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/auth/profile.service.ts",
+      "server/src/modules/auth/tenant-switch.service.ts",
+      "server/src/modules/auth/test-phone.controller.ts",
+      "server/src/modules/files/files.controller.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/health/health.module.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-confirmation.ts",
+      "server/src/modules/inspections/inspection-editor.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/inspections/inspections.controller.ts",
+      "server/src/modules/inspections/inspections.service.ts",
+      "server/src/modules/members/member-directory.ts",
+      "server/src/modules/members/members.controller.ts",
+      "server/src/modules/members/members.service.ts",
+      "server/src/modules/memos/memo-actions.ts",
+      "server/src/modules/memos/memo-reader.ts",
+      "server/src/modules/memos/memo-writer.ts",
+      "server/src/modules/memos/memos.controller.ts",
+      "server/src/modules/memos/memos.service.ts",
+      "server/src/modules/notifications/notifications.controller.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/organization/organization-policy.ts",
+      "server/src/modules/organization/organization.controller.ts",
+      "server/src/modules/organization/organization.service.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/export.ts",
+      "server/src/modules/sop/sop.controller.ts",
+      "server/src/modules/tags/tag-admin.ts",
+      "server/src/modules/tags/tag-policy.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/tags/tags.controller.ts",
+      "server/src/modules/tags/tags.service.ts",
+      "server/src/modules/tenant-rules/rules.ts",
+      "server/src/modules/transfers/transfer-admin.ts",
+      "server/src/modules/transfers/transfer-people.service.ts",
+      "server/src/modules/transfers/transfer-policy.ts",
+      "server/src/modules/transfers/transfers.controller.ts",
+      "server/src/modules/transfers/transfers.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/common/context/request-context.ts",
+    "sha256": "12ae674149db000633cf960decae92a72de2fcf57551349f1bee6a178019fb81",
+    "imports": []
+  },
+  {
+    "path": "server/src/common/decorators/skip-response-wrap.decorator.ts",
+    "sha256": "5aa18756f7a9ded1c11146ab68725531c369380c04e83796544d200338b57b86",
+    "imports": []
+  },
+  {
+    "path": "server/src/common/exceptions/business.exception.ts",
+    "sha256": "3db7908260b47d15a23152b76d15728e878b96703a3ae325d308d775876c10fb",
+    "imports": [
+      "server/src/common/exceptions/error-code.enum.ts"
+    ]
+  },
+  {
+    "path": "server/src/common/exceptions/error-code.enum.ts",
+    "sha256": "9d6cd67d20c11fd04bfd7609c0b2477435ab7a7bcd064be339cfb165f89a7602",
+    "imports": []
+  },
+  {
+    "path": "server/src/common/filters/all-exceptions.filter.ts",
+    "sha256": "920f1e73e4a5e1019936900f0ad8de529a0b1c2379040d6207ef5cccb8511a1d",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/common/types/api-response.type.ts"
+    ]
+  },
+  {
+    "path": "server/src/common/interceptors/transform-response.interceptor.ts",
+    "sha256": "4839aa0ceb7b61e4851b98058307ad91b68d5daef7a0099b19348cceb577a03f",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/decorators/skip-response-wrap.decorator.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/common/types/api-response.type.ts"
+    ]
+  },
+  {
+    "path": "server/src/common/pipes/app-validation.pipe.ts",
+    "sha256": "0a7b163fe52bb8f4e66365b767a9706a8726de43576b16c811ebec9f06f4a299",
+    "imports": [
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts"
+    ]
+  },
+  {
+    "path": "server/src/common/types/api-response.type.ts",
+    "sha256": "6ccf30ade345f65a23c5e8875797f7e58051d9db1f2df95dbb1192118312f507",
+    "imports": [
+      "server/src/common/exceptions/error-code.enum.ts"
+    ]
+  },
+  {
+    "path": "server/src/config/app.config.ts",
+    "sha256": "1e0168c3c251c22be32eb4f77d28535d9b66ad60220c9c5679347610c6c7a545",
+    "imports": []
+  },
+  {
+    "path": "server/src/config/check-iam.ts",
+    "sha256": "10288b3dc265db2971986662a9501ee679fbe96773dda242c5e299f14c04966d",
+    "imports": [
+      "server/src/config/env.schema.ts"
+    ]
+  },
+  {
+    "path": "server/src/config/database.config.ts",
+    "sha256": "5eba26bfe970469e3415cc9baecaf8a48384a9313390d8f128b308c6c1efc5fd",
+    "imports": []
+  },
+  {
+    "path": "server/src/config/env.schema.ts",
+    "sha256": "e5268f4ac3e3f849280c32841d0418e4b03dbff1189b703e35365cac3311723d",
+    "imports": []
+  },
+  {
+    "path": "server/src/config/index.ts",
+    "sha256": "2f45799038bc3b84576b1d1e9bd64455923869c0aff8aa0158c2654e926077e7",
+    "imports": [
+      "server/src/config/app.config.ts",
+      "server/src/config/database.config.ts",
+      "server/src/config/env.schema.ts",
+      "server/src/config/redis.config.ts"
+    ]
+  },
+  {
+    "path": "server/src/config/redis.config.ts",
+    "sha256": "c256f37422ae634040b067f388e3b42a92d3f490fd0f757f4caf84e9b74db6f0",
+    "imports": []
+  },
+  {
+    "path": "server/src/infra/base-platform/base-platform.client.ts",
+    "sha256": "691ea3a4717555a7ebb453840872c31690e32ae5dcd52d0459ff74cd225c82d9",
+    "imports": [
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/base-platform/iam-cache.ts",
+    "sha256": "6c92917711815abdfa03b4d73ca2d259aad33c80b99a291210eccc3e00bed173",
+    "imports": [
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/redis/socket-timeout.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/observability/logger.module.ts",
+    "sha256": "628f0b860433f8e5262562e385b59953a15fca9c64321b6a00bc44bf63e5f729",
+    "imports": [
+      "server/src/common/context/request-context.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/prisma/prisma.module.ts",
+    "sha256": "9223a0889abb0669020e94a9b8c1e68274cdc05533c1f79d84fe516450e94ebd",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/prisma/prisma.service.ts",
+    "sha256": "8dd0448282144f9c7df8f2886febd6a3dad70c63a036312a9194db45189d416d",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/tenant-query.ts",
+      "server/src/infra/redis/redis.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/prisma/tenant-query.ts",
+    "sha256": "af233ccbef086628dac5d02a5f286df0a2b3d29b0d72400b222fb2127dff5da9",
+    "imports": []
+  },
+  {
+    "path": "server/src/infra/redis/bff-storage.ts",
+    "sha256": "7f7c1ea9785f083f45dfdc5cb79e2b971870508be3c7dfdf5945432bbab472f5",
+    "imports": [
+      "server/src/infra/redis/initial-connection.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/redis/initial-connection.ts",
+    "sha256": "19bcea1e58bfac1d46752f9d7ab142aabdcc5b89bd05fc9b862aa904ea903a1a",
+    "imports": []
+  },
+  {
+    "path": "server/src/infra/redis/model-health.ts",
+    "sha256": "ff7478916058c44e7141b8e62d26ba070d45bc37505b3f0a2658747193c58500",
+    "imports": [
+      "server/src/infra/redis/initial-connection.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/redis/redis.module.ts",
+    "sha256": "63d750644ccd2c23cd59bc05b3b5edd82b915e56c9a805d1dcfebbdb02454fed",
+    "imports": [
+      "server/src/infra/redis/redis.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/redis/redis.service.ts",
+    "sha256": "533b97a130d6e916b76dd91c5de1e401ff8ba78d644424a06ed204d78b20fb10",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/redis/bff-storage.ts",
+      "server/src/infra/redis/initial-connection.ts",
+      "server/src/infra/redis/model-health.ts",
+      "server/src/infra/redis/socket-timeout.ts"
+    ]
+  },
+  {
+    "path": "server/src/infra/redis/socket-timeout.ts",
+    "sha256": "d3065d2a76010609ab4156ff942145c28f72dd171b5f938f23c349377103ff9e",
+    "imports": []
+  },
+  {
+    "path": "server/src/main.ts",
+    "sha256": "4da0d535f6b238063b413fbc2629fc3a1b7bf4e2f7a9181a7538332e18b83933",
+    "imports": [
+      "server/src/app.module.ts",
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/voice-poc/voice-poc.ts",
+      "server/src/modules/voice/voice-gateway.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/actions/action-page.ts",
+    "sha256": "28ae64ee63243867a6bd2664db2ac2ff74fa859b7d36fe6a5e9e950c3e5c1eac",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/inputs.ts",
+      "server/src/modules/actions/verification.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/src/modules/actions/action-plan.ts",
+    "sha256": "b95efcb7ccc9adc648e22815ff55891ff9011efbea3e8acd364d80838dfde2af",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/inputs.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/notifications/dispatch.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "restore": "M6-S07"
+  },
+  {
+    "path": "server/src/modules/actions/action-reader.ts",
+    "sha256": "4f7618bbd92469785e32b7c5c20880f7c0d8f3ab6eb98d754df28e3b114e4106",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/responsibility.ts",
+      "server/src/modules/actions/verification.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/detail.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/src/modules/actions/actions.controller.ts",
+    "sha256": "326d44468de0f8e143c1a2e77d5ac8ce4d89b84e586e585b9d061f3133400f9f",
+    "imports": [
+      "server/src/modules/actions/actions.service.ts",
+      "server/src/modules/actions/inputs.ts",
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/src/modules/actions/actions.service.ts",
+    "sha256": "c52f139086dc9fc694c989f3e060257b1139a8fc9b5c4a3faf75cf32a42a15d4",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-page.ts",
+      "server/src/modules/actions/action-plan.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/actions/inputs.ts",
+      "server/src/modules/actions/responsibility.ts",
+      "server/src/modules/actions/verification.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/write-transaction.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S07"
+  },
+  {
+    "path": "server/src/modules/actions/copy-tags.ts",
+    "sha256": "fdedcc9877c323ed135aa190c28c2859e2dd6ea46d835fe7a4ebb71868978bd6",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/actions/inputs.ts",
+    "sha256": "93efc4c4fc61a86de026101b8950640f2a46a1c1bd5f8dbfdd1067cc36ba1aa8",
+    "imports": [
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/src/modules/actions/responsibility.ts",
+    "sha256": "88265eb0b9e24093996dfc92ec9453fd534f007e3adf7495406493405874749f",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-plan.ts",
+      "server/src/modules/actions/inputs.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/assignees.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S02"
+  },
+  {
+    "path": "server/src/modules/actions/verification.ts",
+    "sha256": "7aa6a64241e848191d69786213b2a945350e99caec30a091114cb866a8065020",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-plan.ts",
+      "server/src/modules/notifications/verification-event.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S06"
+  },
+  {
+    "path": "server/src/modules/ai/ai-batch.ts",
+    "sha256": "4e3b5a1289ff63101ea6b7f0a2fd8b33dfb3f1bf7439eb2ed68f783c9fcb631c",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-processor.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/llm-router.service.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/ai-context.ts",
+    "sha256": "62bcd194cc81b982ec322cbaebed74b128bb90064fba299969e7f9b8c81b7fec",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/ai-processor.ts",
+    "sha256": "9ab194340f7adc4d69e17efdb52d53429763bb87620e81907de199d3c8050d46",
+    "imports": [
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/output.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/ai-queue.ts",
+    "sha256": "8213023ec762f474fdbaed2cf177855db881f49abf2d90187c12b99e034b90f6",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/redis/initial-connection.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/ai-watchdog.ts",
+    "sha256": "7d7b39805cee892dcf16ac0752b396fcfc018cd3670163c5ae7b557174bbf8e6",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/ai/ai-queue.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/ai.module.ts",
+    "sha256": "5912a3854d41df99af24b5757f4c55ef6f2c5e897050804991bd0c295cdf153b",
+    "imports": [
+      "server/src/modules/ai/ai-queue.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/llm-router.service.ts",
+    "sha256": "7d167ab748045dd9895f4e818c10c31a2df5039b773b3ee48e1a425fa1261a47",
+    "imports": [
+      "server/src/infra/redis/model-health.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/ai/ai-processor.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/output.ts",
+    "sha256": "bc7e88b147c57476a4c37d78ff50aed31897e0cec4fd815e4c8e1c0f96b2e1a6",
+    "imports": [
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/prompt.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/ai/prompt.ts",
+    "sha256": "75bd6cdd7d609900aa0de98755c3771645ca02f4b966255edcc5aad2ac0ff0a4",
+    "imports": [
+      "server/src/modules/ai/ai-context.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/src/modules/auth/bff-client.ts",
+    "sha256": "6660bbbfbdc4bc14e2a9358b8c065deb546537755df6306982cd38cff8162446",
+    "imports": [
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/profile.service.ts"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/src/modules/auth/bff-session.ts",
+    "sha256": "67fcc7a5973ad60f89c2314c85f320657b7ae3501afa68d767028b535a9a4f21",
+    "imports": [
+      "server/src/infra/redis/initial-connection.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/tenant-switch.service.ts"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/src/modules/auth/bff.controller.ts",
+    "sha256": "d87760f98147b0a9a97fa43e71230edfc0932626d0dbc01eadba6016c82ba2c7",
+    "imports": [
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/src/modules/auth/iam.service.ts",
+    "sha256": "5abb2727828c520123695fc27c8a81b28ec76ed61bdbc66d10d0c716d475663e",
+    "imports": [
+      "server/src/config/env.schema.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/base-platform/iam-cache.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/auth/me.controller.ts",
+    "sha256": "231cd398d842cd66a018ad5c635bade743a7a65a6acc359263026584946735fd",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/profile.service.ts"
+    ],
+    "restore": "M4-S02"
+  },
+  {
+    "path": "server/src/modules/auth/profile.service.ts",
+    "sha256": "4fd8e05e2e860a7ce05f1026efd1740454c678a0a92c983d6df50da899a98b4e",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/organization/organization-policy.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-policy.ts",
+      "server/src/modules/transfers/transfer-policy.ts"
+    ],
+    "restore": "M4-S02"
+  },
+  {
+    "path": "server/src/modules/auth/tenant-switch.service.ts",
+    "sha256": "2fd2a2d35db3ec69cab6b9dcf11efdda3c9d8d5ca8f26432d3ca6324d40427c0",
+    "imports": [
+      "server/src/modules/auth/bff-client.ts"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/src/modules/auth/test-phone.controller.ts",
+    "sha256": "13e70126bcb487b3e580edcbce26a555324d8b301759715e32a6b5203f75f465",
+    "imports": [
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/profile.service.ts"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/src/modules/files/files.controller.ts",
+    "sha256": "c8342508dc430160b393622a279c471df440064c6b27fb993e5454f4ec328faf",
+    "imports": [
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/files/image.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M8-S03"
+  },
+  {
+    "path": "server/src/modules/files/files.service.ts",
+    "sha256": "010661b241c4be0e2c4430fd34e97d55b3973b97e0e0bc6974710033eb3a0527",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/files/image.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M8-S03"
+  },
+  {
+    "path": "server/src/modules/files/image.ts",
+    "sha256": "02fd98e1aeaf50cd318d3408c78826ddf032f53f9e6f8adbff6aeb26f7fdadf4",
+    "imports": [
+      "server/src/common/context/request-context.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/files/oss.service.ts",
+    "sha256": "abed826e9bb0213cc2c6da9a5c550e650d750a971f9cc999b372240ab419f9f3",
+    "imports": [
+      "server/src/modules/files/image.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/health/health.controller.ts",
+    "sha256": "028d63133d6f95ff5ae0a53e258e0133f765f2af25401f29421d4978203c7226",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/health/health.module.ts",
+    "sha256": "85c87336e29f12ed77767767d1123bbb70bebcb65d76336ca17420e26cf3d665",
+    "imports": [
+      "server/src/modules/health/health.controller.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/inspections/inputs.ts",
+    "sha256": "8ede300da110a620000c9d70ff6a6727b794468e623fe9be97fcbb54a641cdf9",
+    "imports": [
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspection-access.ts",
+    "sha256": "a288a3c7d4d9f32a91ce236b186c97469befbc348e9f48f717e7c2dcae4d219f",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/memos/memo-people.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspection-confirmation.ts",
+    "sha256": "87e26e6d3c9b4d4a25b660ffcaab12012e4ef5dcd8cff169ccb9f6f7f6e30b55",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/copy-tags.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-editor.ts",
+      "server/src/modules/notifications/dispatch.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspection-editor.ts",
+    "sha256": "ec42235ccd57b38ba6255032200118255c4d11c12290e477bf9a7dd0a851e5d6",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/inspections/inputs.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspection-reader.ts",
+    "sha256": "d21cb232f682b557f5dc66c9b7ae622b4587748261f433b81b7faf6edd371e2b",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/inspections/inputs.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspection-writer.ts",
+    "sha256": "bb7c04922367a1b41e94c6447f05880a59b62de87fb8558561c0eb5042d9806f",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspections.controller.ts",
+    "sha256": "7060588e81adfd90d88ec3a3f1c46457e982756c50513768b741987d905f546a",
+    "imports": [
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/inspections/inputs.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-confirmation.ts",
+      "server/src/modules/inspections/inspection-editor.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/inspections/inspections.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/inspections/inspections.service.ts",
+    "sha256": "34a51c3730d0609dcccc232e0aaa0816704e7a9aaa3fca525810cbbbe5bc2d2d",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/inspections/inputs.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/src/modules/members/member-directory.ts",
+    "sha256": "dcaa0a72427234104fb59348666db4b50eb533d1de7242a5f5e85ce31a5dca1e",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/src/modules/members/members.controller.ts",
+    "sha256": "edca139f814fba28758dfa5e3d0c23a616d643bb6ae24f64906bf8c89cea86ca",
+    "imports": [
+      "server/src/modules/members/member-directory.ts",
+      "server/src/modules/members/members.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/organization-admin.ts"
+    ],
+    "restore": "M5-S02"
+  },
+  {
+    "path": "server/src/modules/members/members.service.ts",
+    "sha256": "c2d3ae475e6d77b6661037648e6b63527f1bb2388a74e013fdd9a51dcbab932e",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/members/member-directory.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/write-transaction.ts"
+    ],
+    "restore": "M5-S02"
+  },
+  {
+    "path": "server/src/modules/memos/memo-actions.ts",
+    "sha256": "aed865ff93a9db1b4e5307a60dbc90b216fbe12bd09806872a5bdfca73644a2d",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/actions/copy-tags.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/files/image.ts",
+      "server/src/modules/memos/memo-inputs.ts",
+      "server/src/modules/memos/memo-people.ts",
+      "server/src/modules/organization/write-transaction.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memo-inputs.ts",
+    "sha256": "d9bbfc4b2f8cdafe01488ce4c11dd58d68ed50692d330d2e84c06a2643936cf4",
+    "imports": [
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memo-people.ts",
+    "sha256": "3bfdebfdd3e7b79b702ed7e0fb62232c07d070f772ce13a48e6ec5b0bd7ee18b",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/transfer-people.service.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memo-reader.ts",
+    "sha256": "5951121285760aafb930230a3312a4ef568282e1eca9f8404d31f0e8e6e37c6b",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/files/oss.service.ts",
+      "server/src/modules/memos/memo-inputs.ts",
+      "server/src/modules/memos/memo-people.ts",
+      "server/src/modules/notifications/memo-alerts.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/detail.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memo-writer.ts",
+    "sha256": "9328cc4922916390e517c3ef01032c8eeec7371564d62728529f187a2499647a",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/notifications/memo-alerts.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memos.controller.ts",
+    "sha256": "040da0885e00326611de77421ae13d94f46cf87bd670f61b6391103549e64474",
+    "imports": [
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/memos/memo-actions.ts",
+      "server/src/modules/memos/memo-inputs.ts",
+      "server/src/modules/memos/memo-reader.ts",
+      "server/src/modules/memos/memos.service.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/memos/memos.service.ts",
+    "sha256": "931521556862a66b21638bb56603766ffef3701052975a7b554113c2911b1232",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/files/files.service.ts",
+      "server/src/modules/memos/memo-inputs.ts",
+      "server/src/modules/memos/memo-people.ts",
+      "server/src/modules/memos/memo-reader.ts",
+      "server/src/modules/memos/memo-writer.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/src/modules/notifications/daily.ts",
+    "sha256": "0b990fd6e2893df872cc6aa028af365f7e39cb4128143da8763d21a98b8a0d21",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/transfer-people.service.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/notifications/delivery.ts",
+    "sha256": "e77dbfe4c51723c8416b8485b7693ea554cbbd70e9e63832589353bd2a7fc42c",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/initial-connection.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/notifications/daily.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M8-S06"
+  },
+  {
+    "path": "server/src/modules/notifications/dispatch.ts",
+    "sha256": "fd75f8562cc90421f226e5908045ff8d3ddd922c16822515eec1e3095ccf5a6a",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/notifications/memo-alerts.ts",
+    "sha256": "1c01524b59d39652491a74bf2b3252098ec4757abf05109620704e4386f251fc",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/memos/memo-people.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/notifications/notification-worker.ts",
+    "sha256": "b32894f252fcaa77c452b34e2f264b6cf27209d8b82a345d852385c75bd17422",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/initial-connection.ts",
+      "server/src/modules/notifications/daily.ts",
+      "server/src/modules/notifications/delivery.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/notifications/notifications.controller.ts",
+    "sha256": "721a174a261d9b0b7fedae8cc9fe4079b35a4738f6f21251961fdfda94b25273",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/notifications/verification-event.ts",
+    "sha256": "fe91106cea3d3e2effb4034f4c266fbda35d3c5e3f91b32f84ac15398a34b6f4",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/memos/memo-people.ts"
+    ],
+    "restore": "M8-S05"
+  },
+  {
+    "path": "server/src/modules/organization/inputs.ts",
+    "sha256": "57e3fe3a9928f20fbb964b5d5cc9c3b21bed29ff2cf70bced0a46adde96cb974",
+    "imports": [
+      "server/src/common/context/request-context.ts"
+    ],
+    "restore": "M5-S02"
+  },
+  {
+    "path": "server/src/modules/organization/organization-admin.ts",
+    "sha256": "da529cf89b7ede75c1f02c537f0bf4d56c789b3a477daf10769cc99612a6fe99",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/auth/bff-session.ts",
+      "server/src/modules/auth/bff.controller.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/organization/organization-policy.ts"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/src/modules/organization/organization-policy.ts",
+    "sha256": "d6291e53950b2aaa5b88425bdc3f70ba4ccdb858468276fae416b1ec3b66afa3",
+    "imports": []
+  },
+  {
+    "path": "server/src/modules/organization/organization.controller.ts",
+    "sha256": "8f223127d6e493668e696d429a4279cdddc4df6062cf754edf61f243577f1d65",
+    "imports": [
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/organization/organization.service.ts"
+    ],
+    "restore": "M5-S03"
+  },
+  {
+    "path": "server/src/modules/organization/organization.service.ts",
+    "sha256": "39125086f4048520ac60e5a6e9a29c94d8288278ab26717964a4cf330e29945b",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/write-transaction.ts"
+    ],
+    "restore": "M5-S03"
+  },
+  {
+    "path": "server/src/modules/organization/write-transaction.ts",
+    "sha256": "a9db884f904e3f9be5324f7f713d9d104c9d88f98d97888242a8f12b59ca6950",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/permissions/store-access.service.ts",
+    "sha256": "3d0a612095c66fbcdef115c7cb8064e697b10796d63095529f18482c5c148a70",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts"
+    ],
+    "restored": "M3-S03"
+  },
+  {
+    "path": "server/src/modules/sop/assignees.ts",
+    "sha256": "373acadb8c70e4eceb6f7c73487606ca127af9c7ca15a9893e32f46488d72fa7",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/transfers/transfer-people.service.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/detail.ts",
+    "sha256": "9d069f12ca1ca81b98adc69704068ffba94b15a4ceacf2a2b2ce92afb48f38eb",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/frequency.ts",
+      "server/src/modules/sop/scope.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/documents.ts",
+    "sha256": "2f5b43ffdfd2446e2c192414bb4c60130e3abca159f69bd85ddfb97810477c1f",
+    "imports": [
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/sop/suggestions.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/export.ts",
+    "sha256": "3745ec2792d95256a6037ec94fe1650b34fa307361a8ea243cb42ee007a571d3",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/documents.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/sop/suggestions.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/frequency.ts",
+    "sha256": "ea464dc21ed104b48a0c40afc8afa0dcbeff614b886c280ec6a69eee61126ca4",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/promotion.ts",
+    "sha256": "5e4b4ad079b2ad99a7ec4563aa4f4a5c0a82e5efaef5193dff2e9e809edd1891",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/write-transaction.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/frequency.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/scope.ts",
+    "sha256": "1c81e7f0d80ad06888494dc3bd92a46d7a0ec9fef07305d93ad4caa839e0c109",
+    "imports": [
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/sop.controller.ts",
+    "sha256": "b5a8f79b975786a54f5584f0a055c7592cd073c3e1d28e719e48e20cbe8ea473",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/auth/me.controller.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/export.ts",
+      "server/src/modules/sop/frequency.ts",
+      "server/src/modules/sop/promotion.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/sop/suggestions.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/sop/suggestions.ts",
+    "sha256": "14807bfac14dda810ba71253c30f6dfca7972282bd75e7b3302b2bf77d6f62cd",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/organization/write-transaction.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/sop/scope.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M8-S01"
+  },
+  {
+    "path": "server/src/modules/tags/tag-admin.ts",
+    "sha256": "e195d40bc4601407b2cd91dc1e803f13d574aa9ee77b4e547b9f22e8b4add9c3",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-policy.ts"
+    ],
+    "restore": "M5-S06"
+  },
+  {
+    "path": "server/src/modules/tags/tag-history.ts",
+    "sha256": "69f60a34c4f6192d37d28d3d90787c0e8fd5d525dc10341098228b296da8ea19",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/tags/tag-policy.ts",
+    "sha256": "c1a8b87d97a7fb06a02f14772450f44e610c71891e9deda8a7f43813ffbd717e",
+    "imports": []
+  },
+  {
+    "path": "server/src/modules/tags/tag-relations.service.ts",
+    "sha256": "9801d707d56bbcc3ca49815be8b294d6b437a94b3a1e6d891d6607ac964e5085",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/tags/tag-history.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "restore": "M5-S06"
+  },
+  {
+    "path": "server/src/modules/tags/tags.controller.ts",
+    "sha256": "206977d09c9fec370b5aabcd1c93e1dd8ac88ff4a97e438997fa7163aab6de8b",
+    "imports": [
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/tags/tag-admin.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "restore": "M5-S06"
+  },
+  {
+    "path": "server/src/modules/tags/tags.service.ts",
+    "sha256": "1ae5c17c82cbd5721d94de2b90cc045ad6dba50c621661ec64562950ef90d217",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M5-S06"
+  },
+  {
+    "path": "server/src/modules/tenant-rules/rules.ts",
+    "sha256": "1bd7dcb96884a24c151f5624e0718b43d6ca70d75d91334ac942fe0265e8fdee",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/tags/tag-admin.ts"
+    ],
+    "restore": "M5-S06"
+  },
+  {
+    "path": "server/src/modules/transfers/transfer-admin.ts",
+    "sha256": "2d7753d7e9ab4b149c59a4f7a7460eac33cca71730c0f145e45ce86025f3c07c",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/members/member-directory.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/transfers/transfer-policy.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/transfers/transfer-inputs.ts",
+    "sha256": "6d9b4bf864406099cf5a74a1e426b0057cad67a7122ca1424152f475b21993e8",
+    "imports": [
+      "server/src/modules/organization/inputs.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/transfers/transfer-people.service.ts",
+    "sha256": "764b1b25ade3c29f53974040a5a92f067268b7417a22de1df46abd7237b1e839",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/transfers/transfer-policy.ts",
+    "sha256": "47ff335e283730f80147abcc07177b408185ad6cc435dcdb2d723cf5dcaa53ec",
+    "imports": []
+  },
+  {
+    "path": "server/src/modules/transfers/transfers.controller.ts",
+    "sha256": "8a39d2ef57d0f5b6726f29f699d269c234b5eb29c7726de7bff7985df8deeda0",
+    "imports": [
+      "server/src/modules/organization/inputs.ts",
+      "server/src/modules/transfers/transfer-admin.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/transfer-people.service.ts",
+      "server/src/modules/transfers/transfers.service.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/transfers/transfers.service.ts",
+    "sha256": "cac2facd487b35ff934987e16d6a7df0ee77b32ab59632debc32f677280b79d5",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/organization/write-transaction.ts",
+      "server/src/modules/sop/assignees.ts",
+      "server/src/modules/transfers/transfer-admin.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/transfer-people.service.ts",
+      "server/src/modules/transfers/work-store-lock.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/transfers/work-store-lock.ts",
+    "sha256": "36c309c1fbe95e27a22066de8dbaa3176ac57491c9d39b48fc37794cabb7bce7",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/transfers/transfer-inputs.ts"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/src/modules/voice/dashscope-stream.ts",
+    "sha256": "b43800a187f0daa97263347ca7d71816682930ef464f18f83c7d5f9f469ad008",
+    "imports": []
+  },
+  {
+    "path": "server/src/modules/voice/voice-gateway.ts",
+    "sha256": "c3fd5c51c4a4920330596386438a17d80aead09a2a8c19a06d5af86902a2f15b",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/voice/dashscope-stream.ts",
+      "server/src/modules/voice/voice-session.ts"
+    ],
+    "restore": "M8-S03"
+  },
+  {
+    "path": "server/src/modules/voice/voice-session.ts",
+    "sha256": "78a354173dc1cc80d9cda6099b40ca99bc6892c5c74a54330e91225eed393e09",
+    "imports": [
+      "server/src/modules/voice/dashscope-stream.ts"
+    ]
+  },
+  {
+    "path": "server/src/modules/voice-poc/voice-poc.spec.ts",
+    "sha256": "234ad3a9969b2d17d57c8208e0c61824a9776d2bcd12e635497e0532c7ebaf0f",
+    "imports": [
+      "server/src/modules/voice-poc/voice-poc.ts",
+      "server/src/modules/voice/dashscope-stream.ts"
+    ],
+    "testIds": [
+      "Voice streaming proxy rejects an unauthenticated upgrade before calling the cloud",
+      "Voice streaming proxy forwards PCM in order, maps revisions by sentence_id and waits for final results",
+      "Voice streaming proxy forwards Message previews before finish while the client is recording",
+      "Voice streaming proxy uses a new task and the backup vocabulary on startup timeout",
+      "Voice streaming proxy replays only unconfirmed samples and accepts new PCM and finish during failover",
+      "Voice streaming proxy retries a result timeout without restarting the microphone",
+      "Voice streaming proxy retries a finish timeout without restarting the microphone",
+      "Voice streaming proxy warns about truncated replay and resumes from live audio without duplicating old text",
+      "Voice streaming proxy closes the upstream on client disconnect, without failing over",
+      "Voice streaming proxy fails over when speech is followed by heartbeats and silence only",
+      "Voice streaming proxy fails over when speech is followed by empty interim results and silence only",
+      "Voice streaming proxy sentence deadlines fails over and replays unanswered speech after a delayed final",
+      "Voice streaming proxy sentence deadlines times out a pending primary preview after an earlier final without end_time",
+      "Voice streaming proxy sentence deadlines times out a pending backup preview after an earlier final without end_time",
+      "Voice streaming proxy sentence deadlines stops timing after all previews are finalized by sentence_id",
+      "Voice streaming proxy sentence deadlines keeps the primary open after a final with silent frame",
+      "Voice streaming proxy sentence deadlines keeps the primary open after a final with silent tail",
+      "Voice streaming proxy sentence deadlines keeps the primary open after a final with second final",
+      "Voice streaming proxy sentence deadlines keeps the primary open after a final with missing end",
+      "Voice streaming proxy sentence deadlines times out unanswered live backup speech",
+      "Voice streaming proxy sentence deadlines times out unanswered replayed backup speech",
+      "Voice streaming proxy sentence deadlines uses the backup time origin for fully confirmed replay",
+      "Voice streaming proxy sentence deadlines preserves the original finish deadline across a late final",
+      "Voice streaming proxy allows a pending final result past the recording limit",
+      "Voice streaming proxy keeps a silent stream open past the speech response deadline",
+      "Voice streaming proxy reports a single error if both models fail",
+      "Voice streaming proxy distinguishes startup failures without forwarding raw provider fields",
+      "Voice streaming proxy rejects malformed PCM without consuming the backup"
+    ]
+  },
+  {
+    "path": "server/src/modules/voice-poc/voice-poc.ts",
+    "sha256": "2a3da2dd715a05f946ca017e86eb4d9c6a9d906ded827198bc7328d1316e8649",
+    "imports": [
+      "server/src/modules/voice/dashscope-stream.ts",
+      "server/src/modules/voice/voice-session.ts"
+    ]
+  },
+  {
+    "path": "server/src/worker.ts",
+    "sha256": "1c10df91f59328b94e30d12bab3137db31a10ef88c699a7eb32ca49c2586a47b",
+    "imports": [
+      "server/src/config/index.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/ai-processor.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/ai-watchdog.ts",
+      "server/src/modules/ai/llm-router.service.ts",
+      "server/src/modules/inspections/inspection-writer.ts",
+      "server/src/modules/memos/memo-writer.ts",
+      "server/src/modules/notifications/notification-worker.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-relations.service.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/admin-access.spec.ts",
+    "sha256": "17f2c203a0a639d4100dbeb8642fe40d174800336dc4f6118c2a60e3c317e0f3",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/auth/profile.service.ts",
+      "server/src/modules/members/member-directory.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/organization/organization-policy.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-policy.ts",
+      "server/src/modules/transfers/transfer-admin.ts",
+      "server/src/modules/transfers/transfer-policy.ts"
+    ],
+    "testIds": [
+      "independent web administration permissions allows org without manufacturing store access",
+      "independent web administration permissions allows work without manufacturing store access",
+      "independent web administration permissions allows both without manufacturing store access",
+      "independent web administration permissions returns only the empty home outside the authorized WEB client and tenant",
+      "store access snapshot distinguishes direct, overlapping and supervised stores in the same profile",
+      "store access snapshot never combines an old binding with a later store move",
+      "store access snapshot rechecks a binding revoked during the cache read before expanding scopes",
+      "store access snapshot intersects cache hits with current grants and active stores",
+      "store access snapshot reads direct memberships and included stores together without Redis",
+      "store access snapshot reuses an existing transaction and bypasses both cache operations"
+    ],
+    "restore": "M5-S02"
+  },
+  {
+    "path": "server/test/ai-batch.spec.ts",
+    "sha256": "ea5ca1a485dcc66f9a53a23dbff57b2d20327599ae8364e1db9484d1809469c3",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/ai/ai-processor.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/llm-router.service.ts"
+    ],
+    "testIds": [
+      "takes the earlier absolute deadline including a long queue",
+      "reserves rounds before calling the router and keeps the same execution start for A",
+      "reserves rounds before calling the router and keeps the same execution start for B",
+      "cannot exceed two durable reservations after recovery from round 0",
+      "cannot exceed two durable reservations after recovery from round 1",
+      "cannot exceed two durable reservations after recovery from round 2",
+      "does not retry a permanent failure",
+      "drops obsolete jobs and concurrent claim losers",
+      "does not hand a stale result to the writer",
+      "rejects a writer that does not advance status in its transaction",
+      "does not start after 180 seconds even with no prior attempt",
+      "does not fail at 60s, expires a hung round at 120s and fences late delivery"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-context.spec.ts",
+    "sha256": "c7fc5ef56e73a9b7e23ecbc3c4a7bb0c1a0bc4100c703c02dffb908c34fad846",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/prompt.ts",
+      "server/src/modules/tags/tags.service.ts"
+    ],
+    "testIds": [
+      "computes local day independently of host timezone",
+      "A isolates transcript, status, retry and dynamic enabled names",
+      "B isolates transcript, status, retry and dynamic enabled names",
+      "rejects cross-tenant use and skips obsolete rows before any context lookup",
+      "counts the default tag within 20, rejects 21, missing fallback and wrong stream"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-health.spec.ts",
+    "sha256": "1d4131194d08f618fff4c8717f1c95d8d91503d95570c83a873da0f9783b1a51",
+    "imports": [
+      "server/src/infra/redis/model-health.ts"
+    ],
+    "testIds": [
+      "shared model health (real Redis) ignores arbitrary route values and uses only configured slots",
+      "shared model health (real Redis) requires ten samples and opens at exactly 50%, excluding neutral and old responses",
+      "shared model health (real Redis) isolates channels, grants one probe, reopens on failure and closes only after three passes",
+      "shared model health (real Redis) fences a late probe after losing the lease"
+    ]
+  },
+  {
+    "path": "server/test/ai-output.spec.ts",
+    "sha256": "5742d825b6ee467ac3ebcca34857b1c53fbd116c79b94a757a77fec7579cf8ce",
+    "imports": [
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/output.ts"
+    ],
+    "testIds": [
+      "emits strict native schemas with per-track names, roster aliases and no internal IDs",
+      "maps only exact category-scoped names and uses both levels of fallback",
+      "manual selection always wins, unknown mode falls back to REMOTE",
+      "normalizes 2028-02-29 in Shanghai time",
+      "normalizes 今天下班前 in Shanghai time",
+      "normalizes 2026-12-17下班前 in Shanghai time",
+      "normalizes 2026-12-17T10:05:00+08:00 in Shanghai time",
+      "does not infer review from execution date, default to today or assign an unknown person",
+      "rejects invalid or additional fields without logging response 0",
+      "rejects invalid or additional fields without logging response 1",
+      "rejects invalid or additional fields without logging response 2",
+      "rejects invalid or additional fields without logging response 3",
+      "rejects invalid or additional fields without logging response 4",
+      "rejects invalid or additional fields without logging response 5",
+      "rejects invalid or additional fields without logging response 6",
+      "rejects invalid or additional fields without logging response 7",
+      "rejects invalid or additional fields without logging response 8",
+      "rejects invalid or additional fields without logging response 9",
+      "rejects invalid or additional fields without logging response 10",
+      "rejects invalid or additional fields without logging response 11",
+      "rejects invalid or additional fields without logging response 12",
+      "rejects invalid or additional fields without logging response 13",
+      "rejects invalid or additional fields without logging response 14",
+      "rejects invalid or additional fields without logging response 15",
+      "rejects invalid or additional fields without logging response 16",
+      "rejects invalid or additional fields without logging response 17",
+      "rejects invalid JSON, extra keys, forged workflow controls and partially invalid batches",
+      "normalizes all 50 offline annotation examples (79 independent cards) without model access"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-queue.spec.ts",
+    "sha256": "428404ae8d49d220e26d4cf6db6090590bef3bdacf8724767076f49fe9bf3535",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/ai/ai-queue.ts"
+    ],
+    "testIds": [
+      "deduplicates only the same tenant, track, source and business attempt",
+      "does not connect for missing tenant, invalid source or invalid attempt",
+      "rejects wrong job metadata before creating a context 0",
+      "rejects wrong job metadata before creating a context 1",
+      "rejects wrong job metadata before creating a context 2",
+      "rejects wrong job metadata before creating a context 3",
+      "rejects wrong job metadata before creating a context 4",
+      "rejects wrong job metadata before creating a context 5",
+      "rejects wrong job metadata before creating a context 6",
+      "isolates simultaneous workers and exposes no business result in Redis",
+      "never sends the underlying exception to BullMQ",
+      "disposes a rejected initialization once and shares a fresh queue on recovery"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-router.spec.ts",
+    "sha256": "7bb9b3c03c6243fba26669515cdc91076a9617b4ce6890c0d4fbb3c2546f9096",
+    "imports": [
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/ai/ai-processor.ts",
+      "server/src/modules/ai/llm-router.service.ts"
+    ],
+    "testIds": [
+      "routes away from HTTP 429 and separates configuration errors",
+      "routes away from HTTP 500 and separates configuration errors",
+      "routes away from HTTP 503 and separates configuration errors",
+      "routes away from HTTP 408 and separates configuration errors",
+      "routes away from HTTP 401 and separates configuration errors",
+      "routes away from HTTP 403 and separates configuration errors",
+      "routes away from HTTP 400 and separates configuration errors",
+      "switches to backup after invalid output or transport failure 0",
+      "switches to backup after invalid output or transport failure 1",
+      "switches to backup after invalid output or transport failure 2",
+      "switches to backup after invalid output or transport failure 3",
+      "switches to backup after invalid output or transport failure 4",
+      "aborts slow response bodies at 10s, including after headers",
+      "stops at the remaining batch budget without penalizing the model",
+      "honors a hot preference change and skips open circuits",
+      "never sends a primary credential to a backup override or accepts plain HTTP",
+      "tries identical channels only once and marks transient failure as retryable",
+      "delivers validated data despite a failed health write and redacts the cause",
+      "still requires an independent backup permit after a failed primary health write"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-watchdog.spec.ts",
+    "sha256": "9e86a917e19c5c5a60ba255d37ac22ae5c06885762984cf62a03f33a1143c0a2",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/ai/ai-batch.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/ai-watchdog.ts"
+    ],
+    "testIds": [
+      "leaves a active job alone even on its final round",
+      "leaves a waiting job alone even on its final round",
+      "leaves a delayed job alone even on its final round",
+      "leaves a prioritized job alone even on its final round",
+      "leaves a waiting-children job alone even on its final round",
+      "recovers a completed job only with budget, retaining its tenant and retry count",
+      "recovers a failed job only with budget, retaining its tenant and retry count",
+      "recovers a unknown job only with budget, retaining its tenant and retry count",
+      "does not mistake a Redis error for a missing task, and releases its lease",
+      "checks both hard limits independently of recent edits and Redis availability",
+      "does not compete with another sweep for the same tenant",
+      "paginates stale records, restores tenant context and rejects tenant enumeration inside requests",
+      "sweeps on start and once a minute without overlapping, then stops",
+      "keeps other tenants recoverable during a slow backlog with bounded queue checks",
+      "limits repeated timeouts during a queue outage without failing or replaying unseen jobs",
+      "checks later tenant groups before a dual-track backlog can exhaust their deadline",
+      "checks expiry for every tenant and rotates to an unserved group after a busy minute",
+      "continues both tracks across minutes then wraps for 1 tenant(s)",
+      "continues both tracks across minutes then wraps for 9 tenant(s)"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/ai-worker.spec.ts",
+    "sha256": "f1ac14d96350a421814576bad3e984d93bcad0b9ab76e8fe27005872c41f2d0f",
+    "imports": [
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/ai/ai-context.ts",
+      "server/src/modules/ai/ai-processor.ts",
+      "server/src/modules/ai/ai-queue.ts",
+      "server/src/modules/ai/ai-watchdog.ts",
+      "server/src/worker.ts"
+    ],
+    "testIds": [
+      "starts no worker without a model and a result handler",
+      "worker startup and shutdown disconnects the failed Redis client before reporting startup failure",
+      "worker startup and shutdown closes the context when consumer construction fails after connecting",
+      "worker startup and shutdown forces a failed startup closed and removes its process handlers",
+      "worker startup and shutdown stops during queue reconnect without waiting for readiness",
+      "worker startup and shutdown honors lazy connections and drains a ready consumer exactly once",
+      "hands only validated cards to the writer and awaits acknowledgement",
+      "drops obsolete work before generation and stale responses before handoff",
+      "never acknowledges invalid or misrouted output"
+    ],
+    "restore": "M8-S02"
+  },
+  {
+    "path": "server/test/app-skeleton.spec.ts",
+    "sha256": "f69670177b94f4471c3f755c8dfb19c1a0c2e66d1631eef9dc5732025dfe91ed",
+    "imports": [
+      "server/src/app.module.ts",
+      "server/src/common/context/request-context.ts",
+      "server/src/common/decorators/skip-response-wrap.decorator.ts",
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/config/index.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts"
+    ],
+    "testIds": [
+      "Server Skeleton (Config, Validation, Response, Exception, Health) checks Origin and session-bound CSRF before logout",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) does not register a route to reassign a supervisor grant in place",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) validates env schema defaults and rejects invalid values",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) returns unified response envelope and echoes x-request-id on /health/live",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) reports postgres and redis readiness on /health/ready",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) validates DTOs, strips/forbids unknown fields, and returns unified validation errors",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) handles BusinessException and unexpected errors uniformly",
+      "Server Skeleton (Config, Validation, Response, Exception, Health) supports @SkipResponseWrap decorator"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/test/bff-callback.spec.ts",
+    "sha256": "dc4da5cd558e64343ba66de45b8b9e66da1d2f78ea6c36b5ce0f230e223fc21c",
+    "imports": [
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts",
+      "server/src/modules/auth/bff.controller.ts",
+      "server/src/modules/auth/tenant-switch.service.ts"
+    ],
+    "testIds": [
+      "BFF login callback failures maps only trusted status and reason pairs (503, INVALID_CLIENT)",
+      "BFF login callback failures maps only trusted status and reason pairs (403, PRODUCT_NOT_SUBSCRIBED)",
+      "BFF login callback failures maps only trusted status and reason pairs (403, NO_AVAILABLE_TENANT)",
+      "BFF login callback failures maps only trusted status and reason pairs (403, ACCESS_DENIED)",
+      "BFF login callback failures maps only trusted status and reason pairs (403, LOCAL_USER_NOT_AUTHORIZED)",
+      "BFF login callback failures maps only trusted status and reason pairs (401, INVALID_CLIENT)",
+      "BFF login callback failures maps only trusted status and reason pairs (502, UNKNOWN)",
+      "BFF login callback failures honors a 429 delay without retrying the exchange",
+      "BFF login callback failures honors a 503 delay without retrying the exchange",
+      "BFF login callback failures honors a provisioning limit without issuing a session",
+      "BFF login callback failures drops unsafe correlation IDs and invalid delays (0)",
+      "BFF login callback failures drops unsafe correlation IDs and invalid delays (1)",
+      "BFF login callback failures drops unsafe correlation IDs and invalid delays (2)",
+      "BFF login callback failures drops unsafe correlation IDs and invalid delays (3)",
+      "BFF login callback failures does not use error details from the callback URL or consume a mismatched state"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/test/bff-rotation.spec.ts",
+    "sha256": "9f984e96aca1aca6142987637cee44c76b5f505c0b95a495b5dabc3ec7f167f8",
+    "imports": [
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts",
+      "server/src/modules/auth/tenant-switch.service.ts"
+    ],
+    "testIds": [
+      "retains a session after an interrupted or malformed tenant list",
+      "counts tenant names by Unicode code points and retains the session on invalid lengths",
+      "rejects a valid list for another account_id",
+      "rejects a valid list for another tenant_id",
+      "distinguishes invalid_client and retains the sanitized request metadata",
+      "never publishes an invalid refresh response {\"extra\":true}",
+      "never publishes an invalid refresh response {\"id_token\":null}",
+      "never publishes an invalid refresh response {\"id_token\":\"\"}",
+      "never publishes an invalid refresh response {\"id_token\":123}",
+      "never publishes an invalid refresh response {\"expires_in\":9007199254740992}",
+      "never publishes an invalid refresh response {\"scope\":\"openid tenant\"}",
+      "never publishes an invalid refresh response {\"tenant_fallback\":true}",
+      "checks the ID token rules for exchange, refresh and switch",
+      "never resubmits the RT when the refresh transaction may have committed",
+      "keeps the new credentials when only a resource returns 503 after rotation",
+      "restores the unspent RT on an explicit refusal {\"status\":429,\"body\":{\"code\":\"RATE_LIMITED\"},\"expected\":429}",
+      "restores the unspent RT on an explicit refusal {\"status\":400,\"body\":{\"error\":\"invalid_grant\",\"code\":\"PRODUCT_NOT_SUBSCRIBED\"},\"expected\":403}",
+      "shares a 4.5s token request followed by 2.5s of cold key verification",
+      "bounds waiter time separately from the owner budget and retires a crashed claim"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/test/bff-session.spec.ts",
+    "sha256": "6e363a2d59bcd5f6f4b7038d43178e632a8e3a992cf138f106a5cab640d34e42",
+    "imports": [
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/infra/redis/redis.service.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/bff-session.ts",
+      "server/src/modules/auth/bff.controller.ts",
+      "server/src/modules/auth/tenant-switch.service.ts"
+    ],
+    "testIds": [
+      "BffSession logout uses the unexpired AT even just before expiration",
+      "BffSession logout refreshes an expired AT only once even if the new AT is rejected",
+      "BffSession logout retries once on explicit TOKEN_EXPIRED and never switches session keys",
+      "BffSession logout reuses a concurrent refresh and does not spend the RT again",
+      "BffSession logout does not retry an unavailable or revoked session with a new login",
+      "BffSession logout reports a conflict if a tenant switch moved the session between GET and DEL",
+      "BffSession logout preserves the original error when the session was already missing at GET",
+      "BffSession logout revokes the token before deleting the session",
+      "BffSession tenant switch reports a conflict without deleting the refreshed source after target issuance",
+      "BffSession tenant switch preserves retry metadata after issuance without replacing the source (0)",
+      "BffSession tenant switch preserves retry metadata after issuance without replacing the source (1)",
+      "BffSession tenant switch keeps a valid session on exchange rejection",
+      "BffSession tenant switch keeps a valid session on new profile rejection",
+      "BffSession tenant switch propagates a failed recheck when the old session expired during exchange",
+      "BFF browser logout expires both cookies independently of redis",
+      "BFF browser logout expires both cookies independently of iam",
+      "BFF browser logout expires both cookies independently of missing",
+      "IAM logout contract only accepts the IAM logout contract 204 and sends the current bearer",
+      "IAM logout contract uses the issuer logout page with no query or redirect parameters",
+      "IAM logout contract only identifies an explicit 401 TOKEN_EXPIRED as refreshable",
+      "IAM logout contract starts SSO without prompt or a logout callback",
+      "IAM logout contract only establishes the session on successful exchange (true)",
+      "IAM logout contract only establishes the session on successful exchange (false)",
+      "V1 refresh and context continuity never publishes a mismatched rotation {\"tenant_id\":\"other\"}",
+      "V1 refresh and context continuity never publishes a mismatched rotation {\"sid\":\"new\"}",
+      "V1 refresh and context continuity never publishes a mismatched rotation {\"sub\":\"other\"}",
+      "V1 refresh and context continuity never publishes a mismatched rotation {\"client_id\":\"other\"}",
+      "V1 refresh and context continuity never publishes a mismatched rotation {\"tenant_fallback\":true}",
+      "V1 refresh and context continuity re-reads and retries once only on explicit access token expiry",
+      "V1 refresh and context continuity consumes a matching OAuth error exactly once, leaving unrelated states alone"
+    ],
+    "restore": "M4-S03"
+  },
+  {
+    "path": "server/test/bff-storage.spec.ts",
+    "sha256": "52908633f9f7857dca971b0a40d63b06e815402aeaf434a2cda2596c6062f3b7",
+    "imports": [
+      "server/src/infra/redis/bff-storage.ts"
+    ],
+    "testIds": [
+      "BffStorage keeps Redis command arguments and causes out of errors sent to the logger",
+      "BffStorage preserves Redis compare-and-set results"
+    ]
+  },
+  {
+    "path": "server/test/iam-cache-timeout.spec.ts",
+    "sha256": "bb75d18c175bec0e1c8465fb1d0934b3dd25d940417cbf16dd9046cc1fd286c4",
+    "imports": [
+      "server/src/infra/base-platform/iam-cache.ts"
+    ],
+    "testIds": [
+      "applies the IAM timeout to silent Redis sockets as well as connections and commands"
+    ]
+  },
+  {
+    "path": "server/test/iam-internal.spec.ts",
+    "sha256": "1d3fd9231b3d6ed4634ef10fd4e1734b347c4e13eea4fdf4eb9ed7cdced77eb7",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/auth/profile.service.ts",
+      "server/src/modules/members/member-directory.ts"
+    ],
+    "testIds": [
+      "uses mTLS and never maps a gateway route or service authentication error to a revoked user",
+      "preserves a safe request id when IAM rejects a directory search",
+      "provisions only the verified tenant/account, handles null and never updates an existing receipt",
+      "verifies a batch over mTLS and rejects uncertain or inconsistent results without fallback"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/test/iam-state.spec.ts",
+    "sha256": "9d250e68f843f4227ca356e581f6469cc000e72b07b968b09ea1d9f162a3c756",
+    "imports": [
+      "server/src/infra/base-platform/iam-cache.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/me.controller.ts"
+    ],
+    "testIds": [
+      "IAM session deadlines accepts future idle +30 and absolute +60 without recovery",
+      "IAM session deadlines accepts future idle +60 and absolute +30 without recovery",
+      "IAM session deadlines accepts future idle +30 and absolute +30 without recovery",
+      "IAM session deadlines idleExpiresAt rejects an expired deadline of 1800000000 from either source",
+      "IAM session deadlines idleExpiresAt rejects an expired deadline of 1799999999 from either source",
+      "IAM session deadlines idleExpiresAt recovers an invalid deadline of undefined",
+      "IAM session deadlines idleExpiresAt recovers an invalid deadline of -1",
+      "IAM session deadlines idleExpiresAt recovers an invalid deadline of 1800000000.5",
+      "IAM session deadlines absoluteExpiresAt rejects an expired deadline of 1800000000 from either source",
+      "IAM session deadlines absoluteExpiresAt rejects an expired deadline of 1799999999 from either source",
+      "IAM session deadlines absoluteExpiresAt recovers an invalid deadline of undefined",
+      "IAM session deadlines absoluteExpiresAt recovers an invalid deadline of -1",
+      "IAM session deadlines absoluteExpiresAt recovers an invalid deadline of 1800000000.5",
+      "coalesces miniapp provisioning per session, retries failures and always rechecks permissions",
+      "BFF remote /me provisions on Web entry, then reads current permissions without the invitation directory",
+      "BFF remote /me preserves the authorization failure without forwarding upstream details",
+      "BFF remote /me keeps other upstream failures generic (case 0)",
+      "BFF remote /me keeps other upstream failures generic (case 1)",
+      "BFF remote /me keeps other upstream failures generic (case 2)",
+      "BFF remote /me keeps other upstream failures generic (case 3)",
+      "BFF remote /me keeps the same 503 generic outside /me"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/test/iam-v1.spec.ts",
+    "sha256": "336cfed9347012cbd3fe82fd7dfb39e6e0a5ee8a5072bcbe5ede4a5a986e6d03",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/config/check-iam.ts",
+      "server/src/config/env.schema.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/auth/bff-client.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/members/member-directory.ts"
+    ],
+    "testIds": [
+      "verifies the two registered clients and rejects incorrect raw claim types and tenant versions",
+      "checks BLOCKED before REVOKED before missing keys without overwriting either",
+      "coalesces 20 same-key recoveries, rechecks each version and forgets the result",
+      "strictly checks the complete snapshot, four version claims and subscription boundaries",
+      "verifies OIDC nonce, subject and response tenant, and separates Basic from Bearer",
+      "only active personal accounts in this tenant qualify for grants",
+      "rejects reserved or malformed product and client registrations",
+      "checks the actual miniapp API root for the deployment",
+      "keeps recovery throttling distinct from caller throttling and preserves retry metadata",
+      "verifies discovery and exact product registration before deployment",
+      "limits unknown kid reloads, accepts a rotated key alongside the old key and classifies JWKS outages",
+      "checks access token expiry again after recovery"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/test/inspection-claim.spec.ts",
+    "sha256": "1451ef2a51d163aba929db07894fba4616c66de9e2ee2d731d7ed21f5226930b",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts"
+    ],
+    "testIds": [
+      "claims the session first, locks without waiting and advances the store row version",
+      "does not touch the store when another confirmation already won",
+      "does not try a blocking update after a lock conflict",
+      "serializes tag configuration writers while allowing concurrent category foreign keys"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/test/inspection-review.spec.ts",
+    "sha256": "61a31b9aa4640da09e4d554fd3cafe8e4053ee23c34897f08a5fa511e2d12987",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-confirmation.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/inspections/inspection-writer.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "testIds": [
+      "director access after transfer limits both list and pending summary to the returned receipts in a directed store",
+      "director access after transfer allows a director who received their own submission back until the next handoff",
+      "director access after transfer rejects an original submitter without a matching transfer until supervision resumes",
+      "director access after transfer requires current director authority in the transferred store",
+      "retains the AI snapshot but excludes a supervisor and departed staff from live targets",
+      "whole-session confirmation rejects a stale target before dispatch (generate=false)",
+      "whole-session confirmation rejects a stale target before dispatch (generate=true)",
+      "whole-session confirmation excludes discarded cards and dispatches a default manager redline by WeChat",
+      "whole-session confirmation keeps staff redlines in app",
+      "whole-session confirmation keeps part-time redlines in app",
+      "whole-session confirmation keeps other redlines in app",
+      "whole-session confirmation skips self assignments and normal risks and keeps manager identity internal",
+      "confirmation uses a single snapshot of store roles reads explicit and default assignees at the same transaction version",
+      "confirmation uses a single snapshot of store roles maps a raw SQL concurrency failure 40001 to 409",
+      "confirmation uses a single snapshot of store roles maps a raw SQL concurrency failure 55P03 to 409"
+    ],
+    "restore": "M6-S04"
+  },
+  {
+    "path": "server/test/memo-concurrent-replay.spec.ts",
+    "sha256": "bc4aab97af7af700079e4d5eef0b5780104d66d992c95992eada4f5d8df2dbfe",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/memos/memo-actions.ts",
+      "server/src/modules/organization/write-transaction.ts"
+    ],
+    "testIds": [
+      "concurrent memo conversion reads the winning link without another store write or upload check",
+      "concurrent memo conversion rechecks current store access before reading the winning action",
+      "concurrent memo conversion denies a nonparticipant even when the card is visible",
+      "concurrent memo conversion rejects a different confirmation after the retry",
+      "concurrent memo conversion stops after the second serialization failure",
+      "concurrent memo conversion keeps retries disabled by default and preserves relation conflicts"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/test/memo-review.spec.ts",
+    "sha256": "d97ed0f3c9c22a7900f5e6ddad6d77dba8fec734c9a06569498246c54f9f4db1",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/memos/memo-actions.ts",
+      "server/src/modules/memos/memo-writer.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "testIds": [
+      "memo conversion replay after work transfer uses the earliest assignee revision, not timestamp order or current assignment",
+      "memo conversion replay after work transfer checks participation before reading any transfer history",
+      "memo conversion replay after work transfer preserves unchanged assignments and rejects ambiguous history",
+      "new card keyword lock order counts each keyword once per card and orders the whole batch before writing",
+      "new card keyword lock order acquires the store lock before counting any words on manual and AI loss cards"
+    ],
+    "restore": "M6-S03"
+  },
+  {
+    "path": "server/test/organization-boundaries.spec.ts",
+    "sha256": "953c76a97b6e530066f04b6f510e574eadb67aa13e839f208e9e19bc878461a6",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/members/members.controller.ts",
+      "server/src/modules/members/members.service.ts",
+      "server/src/modules/organization/organization-admin.ts",
+      "server/src/modules/organization/organization.controller.ts",
+      "server/src/modules/organization/organization.service.ts"
+    ],
+    "testIds": [
+      "management tenant binding rejects missing or stale tenant {}",
+      "management tenant binding rejects missing or stale tenant {\"x-expected-tenant-id\":\"A\"}",
+      "management tenant binding accepts a matching page and keeps bearer identity independent of the header",
+      "region parent is immutable rejects hierarchy fields before writing {\"parent_id\":\"00000000-0000-4000-8000-000000000003\"}",
+      "region parent is immutable rejects hierarchy fields before writing {\"parent_id\":null}",
+      "region parent is immutable rejects hierarchy fields before writing {\"parent_id\":\"00000000-0000-4000-8000-000000000001\"}",
+      "region parent is immutable rejects hierarchy fields before writing {\"parent_id\":\"00000000-0000-4000-8000-000000000002\"}",
+      "region parent is immutable rejects hierarchy fields before writing {\"path\":\"/other/\"}",
+      "region parent is immutable assigns a distinct persisted sibling name without closing gaps",
+      "region parent is immutable allows edits without rewriting hierarchy",
+      "member binding identity only permits an explicit status change",
+      "member binding creation reactivates only the matching disabled binding and refreshes its name",
+      "member binding creation preserves duplicate ACTIVE conflicts",
+      "member binding creation preserves duplicate DISABLED conflicts",
+      "member binding creation rejects reactivation after a concurrent binding change",
+      "member binding creation rejects reactivation when the store already has an active manager",
+      "region creation numbers root siblings including disabled names and isolates other parents",
+      "organization profile and explicit actions strips stale fields even on a complete store form",
+      "organization profile and explicit actions dedicated actions only allow their own field"
+    ],
+    "restore": "M5-S03"
+  },
+  {
+    "path": "server/test/redis-socket.spec.ts",
+    "sha256": "f646a8a8e43f84bb062b4449fd7033062ed8c12b8a074d88cf1ab6c808becbf1",
+    "imports": [
+      "server/src/infra/redis/socket-timeout.ts"
+    ],
+    "testIds": [
+      "does not let an in-flight timeout destroy a replacement Redis connection"
+    ]
+  },
+  {
+    "path": "server/test/redis-timeout.spec.ts",
+    "sha256": "3c127a3cba602034579576340572cfaa1f9a942ee0caa74ff59f447f0da34831",
+    "imports": [
+      "server/src/infra/redis/bff-storage.ts",
+      "server/src/infra/redis/redis.service.ts"
+    ],
+    "testIds": [
+      "bounds business Redis waits and avoids replaying in-flight writes after reconnect",
+      "shares the initial lazy connection before sending concurrent BFF commands"
+    ]
+  },
+  {
+    "path": "server/test/report-history.spec.ts",
+    "sha256": "3cdb5f85997dd3a466a9ab3bf8221db63e1850434ec6be7fbdf9c1ba6286acdc",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/actions/action-reader.ts",
+      "server/src/modules/actions/copy-tags.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/memos/memo-reader.ts",
+      "server/src/modules/tags/tag-relations.service.ts"
+    ],
+    "testIds": [
+      "reads just the visible memo page in one batch and uses persisted tags for manual cards",
+      "returns ordered target snapshots and the retry batch on inspection reads",
+      "keeps action tags behind participant checks and suppresses disabled suffixes in history",
+      "copies MEMO_CARD snapshots to actions and leaves nulls to the insert trigger",
+      "copies INSPECTION_CARD snapshots to actions and leaves nulls to the insert trigger",
+      "retains existing inspection relations on edit without bypassing tag validation"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/test/report-lists.spec.ts",
+    "sha256": "ff120a3d8f0efc1244652bf9196ce7bbebffc00e5089aedf5e8ae675df5c6899",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/prisma/prisma.service.ts",
+      "server/src/modules/inspections/inspection-access.ts",
+      "server/src/modules/inspections/inspection-reader.ts",
+      "server/src/modules/memos/memo-reader.ts",
+      "server/src/modules/permissions/store-access.service.ts"
+    ],
+    "testIds": [
+      "reads membership once and keeps visibility, manager and regional grants store-specific",
+      "does not load any history when the tag index yields no authorized parents",
+      "resumes the tagged pinned group and resets the cursor before reading ordinary matches",
+      "limits inspection hydration to the authorized page and shares receipt scope with the summary"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/test/report-outcomes.spec.ts",
+    "sha256": "aca263a4ae60917048d280c193654aed8d9c39a6c94cd24e75eaa50a683d6524",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/inspections/inspections.service.ts",
+      "server/src/modules/memos/memos.service.ts"
+    ],
+    "testIds": [
+      "acknowledges an identical transferred submission without reading its current contents",
+      "checks permission, author and original payload before reporting a transfer",
+      "only rejects an unavailable receiver on a new memo, never on an identical replay"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/test/report-partial.spec.ts",
+    "sha256": "42149ae2e3c7cf0409a0196fa04fe5c5e26fe60b47eada69e1536c2054542157",
+    "imports": [
+      "server/src/modules/inspections/inspection-editor.ts",
+      "server/src/modules/memos/memo-actions.ts"
+    ],
+    "testIds": [
+      "clears a correction deadline on a partial switch to an action plan",
+      "preserves a chosen review date and retains it across unrelated edits",
+      "rejects a partial edit if the original tag is now disabled",
+      "checks memo conversion permissions and reviewer in one serializable transaction"
+    ],
+    "restore": "M6-S05"
+  },
+  {
+    "path": "server/test/request-id.spec.ts",
+    "sha256": "bb4b37a809c6eb3dce2e290e0c6405a7ceb407ff5a33090de69e0cb29ba9fa24",
+    "imports": [
+      "server/src/common/context/request-context.ts"
+    ],
+    "testIds": [
+      "resolveRequestId keeps a valid request ID after trimming: x",
+      "resolveRequestId keeps a valid request ID after trimming: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "resolveRequestId generates a fresh UUID for undefined",
+      "resolveRequestId generates a fresh UUID for ",
+      "resolveRequestId generates a fresh UUID for    ",
+      "resolveRequestId generates a fresh UUID for [\"first\", \"second\"]",
+      "resolveRequestId generates a fresh UUID for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  {
+    "path": "server/test/test-phone.spec.ts",
+    "sha256": "d913174b78b65e651db1186ca7cd6eaaf63d2be31bf955562945b080a6c355ec",
+    "imports": [
+      "server/src/common/exceptions/business.exception.ts",
+      "server/src/common/exceptions/error-code.enum.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/auth/iam.service.ts",
+      "server/src/modules/auth/profile.service.ts",
+      "server/src/modules/auth/test-phone.controller.ts"
+    ],
+    "testIds": [
+      "keeps valid tenants when a supervisor has no store scope",
+      "propagates unrelated profile failures",
+      "test phone token expiry during profile checks omits expired tokens from tenant selection",
+      "test phone token expiry during profile checks returns the only remaining token with its current lifetime",
+      "test phone token expiry during profile checks rejects a selected tenant whose token expires during the check"
+    ],
+    "restore": "M4-S01"
+  },
+  {
+    "path": "server/test/transfers.spec.ts",
+    "sha256": "637a716a4c6d701917477a90b92d2e2667b947a7436265a66b801f3f426a818c",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/modules/transfers/transfer-inputs.ts",
+      "server/src/modules/transfers/transfers.service.ts"
+    ],
+    "testIds": [
+      "TransfersService batch writes keeps id/revision pairs and individual logs across batches in one transaction",
+      "TransfersService batch writes keeps an audit record for each inspection",
+      "TransfersService batch writes preserves the full 128-code-point operator in inspection metadata and limits the display name",
+      "TransfersService batch writes preserves the full 129-code-point operator in inspection metadata and limits the display name",
+      "TransfersService batch writes rejects a stale preview before moving any work",
+      "TransfersService batch writes aborts on partial matches without logging or consuming the preview"
+    ],
+    "restore": "M7-S01"
+  },
+  {
+    "path": "server/test/voice-gateway.spec.ts",
+    "sha256": "fb1a69e7d6e6b7b3cb1eab5e0e0533f89353f93fe59b998acb2eecfa39983def",
+    "imports": [
+      "server/src/common/context/request-context.ts",
+      "server/src/infra/base-platform/base-platform.client.ts",
+      "server/src/modules/permissions/store-access.service.ts",
+      "server/src/modules/voice-poc/voice-poc.ts",
+      "server/src/modules/voice/voice-gateway.ts"
+    ],
+    "testIds": [
+      "does not substitute POC vocabularies or allow missing or cross-tenant IDs",
+      "business voice gateway rejects {\"authorization\":\"\"} before WebSocket upgrade with 401",
+      "business voice gateway rejects {\"authorization\":\"Bearer only-for-poc-not-a-business-token\"} before WebSocket upgrade with 401",
+      "business voice gateway rejects {\"authorization\":\"Bearer web\"} before WebSocket upgrade with 401",
+      "business voice gateway rejects {\"authorization\":\"Bearer expired\"} before WebSocket upgrade with 401",
+      "business voice gateway rejects {\"authorization\":\"Bearer revoked\"} before WebSocket upgrade with 401",
+      "business voice gateway rejects {\"x-store-id\":\"bad\"} before WebSocket upgrade with 400",
+      "business voice gateway rejects {\"x-workstream\":\"OTHER\"} before WebSocket upgrade with 400",
+      "business voice gateway rejects {\"x-workstream\":\"B\"} before WebSocket upgrade with 403",
+      "business voice gateway rejects {\"x-store-id\":\"00000000-0000-4000-8000-000000000004\",\"x-tenant-id\":\"00000000-0000-4000-8000-000000000002\"} before WebSocket upgrade with 403",
+      "business voice gateway rejects {\"authorization\":\"Bearer unconfigured\"} before WebSocket upgrade with 503",
+      "business voice gateway rejects {\"authorization\":\"Bearer down\"} before WebSocket upgrade with 503",
+      "business voice gateway retains the IAM unavailable code and reason without revealing the token",
+      "business voice gateway uses the verified tenant for both models, isolates scopes and drains the stream",
+      "business voice gateway does not start a backup if the token expires during failover",
+      "business voice gateway blocks further audio when the authenticated token expires"
+    ],
+    "restore": "M8-S03"
+  }
+]

@@ -1,4 +1,5 @@
 import { identity } from './identity'
+import { conflictTarget } from './iam'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
@@ -8,6 +9,14 @@ const request = axios.create({
 	withCredentials: true,
 })
 
+const delays = new Map<string, number>()
+request.interceptors.request.use(config => {
+	if ((delays.get(config.url || '') ?? 0) > Date.now()) {
+		ElMessage.warning('请求过于频繁，请稍后重试')
+		throw new Error('请稍后重试')
+	}
+	return config
+})
 export const loginUrl = request.getUri({ url: '/v1/bff/login' })
 let onUnauthorized: () => void
 export function handleUnauthorized(handler: () => void) {
@@ -30,18 +39,32 @@ request.interceptors.response.use(
 				return Promise.reject(error)
 			}
 			if (error.config?.url === '/v1/bff/logout') return Promise.reject(error)
-			if (
-				status === 409 &&
-				['TENANT_MISMATCH', 'SESSION_CHANGED'].includes(error.response?.data?.details?.reason)
-			) {
-				identity.reload()
+			const reason = error.response?.data?.details?.reason
+			if (status === 409 && ['TENANT_MISMATCH', 'SESSION_CHANGED'].includes(reason)) {
+				identity.reload(conflictTarget(error.config?.url, reason))
 				return Promise.reject(error)
+			}
+			const after = Number(error.response?.headers['retry-after'])
+			if ((status === 429 || status === 503) && Number.isSafeInteger(after) && after > 0)
+				delays.set(error.config?.url || '', Date.now() + after * 1000)
+			const reasons: Record<string, string> = {
+				NO_AVAILABLE_TENANT: '暂无可用企业，请联系管理员',
+				PRODUCT_NOT_SUBSCRIBED: '当前企业订阅不可用，请联系管理员',
+				LOCAL_USER_NOT_AUTHORIZED: '请联系管理员分配业务权限',
+				ACCESS_DENIED: '无权访问该企业或功能',
+				AUTH_STATE_UNAVAILABLE: '授权状态暂不可用，请稍后重试',
+				RATE_LIMITED: '请求频繁，请稍后重试',
+				SWITCH_UNCONFIRMED: '未确认本站切换结果，请刷新并重新核对企业',
 			}
 			const messages: Record<number, string> = {
 				403: '暂无操作权限',
 				409: '数据已变化，请重新核对后提交',
 			}
-			ElMessage.error((status && messages[status]) || '请求失败，请稍后重试')
+			ElMessage.error(
+				reasons[error.response?.data?.details?.reason] ||
+					(status && messages[status]) ||
+					'请求失败，请稍后重试',
+			)
 		}
 		return Promise.reject(error)
 	},

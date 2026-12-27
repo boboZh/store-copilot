@@ -23,7 +23,69 @@ function portalLogoutUrl(value: string | null) {
 	}
 }
 
+function identityLock(win: Window) {
+	// Web Locks cover concurrent requests, but a top-level SSO navigation
+	// releases its lock. Keep only a random reservation and deadline across it.
+	function release(reservation: string) {
+		try {
+			if (win.localStorage.getItem(pendingKey) === reservation) win.localStorage.removeItem(pendingKey)
+		} catch {
+			// Storage may be disabled.
+		}
+	}
+	function finishLogin() {
+		try {
+			const reservation = win.sessionStorage?.getItem(pendingKey)
+			if (reservation) {
+				release(reservation)
+				win.sessionStorage.removeItem(pendingKey)
+			}
+		} catch {
+			// Storage may be disabled.
+		}
+	}
+	function reserve(login: boolean) {
+		const deadline = Date.now() + (login ? loginLifetime : 30_000)
+		const reservation = deadline + ':' + crypto.randomUUID()
+		try {
+			const current = win.localStorage.getItem(pendingKey)
+			if (current && Number(current.split(':')[0]) > Date.now()) throw new IdentityBusyError()
+			if (login) win.sessionStorage.setItem(pendingKey, reservation)
+			win.localStorage.setItem(pendingKey, reservation)
+		} catch (error) {
+			if (error instanceof IdentityBusyError) throw error
+		}
+		return reservation
+	}
+	function exclusive(work: () => Promise<void>, failIfBusy = false) {
+		const locks = win.navigator?.locks
+		if (!locks) return work()
+		if (!failIfBusy) return locks.request(key, work)
+		return locks.request(key, { ifAvailable: true }, lock => {
+			if (!lock) throw new IdentityBusyError()
+			return work()
+		})
+	}
+	async function reservedLogin(navigate: () => void | Promise<void>) {
+		reserve(true)
+		try {
+			await navigate()
+		} catch (error) {
+			finishLogin()
+			throw error
+		}
+	}
+	return { exclusive, reservedLogin, finishLogin, reserve, release }
+}
+
+// Invitation entry runs before watchIdentity. Do not consume a callback or release a pending login here.
+export function invitationLogin(win: Window, navigate: () => Promise<void>) {
+	const { exclusive, reservedLogin } = identityLock(win)
+	return exclusive(() => reservedLogin(navigate), true)
+}
+
 export function watchIdentity(win: Window, base: string) {
+	const { exclusive, reservedLogin, finishLogin, reserve, release } = identityLock(win)
 	function read() {
 		try {
 			return win.localStorage.getItem(key)
@@ -73,43 +135,6 @@ export function watchIdentity(win: Window, base: string) {
 			// Storage can be disabled by browser policy.
 		}
 		channel?.postMessage(version)
-	}
-	// Web Locks cover concurrent requests, but a top-level SSO navigation
-	// releases its lock. Keep only a random reservation and deadline across it.
-	function release(reservation: string) {
-		try {
-			if (win.localStorage.getItem(pendingKey) === reservation) win.localStorage.removeItem(pendingKey)
-		} catch {
-			// Storage may be disabled.
-		}
-	}
-	function finishLogin() {
-		try {
-			const reservation = win.sessionStorage?.getItem(pendingKey)
-			if (reservation) {
-				release(reservation)
-				win.sessionStorage.removeItem(pendingKey)
-			}
-		} catch {
-			// Storage may be disabled.
-		}
-	}
-	function reserve(login: boolean) {
-		const deadline = Date.now() + (login ? loginLifetime : 30_000)
-		const reservation = deadline + ':' + crypto.randomUUID()
-		try {
-			const current = win.localStorage.getItem(pendingKey)
-			if (current && Number(current.split(':')[0]) > Date.now()) throw new IdentityBusyError()
-			if (login) win.sessionStorage.setItem(pendingKey, reservation)
-			win.localStorage.setItem(pendingKey, reservation)
-		} catch (error) {
-			if (error instanceof IdentityBusyError) throw error
-		}
-		return reservation
-	}
-	function exclusive(work: () => Promise<void>) {
-		const locks = win.navigator?.locks
-		return locks ? locks.request(key, work) : work()
 	}
 	function change(event: Change) {
 		if (event === 'expired' && changing) {
@@ -170,13 +195,7 @@ export function watchIdentity(win: Window, base: string) {
 		login(url: string) {
 			return exclusive(async () => {
 				if (!check() || changing) return
-				reserve(true)
-				try {
-					win.location.assign(url)
-				} catch (error) {
-					finishLogin()
-					throw error
-				}
+				await reservedLogin(() => win.location.assign(url))
 			})
 		},
 		logout: (send: () => Promise<string | null>) => transition('logout', send),

@@ -1,41 +1,21 @@
-# 业务库初始化
+# IAM–Store RBAC 空库基线
 
-按 [业务契约 0.1.14](../../docs/contracts/README.md) 实施。在 server 目录执行。确认 DATABASE_URL 指向目标 PostgreSQL 库的 public 模式。
+仅供隔离开发。PostgreSQL 16、Prisma 6，唯一迁移为 [202612270001_rbac_baseline](migrations/202612270001_rbac_baseline/migration.sql)。禁止用于有表、旧迁移历史或业务数据的库。旧八段迁移已移入[待改目录](../../pending-rbac/README.md)，不做转换、回填或双写。
 
-## 空库
+## 空库验证
 
-```sh
-npm run prisma:deploy
-npm run prisma:generate
-```
+从仓库根目录按 [09 测试计划](../../docs/iam-store-rbac/09-test-plan.md) 执行 D、S、K。显式注入专用 URL，核对实例、库名、账号与 Redis，禁用日常库。D、S 分别使用不同的空库，另开第三个空库对照 diff。每次部署前查询 public 表数，必须为 0。
 
-第一步迁移创建原有审计表和五个枚举，第二步增量创建业务表、租户规则和自定义约束。第三步迁移增加 AI 批次计时和轮次约束。历史首次提交沿用创建时间，既有重试使用最近更新时间近似批次起点，旧库无执行记录，执行预算从升级后首次领取计。升级前应暂停消费并核对未结批次。回填会按原有触发器规则递增巡查 revision，升级前的交接预览需要重新生成。部分唯一索引和触发器已包含在迁移内，勿重复执行 constraints.sql。仅执行 db push 会遗漏这些约束。
+隔离实例提前准备部署账号、受限登录账号和独立的 `store_seed_owner NOLOGIN`。后者只供固定种子路径使用，运行账号不能继承或切换到该角色。部署账号需能创建表及函数，并能在测试夹具中临时授权和切换到该角色。本基线使用固定运行角色 `rbac_runtime`，部署账号须有转移函数所有权的权限。
 
-第四步迁移新增报损计数开关与记事直接待办约束。升级前暂停写入，备份并核对 MEMO 来源、重复任务、门店与卡片双向关联。迁移遇到不一致会回滚，须人工核查，禁止自动删单。存量标签全部默认关闭，由管理员核对实际标签 ID 后逐项开启，切勿按名称覆盖或重跑种子。
+- D 和 S 用部署账号执行 `(cd server && npm run prisma:deploy && npm run prisma:generate)`，迁移已含 [constraints.sql](../../docs/contracts/constraints.sql)，禁止再次叠加。D 用部署账号在一次性空库运行 [test.sql](../../docs/contracts/test.sql)。它通过 seed.sql 初始化两租户，随后构造隔离业务夹具。
+- 在 D、S 运行 Jest 前分别给测试应用账号 public 的 USAGE、业务表的 SELECT、INSERT、UPDATE 和必要的 DELETE。不给迁移表权限、DDL、TRUNCATE、租户控制行及身份历史的 DELETE。账号不能是表所有者、超级用户，不能拥有建库、建角色或绕过行安全的权限。部署账号与测试应用账号分离。rbac-db 会核对连接、当前库、角色和测试 URL。S 另设 `AI_TEST_REDIS_SOCKET` 指向专用 Redis 套接字以覆盖原有模型健康测试。
+- 第三个空库按[契约验证说明](../../docs/contracts/README.md)从副本生成 diff，依次执行 DDL、constraints.sql、test.sql。比对 pg_tables、pg_indexes、pg_constraint、pg_trigger 时排除 Prisma 自己的迁移表和 PostgreSQL 内部触发器。区域路径索引应保留 text_pattern_ops。
 
-第五步迁移为标签关联增加可空名称快照和写入触发器。旧关联保持 NULL，读取时按原标签 ID 查名称，包括已停用项。新增关联保存当时的名称，待办可继承来源快照。应用回退无需删除新增列。不要用当前字典批量回填历史名称。
+保护触发器以调用者身份检查内置定义、权限边和种子版本。只允许专用所有者在控制行版本为 0 时加锁写入。控制行版本、任职和会话锁由 [PrismaService](../src/infra/prisma/prisma.service.ts) 的固定 SQL 方法取得，均须在交互事务中调用。组织和业务锁遵循[统一锁序](../../docs/iam-store-rbac/04-authorization-design.md)。
 
-## 已有数据库
+## 固定目录与初始化
 
-先备份并核对迁移历史。若库内只有原有审计结构且没有 Prisma 迁移历史，先在空白临时库执行 202612210001_baseline/migration.sql，与现有库比较表、索引和枚举。确认完全一致后，在目标库登记基线，再部署增量。
+从 server 目录执行 `node prisma/generate-catalog.mjs --check` 校验冻结矩阵、[操作类型](../src/modules/permissions/catalog.ts)、SQL 和迁移的一致性。生成器无参数运行时只更新对应的生成片段、目录和基线的附加约束。修改内置定义需要新的受控版本。
 
-```sh
-npx prisma migrate resolve --applied 202612210001_baseline
-npm run prisma:deploy
-```
-
-已有业务表、迁移历史不一致或结构有差异时，按契约升级说明单独评估增量迁移，勿直接标记基线。
-
-## 新租户
-
-设置 TENANT_ID 为底座租户 ID，PG_URL 为同一数据库的 libpq 连接串，去掉 Prisma 专用的 `?schema=public` 参数。使用 psql 执行一次。
-
-```sh
-psql -X "${PG_URL:?}" -v ON_ERROR_STOP=1 -v tenant_id="${TENANT_ID:?}" -f prisma/seed.sql
-```
-
-每个租户在一个事务内创建默认规则、13 个大类和 66 个标签（含 13 个系统「其他」）。相同初始化可以重试，保留已有阈值和同名标签。租户修改标签名称后再次运行可能重新插入旧名称，勿用作字典升级。
-
-## 迁移检查
-
-在 PostgreSQL 16 上，Prisma 6.19.3 的 migrate diff 会提示重建 regions_tenant_id_path_idx。已核对 pg_indexes，实际索引和建议重建的索引均为 `(tenant_id, path text_pattern_ops)`。后续生成迁移时复核该项，避免无效重建。
+显式初始化在已核验的隔离租户上用 `psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f prisma/seed.sql`。应用在验证身份和订阅后调用 `PrismaService.ensureTenant(tenantId)`。若在建档事务内调用则复用该事务，否则自建事务。两个入口都先幂等创建租户控制行，再取排他锁。首次写入 87 项目录、6 个角色、167 条权限边、13 类 66 项字典和企业规则。重复运行只校验版本、目录、角色和权限边，保留租户自定义数据。角色定义不产生任何成员绑定或管理员身份。

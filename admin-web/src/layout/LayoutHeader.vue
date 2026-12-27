@@ -8,15 +8,27 @@
 			<div class="header-title">{{ appTitle }}</div>
 		</div>
 		<div class="right">
-			<span class="username" :title="user.tenantId">租户 {{ user.tenantId }}</span>
-			<el-button size="small" :disabled="busy" @click="switchTenant">切换租户</el-button>
+			<span class="username" :title="user.tenantId">{{ currentName || user.tenantId }}</span>
+			<el-button size="small" :disabled="busy" @click="openTenants()">查看企业</el-button>
+			<el-dialog v-model="visible" title="可用企业" width="min(440px,92vw)" append-to-body>
+				<p v-if="!tenants.length">暂无可用企业，请联系管理员。</p>
+				<div v-for="tenant in tenants" :key="tenant.tenant_id" class="tenant">
+					{{ tenant.tenant_name }}
+					<span v-if="tenant.tenant_id === user.tenantId">当前企业</span>
+					<el-button v-else-if="tenants.length > 1" :disabled="busy" @click="switchTenant(tenant)">
+						切换
+					</el-button>
+				</div>
+			</el-dialog>
 			<el-button size="small" :disabled="busy" @click="logout">退出登录</el-button>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted, computed } from 'vue'
+import request from '@/utils/request'
+import { type Tenant, parseTenants } from '@/utils/iam'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Fold, Expand } from '@element-plus/icons-vue'
 import { IdentityBusyError } from '@/utils/session-sync'
@@ -24,17 +36,35 @@ import userModule from '@/store/user.module'
 const user = userModule()
 const appTitle = import.meta.env.VITE_APP_TITLE || 'Store Copilot'
 const busy = ref(false)
-async function switchTenant() {
-	const result = await ElMessageBox.prompt('请输入目标租户 ID', '切换租户', {
-		inputPattern: /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i,
-		inputErrorMessage: '请输入有效的租户 UUID',
-		confirmButtonText: '切换',
-		cancelButtonText: '取消',
-	}).catch(() => null)
-	if (!result) return
+const visible = ref(false)
+const tenants = ref<Tenant[]>([])
+const currentName = computed(() => tenants.value.find(t => t.tenant_id === user.tenantId)?.tenant_name)
+async function openTenants(open = true) {
+	if (busy.value) return
 	busy.value = true
 	try {
-		await user.switchTenant(result.value.toLowerCase())
+		const response = await request.get('/v1/bff/tenants')
+		tenants.value = parseTenants(response.data.data, user.userId, user.tenantId)
+		visible.value = open
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('账号或企业')) ElMessage.warning(error.message)
+	} finally {
+		busy.value = false
+	}
+}
+onMounted(() => openTenants(false))
+async function switchTenant(tenant: Tenant) {
+	const confirmed = await ElMessageBox.confirm(
+		'切换到「' + tenant.tenant_name + '」后未保存的内容会丢失，是否继续？',
+		'切换企业',
+	).then(
+		() => true,
+		() => false,
+	)
+	if (!confirmed) return
+	busy.value = true
+	try {
+		await user.switchTenant(tenant.tenant_id)
 	} catch (error) {
 		if (error instanceof IdentityBusyError) ElMessage.warning(error.message)
 	} finally {
@@ -55,6 +85,13 @@ async function logout() {
 </script>
 
 <style lang="scss" scoped>
+.tenant {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 0;
+}
 .layout-header {
 	position: fixed;
 	z-index: 2;

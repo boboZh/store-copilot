@@ -1,5 +1,10 @@
 <template>
-  <view class="sheet">
+  <view v-if="user.isLoggedIn && !user.currentStore" class="sheet">
+    <navigator class="note" open-type="switchTab" url="/pages/mine/index"
+      >暂无可用门店，请联系管理员或查看当前企业 ›</navigator
+    >
+  </view>
+  <view v-else class="sheet">
     <inspection-progress />
     <view v-if="!pool" class="row">
       <text class="heading">我的待办</text>
@@ -33,6 +38,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { fetchActions } from '@/api/actions';
+import { useUserStore } from '@/stores';
 import type { ActionItemType } from '@/types/domain';
 import { useList } from '../report/use-list';
 import SopPool from './SopPool.vue';
@@ -47,8 +53,9 @@ onHide(() => {
   visible.value = false;
 });
 const category = ref<ActionItemType>();
-const { user, rows, busy, error, next, load } = useList((cursor) =>
-  category.value === 'SOP_SUGGESTION'
+const user = useUserStore();
+const { rows, busy, error, next, load } = useList((cursor) =>
+  !user.currentStore || category.value === 'SOP_SUGGESTION'
     ? Promise.resolve({ items: [], next_cursor: null })
     : fetchActions('MINE', category.value, cursor),
 );

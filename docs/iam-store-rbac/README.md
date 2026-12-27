@@ -1,0 +1,13 @@
+# 智能填报 · 双端统一授权专项
+
+2026-12-27，M0 设计冻结稿。下列接口、模型和用例均待实施。本目录的 M3–M9 属于权限专项，与[原计划](../../plan.md)和[开发进度](../../roadmap.md)同名历史里程碑分开编号。未运行迁移或目标功能测试。
+
+| 开发上下文 | 先读 | 实施入口 |
+|---|---|---|
+| 全部 | [现状与边界](01-technical-design.md)、[需求 R1–R10 和 AC01–AC38](../store-rbac-requirements.md)、[工作项](../product-admin-changes.md) | [34 项开发计划](08-development-plan.md)、[本项目验收](09-test-plan.md) |
+| M3、M5 | [目标数据库](02-database-design.md)、[权限矩阵](03-permission-matrix.md)、[鉴权与委派](04-authorization-design.md) | 目录、种子、策略、角色与成员授权 |
+| M4 | [跨项目身份契约](../../../integration/docs/iam-store-rbac/02-identity-contract.md)、[会话](05-session-design.md) | IAM 客户端、本人档案、Web BFF 与小程序 |
+| M5–M8 | [业务流程](06-business-flow-design.md)、[业务 API 变更](07-api-design.md)、[权限矩阵](03-permission-matrix.md) | 按入口落地授权和流程复验 |
+| M9 | [联合验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)、[追踪](../../../integration/docs/iam-store-rbac/06-requirement-traceability.md) | 双端、SQL、契约、异步和环境证据 |
+
+[决策记录](../open-questions.md)与最新需求覆盖[原盘点](../store-rbac-inventory.md)、[IAM V1 手册](../iam-integration.md)、[交接说明](../work-handover.md)和[现行契约](../contracts/README.md)中的旧口径。按项目 [AGENTS.md](../../AGENTS.md) 记录实际进度，保留用户未提交变更。正式契约、指纹和测试须在相应实现任务一起更新。

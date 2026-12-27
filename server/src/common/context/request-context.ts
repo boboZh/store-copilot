@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { ForbiddenException } from '@nestjs/common';
+import type { Subject } from '../../modules/permissions/store-access.service';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 
 // The same identifier is echoed to the client and stored in the 64-character audit column.
 export function resolveRequestId(incoming: string | string[] | undefined): string {
@@ -8,43 +9,82 @@ export function resolveRequestId(incoming: string | string[] | undefined): strin
   return id.length > 0 && id.length <= 64 ? id : randomUUID();
 }
 
+export interface MemberIdentity {
+  accountId: string;
+  membershipId: string;
+}
+
 export interface RequestContextStore {
   requestId: string;
   tenantId?: string;
-  userId?: string;
+  member?: Readonly<MemberIdentity>;
 }
 
-function validateTenant(id: string | undefined): string {
-  if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new ForbiddenException('缺少有效租户上下文');
+function canonicalId(id: string | undefined): string {
+  if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+    throw new ForbiddenException('缺少有效的租户或成员标识');
+  }
   return id;
+}
+
+function memberSnapshot(member: MemberIdentity) {
+  return Object.freeze({
+    accountId: canonicalId(member.accountId),
+    membershipId: canonicalId(member.membershipId),
+  });
+}
+
+function checkIdentity(current: RequestContextStore | undefined, next: RequestContextStore) {
+  if (current?.tenantId && current.tenantId !== next.tenantId) {
+    throw new ForbiddenException('禁止在业务上下文中切换租户');
+  }
+  if (
+    current?.member &&
+    (current.member.accountId !== next.member?.accountId ||
+      current.member.membershipId !== next.member?.membershipId)
+  ) {
+    throw new ForbiddenException('禁止在业务上下文中切换任职身份');
+  }
 }
 
 class RequestContextManager {
   private readonly storage = new AsyncLocalStorage<RequestContextStore>();
 
-  run<T>(store: RequestContextStore, callback: () => T): T {
-    const current = this.get();
-    if (
-      current?.tenantId &&
-      (current.tenantId !== store.tenantId || (current.userId && current.userId !== store.userId))
-    ) {
-      throw new ForbiddenException('禁止在业务上下文中切换身份');
-    }
-    return this.storage.run({ ...store }, callback);
+  private readonly subjects = new WeakMap<RequestContextStore, Readonly<Subject>>();
+
+  // Only the trusted identity adapter binds a verified session. Headers cannot select it.
+  setVerifiedSubject(subject: Subject): void {
+    const current = this.storage.getStore();
+    if (!current || this.subjects.has(current)) throw new ForbiddenException('不能重复绑定会话');
+    this.setMember(subject.tenantId, subject);
+    this.subjects.set(current, Object.freeze({ ...subject }));
   }
 
-  // Only for identities verified by IAM or obtained from a trusted job envelope.
+  requireSubject(): Readonly<Subject> {
+    const current = this.storage.getStore();
+    const actor = current && this.subjects.get(current);
+    if (!actor) throw new UnauthorizedException('需要已验证的身份');
+    return actor;
+  }
+
+  run<T>(store: RequestContextStore, callback: () => T): T {
+    checkIdentity(this.get(), store);
+    if (store.tenantId !== undefined || store.member) canonicalId(store.tenantId);
+    const next = { ...store, member: store.member && memberSnapshot(store.member) };
+    const current = this.storage.getStore();
+    const actor = current && this.subjects.get(current);
+    if (actor) this.subjects.set(next, actor);
+    return this.storage.run(next, callback);
+  }
+
+  // Trusted background jobs can run without claiming a human identity.
   runForTenant<T>(
     tenantId: string,
     callback: () => T | PromiseLike<T>,
-    userId?: string,
+    member?: MemberIdentity,
   ): Promise<T> {
     return this.run(
-      {
-        requestId: this.getRequestId() || randomUUID(),
-        tenantId: validateTenant(tenantId),
-        userId,
-      },
+      { requestId: this.getRequestId() || randomUUID(), tenantId: canonicalId(tenantId), member },
       async () => await callback(),
     );
   }
@@ -62,27 +102,21 @@ class RequestContextManager {
   }
 
   requireTenant(): string {
-    return validateTenant(this.getTenantId());
+    return canonicalId(this.getTenantId());
   }
 
-  requireUser(): string {
+  requireMember(): Readonly<MemberIdentity> {
     this.requireTenant();
-    const userId = this.get()?.userId;
-    if (!userId) throw new ForbiddenException('缺少用户身份');
-    return userId;
+    const member = this.get()?.member;
+    if (!member) throw new ForbiddenException('缺少成员关系');
+    return member;
   }
 
-  setUser(userId: string, tenantId: string): void {
+  setMember(tenantId: string, member: MemberIdentity): void {
     const store = this.storage.getStore();
-    if (!store) return;
-    if (
-      (store.userId && store.userId !== userId) ||
-      (store.tenantId && store.tenantId !== tenantId)
-    ) {
-      throw new ForbiddenException('禁止覆盖已认证身份');
-    }
-    store.tenantId = validateTenant(tenantId);
-    store.userId = userId;
+    if (!store) throw new ForbiddenException('缺少请求上下文');
+    checkIdentity(store, { requestId: store.requestId, tenantId, member });
+    Object.assign(store, { tenantId: canonicalId(tenantId), member: memberSnapshot(member) });
   }
 }
 

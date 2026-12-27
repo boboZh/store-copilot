@@ -1,3 +1,4 @@
+import { PublicProbe } from '@/modules/permissions/operation.guard';
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HealthCheck, HealthCheckService, HealthIndicatorService } from '@nestjs/terminus';
@@ -14,6 +15,7 @@ export class HealthController {
     private readonly redis: RedisService,
   ) {}
 
+  @PublicProbe()
   @Get('live')
   @ApiOperation({ summary: '进程存活探针（Liveness）' })
   live() {
@@ -24,6 +26,7 @@ export class HealthController {
     };
   }
 
+  @PublicProbe()
   @Get('ready')
   @HealthCheck()
   @ApiOperation({ summary: '依赖就绪探针（Readiness：PostgreSQL + Redis）' })

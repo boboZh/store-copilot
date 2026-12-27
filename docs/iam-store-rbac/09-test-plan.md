@@ -1,0 +1,112 @@
+# 09　Store 测试与回归门禁
+
+本页是后续执行说明，M0 未实施目标模型、接口或用例。原项目历史进度与已跑的旧契约检查均不代表以下测试通过。
+
+## 1. 任务卡的可执行命令
+
+从 Store Copilot 根目录执行。三端 Node ≥22.18、各自 lockfile、已安装依赖和仓库内 Prisma 6。Python 环境须有 PyYAML、jsonschema、openapi-spec-validator、openapi-schema-validator。D 组只在确认可丢弃且隔离的 PostgreSQL 16 新库与测试 Redis 执行；数据库地址用测试环境注入，避免自动读取本地运行库。先 D 再 S，S 组专库单独按 D 组的空库校验及 deploy 步骤准备，两个数据库必须给不同库名。S、D 的连接使用测试专用账号并核对实际主机、库名及 Redis 实例，禁止使用日常库，涉及同一业务域的多卡并行验证各用独立库和 Redis 命名空间。涉及开发环境服务仅关闭自己启动的进程。
+
+**S · 服务端**
+
+```sh
+(
+  set -e
+  export DATABASE_URL="${RBAC_SUITE_DATABASE_URL:?须为独立已部署的隔离测试库}"
+  test "$DATABASE_URL" != "${RBAC_TEST_DATABASE_URL:-}"
+  export REDIS_HOST="${RBAC_SUITE_REDIS_HOST:?请设置隔离测试参数}"
+  export REDIS_PORT="${RBAC_SUITE_REDIS_PORT:?请设置隔离测试参数}"
+  export REDIS_DB="${RBAC_SUITE_REDIS_DB:?请设置隔离测试参数}"
+  export REDIS_KEY_PREFIX="${RBAC_SUITE_REDIS_KEY_PREFIX:?请设置隔离测试参数}"
+  export REDIS_PASSWORD="${RBAC_SUITE_REDIS_PASSWORD?请显式设置密码或空值}"
+  export IAM_REDIS_URL="${RBAC_SUITE_IAM_REDIS_URL:?请设置隔离只读IAM测试连接}"
+  cd server
+  npm run prisma:generate
+  npm run typecheck
+  npm run lint
+  npm test -- --runInBand
+  npm run build
+)
+```
+
+**W · 后台**
+
+```sh
+(cd admin-web && npm run typecheck && npm run lint && npm test && npm run build)
+```
+
+**M · 微信小程序**
+
+```sh
+(cd miniapp && npm run typecheck && npm run lint && npm test && npm run build:mp-weixin)
+```
+
+**D · 空库和真实事务**
+
+```sh
+(
+  set -e
+  export REDIS_HOST="${RBAC_TEST_REDIS_HOST:?请设置隔离测试参数}"
+  export REDIS_PORT="${RBAC_TEST_REDIS_PORT:?请设置隔离测试参数}"
+  export REDIS_DB="${RBAC_TEST_REDIS_DB:?请设置隔离测试参数}"
+  export REDIS_KEY_PREFIX="${RBAC_TEST_REDIS_KEY_PREFIX:?请设置隔离测试参数}"
+  export REDIS_PASSWORD="${RBAC_TEST_REDIS_PASSWORD?请显式设置密码或空值}"
+  export IAM_REDIS_URL="${RBAC_TEST_IAM_REDIS_URL:?请设置隔离只读IAM测试连接}"
+  export DATABASE_URL="${RBAC_MIGRATION_DATABASE_URL:?请先指定可丢弃新库的部署连接}"
+  : "${RBAC_TEST_DATABASE_URL:?请先指定同一测试库的受限应用连接}"
+  test "$(psql "$DATABASE_URL" -Atc 'select current_database()')" = "$(psql "$RBAC_TEST_DATABASE_URL" -Atc 'select current_database()')"
+  test "$(psql "$DATABASE_URL" -Atc 'select current_user')" != "$(psql "$RBAC_TEST_DATABASE_URL" -Atc 'select current_user')"
+  test "$(psql "$DATABASE_URL" -Atc "select count(*) from pg_tables where schemaname='public'")" = 0
+  cmp docs/contracts/schema.prisma server/prisma/schema.prisma
+  server/node_modules/.bin/prisma validate --schema server/prisma/schema.prisma
+  (cd server && npm run prisma:deploy && npm run prisma:generate)
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/contracts/test.sql
+  psql "$DATABASE_URL" -c "select indexname,indexdef from pg_indexes where schemaname='public' order by indexname"
+  export DATABASE_URL="$RBAC_TEST_DATABASE_URL"
+  (cd server && npm test -- --runInBand rbac-db)
+)
+```
+
+D 组部署和运行连接指向同一隔离实例同一数据库，使用不同账号，部署账号只执行基线及 SQL 测试夹具，rbac-db 必须使用受限应用账号验证种子调用与直写拒绝。M3-S01 同步改造 test.sql、约束和快照的测试数据，新增 `server/test/rbac-db.spec.ts` 作为上述真实连接测试入口，必须硬性要求 DATABASE_URL 等于本次显式注入的专用测试 URL（D 用 RBAC_TEST_DATABASE_URL，S 用 RBAC_SUITE_DATABASE_URL），拒绝连接其他库或使用默认值。M3-S02 起包含种子重跑验证。后续每个标 D 的任务将相应并发或数据库断言纳入 rbac-db 系列。S 运行时同样显式提供测试 URL 并与 D 的数据隔离。额外用第二个空库执行 [现有说明](../contracts/README.md) 中的 Prisma migrate diff、constraints.sql、test.sql 路径，与 deploy 后的表、索引、触发器清单逐项比对。两条路径各执行一次约束，禁止叠加。
+
+**K · 接口与指纹**
+
+```sh
+python3 -B -m openapi_spec_validator docs/contracts/base-platform.yaml docs/contracts/openapi.yaml
+python3 -B -m unittest discover -s docs/contracts -p 'test_contracts.py'
+python3 -B -m unittest discover -s docs/contracts -p 'test_iam_v1.py'
+shasum -a 256 -c docs/contracts/SHA256SUMS
+```
+
+M0 已按专项补充指示同步 `base-platform.yaml` 中受邀产品说明并保留原指纹，预期该项不符，详见[跨仓变更清单](../../../integration/docs/iam-store-rbac/03-contract-changes.md)。M4-S01 前单独记录这项差异及 IAM 提供方先行改版造成的相邻仓比对差异，不能标绿，也不要求 M3 提前修改消费契约。M3 的 K 门禁只验本卡所改的表、约束、测试、种子和对应指纹。M4-S01 在获准的开发阶段统一更新消费契约、样例、版本和指纹，之后所有 K 组命令需全通过。缺少相邻 IAM 仓导致的 skip 不算联验。`integration/check_contracts.py` 中历史微信与切企样例不符合当前协议，不得以其旧退出码代替新版校验。
+
+## 2. 测试夹具与断言
+
+- 企业甲、乙，产品 P、Q，甲有订阅与停订两个时间段。甲区域 R 下有子区 R1 和门店 A，另一区 R2 有门店 B，另备停用店 C；两企业可以同名。个人甲员在甲有旧任职 m1、新任职 m2，在乙有 m3，分别保留同版本号的样例。另准备两位产品管理员、普通受邀成员、仅有区域委派的成员、临时禁用成员、未订阅微信成员。
+- 五个预置角色各复制一个同权异名副本，再建同名零权限角色。设置甲角色在 A 具执行权、乙角色在 B 只有查看权、丙角色同时覆盖 A/B。给同一人任意两种角色。用不同浏览器会话与小程序各自选角。默认人样例包括空值、部分合格、同人双责、已失效和核验超时。
+- 每种动作除成功外，至少覆盖缺操作、越店、授权缩小、流程前置不符和跨租户 ID。对拒绝写比较前后 revision、任务、日志、确认回执、通知和审计。按 requestId 和关系关联证据，禁止记录票据或真实个人信息。可见性同时比列表主键集合、总数、分页、详情、缩略图、附件和导出，防止只隐藏按钮。
+
+| 验证项 | 自动化入口与操作 | 必须观察 | 任务与验收 |
+|---|---|---|---|
+| T01 目标库与种子 | rbac-db 以实际应用账号双连接同时初始化，再尝试直接写内置定义、修改权限边及回退种子版本，手改词条、阈值后重跑；构造重复活跃授权、错租户关联和不合法范围 | 一份系统定义，不覆盖租户改名，非法 FK/唯一性拒绝，双店长合法，首位管理员能建区建店 | M3-S01–M3-S04、M5-S03，AC01、AC29 |
+| T02 统一鉴权 | 新增矩阵参数化测试，遍历所有码及预置向量，逐行复制改名，分别删权限和范围；执行同一资源的 Prisma 与固定 SQL | 角色名无影响，业务条件和完整范围始终必要。201 人核验分两批且无逐人查询 | M3-S03、M6-S05，AC02、AC07、AC24、AC36 |
+| T03 五态与消费 | 扩展 iam-state、iam-internal、iam-v1、iam-cache-timeout、test-phone，注入 BLOCKED、REVOKED、乱码、缺项、证书失败、同版本新关系、晚到旧快照 | 按 C03–C06 拒绝或回源，UNKNOWN 不清授权；断订保留原记录，恢复不复活旧会话 | M4-S01、M4-S02，AC11、AC17–AC20、AC23、AC35 |
+| T04 登录与会话 | bff-callback、bff-session、bff-rotation、bff-storage、admin-web/tests/iam.test.mjs、miniapp/test/auth.test.cjs，重复读取不变版，控制两次响应释放次序并切换角色 A→B→A，IAM 切企成功后断开关闭确认再重试，旧 AT 直提必须失败 | 旧版本即使同权限也拒绝，旧成功不能覆盖先到的禁用，同 AT 的明确撤销仍清理，其他端和账号正常 | M4-S03–M4-S05，AC03、AC07、AC27 |
+| T05 角色委派和管理 | admin-access、organization-boundaries 加 Web 路由测试。直接调用所有管理端点，尝试夹带权限、授权本人、改跨区共享定义、转委派，另一个事务改持有人，比较仅自身 MANAGE 和另有引用的软删 | 仅允许集合内修改，不泄漏其他分支，撤权后旧预览无效，管理员不能从产品内授予 IAM 身份 | M5-S01–M5-S06，AC08、AC24–AC26、AC29 |
+| T06 人选与确认 | memo-review、memo-concurrent-replay、inspection-review、inspection-claim 及新增四类创建测试。对每个字段分别令缺配、不适用、无候选、提交前失效，再双击提交；仅写无读验证回执和重放不泄露详情，分别只授评价或派单直查人选 | 预览无单，只有确认成功才写，重复一份，失败不替换人或覆盖配置。归档不生成任务，AI 不压过人工 | M6-S01–M6-S04、M6-S07、M8-S01，AC04–AC06、AC12、AC30–AC33、AC36–AC38 |
+| T07 任务与交接 | report-lists、report-history、report-outcomes、transfers 加 PG 两连接。201 项最后一项改 revision，重放旧预览、强制门店锁冲突；交接后执行、复核、打回、延期 | 整批回滚，NOWAIT 冲突可恢复；证据、原截止、最新提交和打回标志正确，原关系失权 | M6-S05–M6-S07、M7-S01，AC06、AC16、AC24、AC32、AC33 |
+| T08 生命周期 | 新增 departures 集成测试，离职开始与派入双向抢锁，IAM 核验后移除，补办前重入，原关系查快照，停用店和处理中巡查阻塞 | 无遗漏余项；办理离职后不再新增派入，旧关系清理不会停新关系。无成员扫描和催办提醒 | M7-S02–M7-S04，AC09–AC23 |
+| T09 多来源与周边 | 新增 SOP 端到端，跨店建议按权限缩减，再从通用详情、日志、转派、PC 交接和导出链接读取 | 每条路径都要求覆盖全部来源。单店巡查与多店提报区分。撤销后重复下载拒绝 | M7-S01、M8-S01、M8-S03，AC07、AC24、AC38 |
+| T10 异步与离线 | ai-context、ai-output、ai-batch、ai-worker、ai-watchdog、voice-gateway、queue-correction、voice-offline。核对无评价或派单权限时 AI 入参不带对应候选，模拟断线、超时、迟到轮次、撤后重授、换企业 | 无越权落库、重放或误出队；保留原文、既有快照、重试预算和清图约束 | M8-S02–M8-S04，AC07、AC21、AC28、AC30 |
+| T11 通知 | 新增通知数据库与模拟发送测试。去掉评价资格、订阅意愿，模拟 08:59、09:00、09:30、跨日、并发领取、重投及 43101 | 无权者不入选；收件箱与未读一致；仅三类微信，免扰、真实发送日去重与共享 QPS 生效 | M8-S05、M8-S06，AC21、AC34 |
+| T12 回归 | 运行 S/W/M/D/K，检查控制器、Fastify WebSocket、Worker、SQL、配置、部署样例及旧契约引用。重测历史计划第 7 节对应的语音、AI、隔离、任务、提醒 | 指纹与两份 schema 一致；历史业务行为除明确替代部分外均保持；M3-AC01 至 M3-AC06 按历史命名空间单列 | M9-S01、M9-S02、M9-I01，AC01–AC38 |
+
+## 3. 退出标准与留证
+
+M9 须将矩阵每个操作映射到测试 ID、身份、目标范围和至少一个流程反例。列出预置与副本差异、测试遗漏、剩余固定码与合理用途。下列静态扫描结果只用于定位，需人工核销每个命中和间接引用。
+
+```sh
+rg -n 'ORG_ADMIN_BINDINGS|WORK_ADMIN_BINDINGS|TAG_ADMIN_BINDINGS|userStoreRole|supervisorScope|isSupervisor|roleCode|PART_TIME|STAFF|MANAGER|SUPERVISOR|DIRECTOR' server/src server/prisma admin-web/src miniapp/src server/docker-compose.yml
+rg -n 'creator_user_id|supervisor_user_id|assignee_user_id|reviewer_user_id|user_store_roles|supervisor_scopes|one_active_manager' server/src server/prisma docs/contracts
+```
+
+在同一隔离环境运行 [联合验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)。工单 01、09、16、22–25 的登记、真实 IAM 计时、mTLS、ACL、Outbox 延迟单列环境证据。OQ-11 的真实微信收件、代发与模板仍待联签，受控模拟不得当真发。每次记录环境、版本、实际状态码、任务与关系 ID 的脱敏标识、操作前后对照和未通过原因。

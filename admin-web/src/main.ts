@@ -1,6 +1,8 @@
 import { createApp } from 'vue'
 import App from './App.vue'
-import { router } from './router'
+import { consumeSwitchNotice, continueInvitation } from './utils/iam'
+import { invitationLogin } from './utils/session-sync'
+import { ElMessage } from 'element-plus'
 import store from './store'
 import 'element-plus/dist/index.css'
 import './styles/index.scss'
@@ -13,4 +15,15 @@ try {
 	// 浏览器可能禁用站点存储。
 }
 
-createApp(App).use(store).use(router).mount('#app')
+async function bootstrap() {
+	const api = import.meta.env.VITE_API_BASE_URL || '/api'
+	if (await continueInvitation(invitationLogin, window, import.meta.env.BASE_URL, api)) return
+	const switchUnconfirmed = consumeSwitchNotice(window, import.meta.env.BASE_URL)
+	const fallback = location.hash === '#sso-success' && location.search === '?tenant_fallback=1'
+	if (fallback) history.replaceState(history.state, '', location.pathname + location.hash)
+	const { router } = await import('./router')
+	createApp(App).use(store).use(router).mount('#app')
+	if (fallback) ElMessage.info('上次企业已不可用，已进入其他可用企业')
+	if (switchUnconfirmed) ElMessage.warning('切换结果未确认，企业偏好可能已更新，请核对当前企业和登录偏好')
+}
+void bootstrap()

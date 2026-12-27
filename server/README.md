@@ -1,5 +1,7 @@
 # Store Copilot Server
 
+> **IAM–Store RBAC M3-S01 隔离构建**　当前只注册健康探针，业务路由、语音入口、Worker 和调度暂时关闭。请按[空库说明](prisma/README.md)和[恢复清单](../pending-rbac/README.md)验证。下文历史启动、业务联调与升级说明待对应模块迁回后再用。禁止部署到运行环境。
+
 基于 **Node.js 22 + TypeScript + NestJS (Fastify) + PostgreSQL (Prisma) + Redis (ioredis)** 的核心服务端骨架。
 
 ## 已内置能力
@@ -34,7 +36,7 @@ npm run dev
 
 ## 全套 Docker 启动
 
-当前全套 Compose 的 server 容器未透传 IAM、BFF 和管理员绑定配置。下方命令可启动基础服务，管理端认证联调请先使用上面的本地开发方式。
+Compose 已透传 IAM、BFF 和管理员绑定配置。按[部署说明](../docs/iam-integration.md)挂载只读证书并注入环境配置。
 
 ```bash
 docker compose up -d --build
@@ -83,7 +85,7 @@ M2-S05 执行[业务契约 0.1.8](../docs/contracts/README.md)。已有库先核
 
 | 握手头 | 含义 |
 | --- | --- |
-| `Authorization` | `Bearer <小程序当前访问令牌>`，按 IAM 验签及授权状态校验，仅接受 WX_MINI |
+| `Authorization` | `Bearer <小程序当前访问令牌>`，按 IAM 验签及授权状态校验，仅接受 WECHAT_MINI |
 | `X-Store-Id` | 目标门店 UUID，服务端用当前在职权限复核 |
 | `X-Workstream` | A 或 B，B 必须为管辖该店的督导 |
 
@@ -107,31 +109,16 @@ ASR_TENANT_VOCABULARIES='{"00000000-0000-4000-8000-000000000001":{"major":"examp
 
 ## 管理端单点登录
 
-管理端使用同源 /api/v1/bff。服务端 .env.local 配置示例如下，密钥由部署环境注入。
+管理端使用同源 /api/v1/bff，部署示例、发现检查、凭证与客户端登记、回调、邀请接续和离企交接见 [IAM V1 实施手册](../docs/iam-integration.md)。BFF 始终验证本地 JWKS 配置对应的远程公钥和五类授权状态。若设置 BFF_ME_URL，另向指定的可信业务 /me 获取权限并核对本人和企业。严禁将该变量指向 IAM 的候选接口。
 
-```dotenv
-BASE_PLATFORM_URL=http://localhost:9000
-BFF_ORIGIN=http://localhost:2001
-BFF_CLIENT_ID=store-web
-BFF_SCOPE=openid profile
-BASE_PLATFORM_MODE=http
-IAM_ISSUER=http://localhost:9000
-IAM_JWKS_URL=http://localhost:9000/oauth2/jwks
-IAM_PRODUCT_CODE=store
-IAM_TIMEOUT_MS=3000
-```
-
-- 在 SAS 注册机密客户端，设置服务端 BFF_CLIENT_SECRET，启用 Basic、授权码、PKCE S256 和刷新授权。回调地址为 `http://localhost:2001/api/v1/bff/callback`。生产环境所有 HTTP 地址均使用 HTTPS，站点部署在根路径，Origin 不带尾斜杠。网关需保留 Origin 和 Set-Cookie，关闭回调查询串日志。
-- 配置 IAM_JWKS_URL 后，BFF 与 GET /api/v1/me 复用服务端验签和门店查询。BFF 另外要求 WEB 和对应的 BFF_CLIENT_ID，只向浏览器返回 user_id、tenant_id、permissions。单独部署资源服务时可不设置本地 JWKS，改用 BFF_ME_URL 指定可信的远程 /me，此模式不启用本地资源鉴权。
-- GET login 发起授权，GET callback 一次性兑换，GET session 重新读取权限。POST switch-tenant 仅接受 tenant_id，POST logout 先请求撤销当前 sid，再清理 Redis 会话和本站 Cookie。成功后发起页顶层跳往 `${IAM_ISSUER}/logout`，无查询参数。生产 BFF 必须配置 HTTPS 的 IAM_ISSUER，地址不得含查询、片段或凭据。撤销未确认时完成本地退出并提示用户。Portal 独立管理 CSRF 和确认页面，不传登录提示参数或退出回跳地址。见[退出契约](../docs/contracts/README.md#016-管理授权与退出)。管理端 Cookie 写请求均校验 Origin 和 GET session 响应头中的 X-CSRF-Token。切换请求按底座契约使用 Basic，刷新按 IAM POC 使用 /oauth2/token。租户列表尚无 Web 契约。
 - 需要 Redis 6.2 以上，使用独立受限的业务键空间。登录状态 5 分钟、会话 8 小时，Cookie 设置 Secure、HttpOnly、SameSite=Lax。刷新前原子替换 Redis 中的令牌对，刷新结果不确定时要求重新登录，避免重放。当前上游单次请求超时 5 秒，具体预算待联调。
 
 ## IAM 请求认证与个人信息
 
-- 按注册信息替换示例的 issuer、产品码、JWKS 和客户端信息。服务端注入 IAM_INTERNAL_TOKEN、IAM_REDIS_URL，后者使用独立只读 ACL 用户，例如 `rediss://reader:<密码>@<主机>:6379/0`。只授予冻结契约五类 iam 键的 MGET 权限。业务 Redis 仍使用 REDIS_* 配置，不能共用权限。IAM_TIMEOUT_MS 为本地暂定的单次超时，回源预算与撤销传播窗口尚待联调。
+- 按注册信息替换示例的 issuer、产品码、JWKS 和客户端信息。服务端注入 IAM_MEMBERS_* 内网证书配置和 IAM_REDIS_URL，后者使用独立只读 ACL 用户，例如 `rediss://reader:<密码>@<主机>:6379/0`。只授予冻结契约五类 iam 键的 MGET 权限。业务 Redis 仍使用 REDIS_* 配置，不能共用权限。IAM_TIMEOUT_MS 为本地暂定的单次超时，回源预算与撤销传播窗口尚待联调。
 - GET /api/v1/me 使用 Authorization Bearer。验签后从 sub 和 tenant_id 建立请求身份，忽略客户端租户头。IAM 缓存缺失、损坏或不可用时以内部凭证 POST /internal/iam/auth-state，不转发用户令牌。明确撤销和版本不匹配返回 401，双故障或回源不全返回 503、50003、AUTH_STATE_UNAVAILABLE。
 - 每次按租户、账号、在职绑定及启用门店查询。无绑定时普通业务返回 403。指定 WEB 客户端的组织或交接管理员可读取自身管理权限，门店列表按实际范围返回。角色保留在职绑定，门店合并非督导直接归属与督导当前管辖范围后去重。业务契约 0.1.7 的 supervised_store_ids 单独返回同一快照下的督导管辖门店 ID，无管辖时为空数组。仅有督导角色且无可用管辖门店时仍拒绝门店业务访问。有效用户获得 home:view，组织管理员的附加权限见下文。
-- 测试手机号默认关闭，仅在隔离的非生产环境使用 BASE_PLATFORM_MODE=mock 与 IAM_TEST_PHONE_ENABLED=true。IAM_TEST_PHONE_FIXTURES 为 JSON 数组，每项配置 phone、account_id、tenant_id、tenant_name、scope、access_token、refresh_token。仅使用测试签发的 WX_MINI 令牌对和测试 Redis 中匹配的五类状态，禁止写入仓库。POST /api/v1/auth/test-phone 提交 phone，可选 tenant_id。多个可用租户返回 TENANT_SELECTION_REQUIRED，选定后返回对应测试令牌对。fixture 不签发或轮换令牌，过期后需更换。真实小程序按冻结契约通过 IAM 微信登录，未引入生产手机号登录接口。
+- 测试手机号默认关闭，仅在隔离的非生产环境使用 BASE_PLATFORM_MODE=mock 与 IAM_TEST_PHONE_ENABLED=true。IAM_TEST_PHONE_FIXTURES 为 JSON 数组，每项配置 phone、account_id、tenant_id、tenant_name、scope、access_token、refresh_token。仅使用测试签发的 WECHAT_MINI 令牌对和测试 Redis 中匹配的五类状态，禁止写入仓库。POST /api/v1/auth/test-phone 提交 phone，可选 tenant_id。多个可用租户返回 TENANT_SELECTION_REQUIRED，选定后返回对应测试令牌对。fixture 不签发或轮换令牌，过期后需更换。真实小程序按冻结契约通过 IAM 微信登录，未引入生产手机号登录接口。
 
 ## 多租户与门店授权
 
@@ -145,13 +132,13 @@ IAM_TIMEOUT_MS=3000
 
 ### 授权与成员目录
 
-正式管理员权限码待底座确认。当前通过服务端 `ORG_ADMIN_BINDINGS` 逐租户授权，格式为 `租户UUID:账号UUID`，多项用英文逗号分隔，使用小写 UUID。默认拒绝，和工作交接授权独立。首位组织管理员无需预先绑定门店，可创建首家门店。初始化种子不代建账号或授予权限。门店角色本身不授予企业管理权限。
+管理权限由业务端独立核验。当前通过服务端 `ORG_ADMIN_BINDINGS` 逐租户授权，格式为 `租户UUID:账号UUID`，多项用英文逗号分隔，使用小写 UUID。默认拒绝，和工作交接授权独立。首位组织管理员无需预先绑定门店，可创建首家门店。初始化种子不代建账号或授予权限。门店角色本身不授予企业管理权限。
 
 组织接口接受 BFF 会话或当前 BFF_CLIENT_ID 对应的 WEB Bearer。Cookie 写请求须携带匹配 BFF_ORIGIN 的 Origin。使用内置 IAM 验签时，管理账号的 /me 和 BFF 会话额外返回 `organization:manage` 与 `member:manage`。
 
 组织、人员、交接、标签和规则的 Cookie 请求按[管理端身份同步契约](../docs/contracts/README.md#管理端身份同步)同时校验 `X-Expected-Tenant-Id` 和 `X-Expected-User-Id`。前后端需同步更新。成员绑定创建后仅可启停，换岗或调店请另建或重新启用目标绑定。
 
-本仓库冻结契约未包含 IAM 内部成员目录。HTTP 模式按 IAM V1 的租户成员检索和批量回填接口适配，真实环境需联调。设置 `BASE_PLATFORM_MODE=http`，`IAM_MEMBERS_URL` 为 HTTPS 服务源地址，`IAM_MEMBERS_CERT` 和 `IAM_MEMBERS_KEY` 分别为客户端 PEM 证书和私钥文件路径。使用私有 CA 时设置 `IAM_MEMBERS_CA` 证书路径。部署时需申请产品证书及来源白名单。目录不可用时拒绝新绑定，已离职人员可单独将绑定状态改为 DISABLED。
+HTTP 模式按 IAM V1 的租户成员检索和批量回填接口适配，真实环境需联调。设置 `BASE_PLATFORM_MODE=http`，`IAM_MEMBERS_URL` 为 HTTPS 服务源地址，`IAM_MEMBERS_CERT` 和 `IAM_MEMBERS_KEY` 分别为客户端 PEM 证书和私钥文件路径。使用私有 CA 时设置 `IAM_MEMBERS_CA` 证书路径。部署时需申请产品证书及来源白名单。目录不可用时拒绝新绑定，已离职人员可单独将绑定状态改为 DISABLED。
 
 非生产 mock 模式可通过 `IAM_MEMBER_FIXTURES` 注入 JSON 数组，字段为 tenant_id、account_id、display_name、member_status 和可选 phone。默认空数组。仅使用测试数据，搜索结果只返回 user_id 和 name。绑定与授予管辖时按当前租户和账号重新核实 ACTIVE 状态，姓名快照取自目录。
 

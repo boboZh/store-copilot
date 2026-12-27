@@ -75,53 +75,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return 't:' + requestContext.requireTenant() + ':' + key;
   }
 
-  async readScope(userId: string) {
-    await this.prepareBusinessCommand();
-    const [generation, cached] = await this.#client.mget(
-      this.key('sup_scope_generation'),
-      this.key('sup_scope:' + userId),
-    );
-    return {
-      generation: generation ?? '0',
-      stores: cached ? (JSON.parse(cached) as unknown) : null,
-    };
-  }
-
-  // Do not repopulate a scope from a query started before an invalidation.
-  async cacheScope(userId: string, storeIds: string[], generation: string) {
-    await this.prepareBusinessCommand();
-    const key = this.key('sup_scope:' + userId);
-    const index = this.key('sup_scope_index');
-    await this.#client.eval(
-      `
-      if (redis.call('GET', KEYS[3]) or '0') ~= ARGV[2] then return 0 end
-      redis.call('SET', KEYS[1], ARGV[1], 'EX', 120)
-      redis.call('SADD', KEYS[2], KEYS[1])
-      redis.call('EXPIRE', KEYS[2], 180)
-    `,
-      3,
-      key,
-      index,
-      this.key('sup_scope_generation'),
-      JSON.stringify(storeIds),
-      generation,
-    );
-  }
-
+  // Scope decisions use the transaction snapshot only. Evict any tenant-local
+  // candidate index after commit; no account-level scope is read or published.
   async invalidateScopes() {
-    await this.prepareBusinessCommand();
-    await this.#client.eval(
-      `
-      redis.call('INCR', KEYS[2])
-      for _, key in ipairs(redis.call('SMEMBERS', KEYS[1])) do
-        redis.call('DEL', key)
-      end
-      redis.call('DEL', KEYS[1])
-    `,
-      2,
-      this.key('sup_scope_index'),
-      this.key('sup_scope_generation'),
-    );
+    await this.del('scope:index');
   }
 
   async ping(): Promise<string> {
