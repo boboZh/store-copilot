@@ -1,6 +1,8 @@
 const switchNotice = '?switch_unconfirmed=1'
 
 export function conflictTarget(url: string | undefined, reason: string) {
+	// 切企可能已关闭来源，但浏览器尚未换到新 Cookie。重读本人仍冲突时不能再自动回首页。
+	if (url === '/v1/bff/session' && reason === 'SESSION_CHANGED') return 'login?error=sso'
 	return url === '/v1/bff/switch-tenant' && reason === 'SESSION_CHANGED' ? switchNotice : ''
 }
 

@@ -1,5 +1,5 @@
 <template>
-	<GcPage class="dashboard" title="工作台" subheading="企业配置概览" v-loading="loading">
+	<GcPage class="dashboard" title="工作台" :subheading="user.profile?.display_name" v-loading="loading">
 		<template #suffix><el-button :icon="Refresh" @click="reload">刷新</el-button></template>
 		<template #pageContainer>
 			<main>
@@ -22,7 +22,7 @@
 						</router-link>
 					</div>
 				</section>
-				<GcAuth permission="work:handover">
+				<GcAuth permission="handover.preview">
 					<section>
 						<div class="heading">
 							<h2>
@@ -49,7 +49,7 @@
 									<router-link
 										:to="{
 											path: '/member/handover',
-											query: { user: row.userId, store: row.storeId },
+											query: { membership: row.membershipId, store: row.storeId },
 										}"
 									>
 										去交接
@@ -59,7 +59,7 @@
 						</el-table>
 					</section>
 				</GcAuth>
-				<el-empty v-if="!cards.length && !links.length" description="当前账号暂无管理权限，请联系企业管理员" />
+				<el-empty v-if="!cards.length && !links.length" :description="emptyMessage" />
 			</main>
 		</template>
 	</GcPage>
@@ -70,8 +70,18 @@ import { ArrowRight, Shop, User, PriceTag, Refresh, Switch, OfficeBuilding } fro
 import GcPage from '@/components/custom-page/index.vue'
 import GcAuth from '@/components/custom-auth/index.vue'
 import userModule from '@/store/user.module'
-import { api, unbound, type WorkRow } from '@/api/organization'
+import { managementEntries, available } from '@/utils/entries'
+import { loadDashboard, type WorkRow } from './dashboard'
+import request from '@/utils/request'
+import { contextHeaders } from '@/utils/tenant'
 const user = userModule()
+const emptyMessage = computed(() => {
+	const p = user.profile
+	if (p?.access === 'NONE') return '暂无产品访问资格，请联系企业管理员'
+	if (p?.access === 'BASIC') return '已进入工作台，请联系管理员分配角色'
+	if (!p?.current_role_id) return '请从右上角选择一个角色进入工作台'
+	return '当前角色暂无可查看的管理内容'
+})
 const allowed = (permission: string) => user.permissions.includes(permission)
 const stores = ref<number>(),
 	members = ref<number>(),
@@ -81,39 +91,45 @@ const loading = ref(false),
 	failed = ref(false)
 const cards = computed(() =>
 	[
-		{ label: '门店总数', icon: Shop, value: stores.value, tone: 'blue', permission: 'organization:manage' },
-		{ label: '在职绑定人数', icon: User, value: members.value, tone: 'green', permission: 'member:manage' },
-		{ label: '启用标签数', icon: PriceTag, value: tags.value, tone: 'purple', permission: 'tags:manage' },
+		{ label: '门店总数', icon: Shop, value: stores.value, tone: 'blue', permission: 'store.read' },
+		{ label: '已授权人数', icon: User, value: members.value, tone: 'green', permission: 'grant.read' },
+		{ label: '启用标签数', icon: PriceTag, value: tags.value, tone: 'purple', permission: 'tag.read' },
 	].filter(item => allowed(item.permission)),
 )
 const links = computed(() =>
-	[
-		{ title: '组织与门店', path: '/org', icon: OfficeBuilding, permission: 'organization:manage' },
-		{ title: '人员与角色', path: '/member', icon: User, permission: 'member:manage' },
-		{ title: '工作交接', path: '/member/handover', icon: Switch, permission: 'work:handover' },
-	].filter(item => allowed(item.permission)),
+	managementEntries
+		.filter(entry => available(entry, user.permissions))
+		.map(entry => ({
+			...entry,
+			icon:
+				entry.path === '/member/handover'
+					? Switch
+					: entry.path === '/org'
+						? OfficeBuilding
+						: entry.path === '/tag-dict'
+							? PriceTag
+							: User,
+		})),
 )
 async function reload() {
-	if (loading.value) return
+	const p = user.profile
+	if (loading.value || !p?.current_role_id) return
 	loading.value = true
 	failed.value = false
 	stores.value = members.value = tags.value = undefined
 	alerts.value = []
-	await Promise.allSettled([
-		allowed('organization:manage') && api.stores().then(rows => (stores.value = rows.length)),
-		allowed('member:manage') &&
-			api
-				.bindings()
-				.then(
-					rows => (members.value = new Set(rows.filter(r => r.status === 'ACTIVE').map(r => r.user_id)).size),
-				),
-		allowed('tags:manage') && api.enabledTags().then(count => (tags.value = count)),
-		allowed('work:handover') &&
-			api
-				.work(true)
-				.then(rows => (alerts.value = rows.filter(unbound)))
-				.catch(() => (failed.value = true)),
-	])
+	const headers = contextHeaders(p)
+	const data = await loadDashboard(
+		p.permissions,
+		async (path, params) => (await request.get('/v1/' + path, { params, headers })).data.data,
+	)
+	if (user.profile?.session_ref === p.session_ref && user.profile.context_version === p.context_version) {
+		stores.value = data.stores
+		members.value = data.members
+		tags.value = data.tags
+		alerts.value = data.alerts ?? []
+		failed.value = !data.alerts
+	}
 	loading.value = false
 }
 onMounted(reload)

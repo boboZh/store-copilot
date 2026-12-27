@@ -1,17 +1,18 @@
 import { readFile } from 'node:fs/promises';
+import { iamId, readJson } from '../infra/base-platform/wire';
 import { z } from 'zod';
 import { validateEnv, EnvConfig } from './env.schema';
 
 // Deployment input consists only of public registration fields, never client secrets.
 const registration = z.object({
   product: z.object({
-    product_id: z.string().uuid(),
+    product_id: iamId,
     product_code: z.string(),
     status: z.literal('ACTIVE'),
   }),
   clients: z.array(
     z.object({
-      product_id: z.string().uuid().nullable(),
+      product_id: iamId.nullable(),
       client_id: z.string(),
       client_type: z.string(),
       redirect_uris: z.array(z.string()),
@@ -41,6 +42,7 @@ export async function checkIam(env: EnvConfig, raw: unknown, miniClient: string 
     (c) => c.client_id === env.IAM_MINI_CLIENT_ID && c.client_type === 'WECHAT_MINI',
   );
   if (
+    new Set(clients.map((c) => c.client_id)).size !== clients.length ||
     !web ||
     !mini ||
     miniClient !== mini.client_id ||
@@ -55,7 +57,7 @@ export async function checkIam(env: EnvConfig, raw: unknown, miniClient: string 
     redirect: 'error',
     signal: AbortSignal.timeout(env.IAM_TIMEOUT_MS),
   });
-  const discovery = await response.json();
+  const discovery = z.record(z.unknown()).parse(await readJson(response));
   if (
     !response.ok ||
     discovery.issuer !== issuer ||

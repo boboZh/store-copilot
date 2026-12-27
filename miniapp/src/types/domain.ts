@@ -1,7 +1,3 @@
-/** PRD 5.4 固定枚举，与 server/prisma/schema.prisma 保持一致 */
-
-export type UserRole = 'PART_TIME' | 'STAFF' | 'MANAGER' | 'SUPERVISOR' | 'DIRECTOR';
-
 export type StoreLifecycleStage = 'PREPARING' | 'RAMP_UP' | 'REGULAR';
 
 export type RiskLevel = 'FOOD_SAFETY_REDLINE' | 'NORMAL_ISSUE' | 'NEUTRAL' | 'POSITIVE';
@@ -18,26 +14,32 @@ export interface StoreBinding {
   lifecycleStage: StoreLifecycleStage;
   storeCode: string;
   lossFrequencyAlert?: boolean;
-  roles: UserRole[];
+  regionId: string;
+  subscriptionScenes: string[];
 }
 
+export interface RoleChoice {
+  id: string;
+  name: string;
+  kind: 'CUSTOM' | 'PRESET';
+}
 export interface UserProfile {
   sessionRef: string;
   clientId: string;
   userId: string;
+  membershipId: string;
   tenantId: string;
   name: string;
-  supervisedStoreIds: string[];
+  access: 'NONE' | 'BASIC' | 'AUTHORIZED';
+  contextVersion: string;
+  roles: RoleChoice[];
+  currentRoleId: string | null;
+  grantId: string | null;
+  tenantScope: boolean;
+  regionIds: string[];
+  permissions: string[];
   stores: StoreBinding[];
 }
-
-export const ROLE_LABEL: Record<UserRole, string> = {
-  PART_TIME: '兼职',
-  STAFF: '店员',
-  MANAGER: '店长',
-  SUPERVISOR: '督导',
-  DIRECTOR: '执行总监',
-};
 
 export const STORE_LIFECYCLE_LABEL: Record<StoreLifecycleStage, string> = {
   PREPARING: '筹备期',

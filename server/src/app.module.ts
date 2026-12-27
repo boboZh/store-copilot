@@ -1,3 +1,21 @@
+import { BffClient } from './modules/auth/bff-client';
+import { BffController, BrowserGuard } from './modules/auth/bff.controller';
+import { BffSession } from './modules/auth/bff-session';
+import { TenantSwitchService } from './modules/auth/tenant-switch.service';
+import { MeController, IamGuard } from './modules/auth/me.controller';
+import { TestPhoneController } from './modules/auth/test-phone.controller';
+import { RoleSessions } from './modules/auth/role-session';
+import { IamService } from './modules/auth/iam.service';
+import { ProfileService } from './modules/auth/profile.service';
+import { WebIdentity } from './modules/organization/organization-admin';
+import { MemberDirectory } from './modules/members/member-directory';
+import { ConfigService } from '@nestjs/config';
+import { IamCache } from './infra/base-platform/iam-cache';
+import {
+  BasePlatformClient,
+  MockBasePlatformClient,
+  HttpBasePlatformClient,
+} from './infra/base-platform/base-platform.client';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
@@ -30,7 +48,31 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     RedisModule,
     HealthModule,
   ],
+  controllers: [
+    BffController,
+    MeController,
+    ...(process.env.NODE_ENV === 'production' ? [] : [TestPhoneController]),
+  ],
   providers: [
+    IamCache,
+    IamService,
+    MemberDirectory,
+    ProfileService,
+    RoleSessions,
+    BffClient,
+    BffSession,
+    TenantSwitchService,
+    BrowserGuard,
+    WebIdentity,
+    IamGuard,
+    {
+      provide: BasePlatformClient,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        config.get('BASE_PLATFORM_MODE') === 'mock' && config.get('NODE_ENV') !== 'production'
+          ? new MockBasePlatformClient(config.get('IAM_TEST_PHONE_FIXTURES'))
+          : new HttpBasePlatformClient(config),
+    },
     AuthorizationService,
     ProtectedTransactions,
     { provide: APP_GUARD, useClass: OperationGuard },

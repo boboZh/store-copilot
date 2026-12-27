@@ -4,7 +4,7 @@
 			<img class="logo" src="@/assets/images/logo.png" alt="Logo" />
 			<div v-show="!user.isCollapse" class="title">管理后台</div>
 		</div>
-		<el-menu router active-text-color="#4269DF" :default-active="activeMenu" :collapse="user.isCollapse">
+		<el-menu router active-text-color="#106659" :default-active="activeMenu" :collapse="user.isCollapse">
 			<MenuItem v-for="item in menuList" :key="item.path" :item="item" />
 		</el-menu>
 	</div>
@@ -13,6 +13,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { managementEntries, available } from '@/utils/entries'
 import { routes } from '@/router'
 import userModule from '@/store/user.module'
 import { buildMenu } from '@/utils/route'
@@ -20,7 +21,12 @@ import MenuItem from './MenuItem.vue'
 
 const user = userModule()
 const route = useRoute()
-const menuList = computed(() => buildMenu(routes, user.permissions))
+const menuList = computed(() => [
+	...buildMenu(routes, user.permissions),
+	...managementEntries
+		.filter(entry => available(entry, user.permissions))
+		.map(({ path, title }) => ({ path, title, children: [] })),
+])
 const activeMenu = computed(() => route.meta.activeMenu || route.path)
 </script>
 
@@ -57,7 +63,7 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 		height: 0;
 		margin: 8px auto 0;
 		border: none;
-		border-bottom: 1px solid #e8efff;
+		border-bottom: 1px solid #e7f5ef;
 	}
 
 	.title {
@@ -110,7 +116,7 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 			width: 2px;
 			height: 100%;
 			content: '';
-			background: #e8efff;
+			background: #e7f5ef;
 		}
 
 		&.is-active::after {
@@ -120,7 +126,7 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 			width: 2px;
 			height: 12px;
 			content: '';
-			background: #567ced;
+			background: #106659;
 			border-radius: 2px;
 			transform: translateY(-50%);
 		}
@@ -128,15 +134,15 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 
 	.el-sub-menu.is-active .el-sub-menu__title {
 		color: #4269df;
-		background-color: #e8efff;
+		background-color: #e7f5ef;
 	}
 
 	.el-menu-item.is-active {
-		color: #567ced;
+		color: #106659;
 
 		&.row {
 			color: #4269df;
-			background-color: #e8efff;
+			background-color: #e7f5ef;
 		}
 	}
 
@@ -157,7 +163,7 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 
 	.el-sub-menu .el-sub-menu__title:hover,
 	.el-menu-item:hover {
-		background-color: #e8efff;
+		background-color: #e7f5ef;
 	}
 }
 
@@ -169,12 +175,12 @@ const activeMenu = computed(() => route.meta.activeMenu || route.path)
 		height: 40px;
 
 		&:hover {
-			background-color: #e8efff;
+			background-color: #e7f5ef;
 		}
 
 		&.is-active,
 		&.is-active:hover {
-			color: #567ced;
+			color: #106659;
 		}
 	}
 }

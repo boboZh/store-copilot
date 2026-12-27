@@ -27,7 +27,7 @@ request.interceptors.response.use(
 	response => response,
 	error => {
 		if (axios.isAxiosError(error)) {
-			if (axios.isCancel(error) || error.config?.signal?.aborted || identity.loginTarget())
+			if (axios.isCancel(error) || error.config?.signal?.aborted || !identity.check() || identity.loginTarget())
 				return Promise.reject(error)
 			const status = error.response?.status
 			if (status === 401) {
@@ -40,6 +40,28 @@ request.interceptors.response.use(
 			}
 			if (error.config?.url === '/v1/bff/logout') return Promise.reject(error)
 			const reason = error.response?.data?.details?.reason
+			if (status === 409 && reason === 'ROLE_CONTEXT_CHANGED') {
+				identity.reload('?role_changed=1')
+				return Promise.reject(error)
+			}
+			if (reason === 'SWITCH_UNCONFIRMED') {
+				identity.reload('?switch_unconfirmed=1')
+				return Promise.reject(error)
+			}
+			if (
+				status === 403 &&
+				[
+					'PRODUCT_NOT_SUBSCRIBED',
+					'LOCAL_USER_NOT_AUTHORIZED',
+					'NOT_PRODUCT_ADMIN',
+					'PERMISSION_DENIED',
+				].includes(reason) &&
+				error.config?.url !== '/v1/bff/session' &&
+				error.config?.url !== '/v1/bff/switch-tenant'
+			) {
+				identity.reload('login?error=denied')
+				return Promise.reject(error)
+			}
 			if (status === 409 && ['TENANT_MISMATCH', 'SESSION_CHANGED'].includes(reason)) {
 				identity.reload(conflictTarget(error.config?.url, reason))
 				return Promise.reject(error)

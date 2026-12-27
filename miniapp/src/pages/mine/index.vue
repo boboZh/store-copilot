@@ -8,10 +8,10 @@
           <text class="title">{{ user.profile?.name }}</text>
           <text class="muted">{{ user.stores.length }} 家可用门店</text>
         </view>
-        <text v-if="user.currentRole" class="badge">{{ ROLE_LABEL[user.currentRole] }}</text>
+        <text v-if="user.currentRole" class="badge">{{ user.roleName }}</text>
       </view>
       <view class="panel">
-        <button class="row" :disabled="checking" @tap="switchTenant">
+        <button class="row" :disabled="checking || user.switching" @tap="switchTenant">
           <view class="grow">
             <text class="muted">{{ user.tenantName ? '当前企业' : '企业 ID' }}</text>
             <text>{{ user.tenantName || user.tenantId }}</text>
@@ -19,59 +19,61 @@
           <text class="action">查看企业 ›</text>
         </button>
       </view>
-      <view class="heading">
-        <text class="section">门店与角色</text>
-        <text v-if="checking" class="muted">正在核对权限</text>
+      <view v-if="user.switching" class="panel queue">
+        <text>切换待确认，业务操作已暂停。</text>
+        <button @tap="login">继续确认</button>
       </view>
-      <view v-if="message" class="error">
-        <text>{{ message }}</text>
-        <button :disabled="checking" @tap="refresh">重试</button>
-      </view>
-      <view v-else class="panel">
-        <view v-for="store in user.stores" :key="store.storeId" class="store">
-          <text class="section">{{ store.storeName }}</text>
-          <text v-if="store.lossFrequencyAlert" class="error">报损频次偏高</text>
-          <text class="muted"
-            >{{ store.storeCode }} · {{ STORE_LIFECYCLE_LABEL[store.lifecycleStage] }}</text
-          >
-          <view class="roles">
+      <template v-else>
+        <view class="heading">
+          <text class="section">当前角色</text>
+          <text v-if="checking" class="muted">正在核对权限</text>
+        </view>
+        <view v-if="message || user.paused" class="error">
+          <text>{{ message || '权限待核对，请重试' }}</text>
+          <button :disabled="checking" @tap="refresh">重试</button>
+        </view>
+        <template v-else>
+          <view v-if="user.profile?.roles.length" class="roles">
             <button
-              v-for="role in store.roles"
-              :key="role"
+              v-for="role in user.profile.roles"
+              :key="role.id"
               class="role"
               :disabled="checking"
-              :class="{ selected: selected(store.storeId, role) }"
-              @tap="select(store.storeId, role)"
+              :class="{ selected: user.currentRole === role.id }"
+              @tap="select(role.id)"
             >
-              {{ selected(store.storeId, role) ? '✓ ' : '' }}{{ ROLE_LABEL[role] }}
+              {{ user.currentRole === role.id ? '✓ ' : '' }}{{ role.name }}
             </button>
           </view>
-        </view>
-      </view>
-      <navigator v-if="user.currentStore" class="panel row" url="/pages/memos/index"
-        >本店记事与交接 ›</navigator
-      >
-      <view v-if="user.currentStore" class="panel queue">
-        <text class="section">离线待同步</text>
-        <text v-if="!queue.storageError" class="muted">
-          当前企业 · {{ queue.pending }} 条待同步
-        </text>
-        <text v-if="queue.warning" class="error">{{ queue.warning }}</text>
-        <text v-else-if="queue.syncing" class="muted">正在按录入顺序同步…</text>
-        <text v-else-if="queue.pending > queue.waitingCount" class="muted">
-          联网或重启后自动同步到原门店
-        </text>
-        <text v-if="queue.cleaning" class="muted">已提交的图片正在等待本机清理</text>
-        <text v-if="queue.waitingCount" class="error">
-          其中 {{ queue.waitingCount }} 条记事的指定接收人已不可选，请改选后重发或舍弃。
-        </text>
-        <template v-if="!checking && !message">
-          <text v-if="queue.waitingCount > queue.corrections.length" class="muted">
-            部分记事需恢复原门店权限后处理
-          </text>
-          <queue-correction v-for="item in queue.corrections" :key="item.id" :item="item" />
+          <text v-else class="muted">{{
+            user.profile?.access === 'NONE'
+              ? '暂无产品访问资格，请联系管理员'
+              : '已进入工作台，请联系管理员分配角色'
+          }}</text>
+          <view v-if="user.currentRole" class="heading"><text class="section">可用门店</text></view>
+          <view v-if="user.stores.length" class="panel">
+            <button
+              v-for="store in user.stores"
+              :key="store.storeId"
+              class="row"
+              :disabled="checking"
+              @tap="selectStore(store.storeId)"
+            >
+              <view class="grow">
+                <text class="section">{{ store.storeName }}</text>
+                <text class="muted"
+                  >{{ store.storeCode }} · {{ STORE_LIFECYCLE_LABEL[store.lifecycleStage] }}</text
+                >
+                <text v-if="store.lossFrequencyAlert" class="error">报损频次偏高</text>
+              </view>
+              <text class="action">{{
+                user.currentStoreId === store.storeId ? '当前门店' : '切换 ›'
+              }}</text>
+            </button>
+          </view>
+          <text v-else-if="user.currentRole" class="muted">当前角色暂无可用门店</text>
         </template>
-      </view>
+      </template>
       <button class="logout" @tap="logout">退出登录</button>
     </template>
     <button v-else @tap="login">前往登录</button>
@@ -81,41 +83,39 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
-import { useVoiceQueue } from '@/features/voice/queue';
+
 import { useUserStore } from '@/stores';
-import { ROLE_LABEL, STORE_LIFECYCLE_LABEL, type UserRole } from '@/types/domain';
+import { STORE_LIFECYCLE_LABEL } from '@/types/domain';
 
 const user = useUserStore();
-const queue = useVoiceQueue();
+
 const checking = ref(false);
 const message = ref('');
 
-async function refresh() {
-  if (!user.isLoggedIn || checking.value) return;
+async function run(operation: () => Promise<void>, navigate = false) {
+  if (checking.value || !user.isLoggedIn || user.switching) return;
+  const scope = user.draftScope;
   checking.value = true;
   message.value = '';
   try {
-    await user.reloadProfile();
+    await operation();
+    if (navigate && scope === user.draftScope) uni.switchTab({ url: '/pages/home/index' });
   } catch (error) {
-    message.value = error instanceof Error ? error.message : '获取门店失败，请重试';
+    if (scope === user.draftScope)
+      message.value = error instanceof Error ? error.message : '权限待核对，请重试';
   } finally {
     checking.value = false;
   }
 }
-onShow(refresh);
-
-function selected(id: string, role: UserRole) {
-  return id === user.currentStoreId && role === user.currentRole;
+function refresh() {
+  return run(() => user.reloadProfile());
 }
-
-function select(id: string, role: UserRole) {
-  if (checking.value || selected(id, role)) return;
-  try {
-    user.setView(id, role);
-    uni.showToast({ title: '已切换到' + ROLE_LABEL[role] + '视角', icon: 'none' });
-  } catch (error) {
-    message.value = error instanceof Error ? error.message : '切换失败，请重试';
-  }
+onShow(refresh);
+function select(id: string) {
+  return run(() => user.selectRole(id), true);
+}
+function selectStore(id: string) {
+  return run(() => user.selectStore(id), true);
 }
 
 function switchTenant() {

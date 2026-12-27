@@ -7,8 +7,10 @@ import { ConfigService } from '@nestjs/config';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/exceptions/error-code.enum';
 
+import { iamId, iamVersion, parseWire } from './wire';
 export interface AuthStateQuery {
   accountId: string;
+  membershipId: string;
   tenantId: string;
   productCode: string;
   sid: string;
@@ -73,7 +75,7 @@ export function internalFailure({ status, data, retryAfter }: InternalResponse, 
       message: '请核对成员检索条件',
       details: details('INVALID_REQUEST'),
     });
-  if (directory && status === 403 && data?.code === 'PRODUCT_NOT_SUBSCRIBED')
+  if (status === 403 && data?.code === 'PRODUCT_NOT_SUBSCRIBED')
     return new ForbiddenException({
       message: '当前企业订阅不可用',
       details: details('PRODUCT_NOT_SUBSCRIBED'),
@@ -110,18 +112,21 @@ export async function internalRequest(
           headers: body ? { 'content-type': 'application/json' } : {},
         },
         (res) => {
-          let data = '';
-          res.setEncoding('utf8');
+          const chunks: Buffer[] = [];
+          let size = 0;
           res.on('error', reject);
           res.on('data', (chunk) => {
-            data += chunk;
-            if (data.length > 1024 * 1024) res.destroy(unavailable());
+            chunks.push(chunk);
+            size += chunk.length;
+            if (size > 1024 * 1024) res.destroy(unavailable());
           });
           res.on('end', () => {
             try {
+              const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+              const data = z.record(z.unknown()).parse(parseWire(raw));
               resolve({
                 status: res.statusCode ?? 0,
-                data: JSON.parse(data),
+                data,
                 retryAfter: res.headers['retry-after'],
               });
             } catch {
@@ -140,8 +145,10 @@ export async function internalRequest(
 
 const fixture = z.object({
   phone: z.string().regex(/^1\d{10}$/),
-  account_id: z.string().uuid(),
-  tenant_id: z.string().uuid(),
+  account_id: iamId,
+  tenant_id: iamId,
+  membership_id: iamId,
+  membership_version: iamVersion,
   tenant_name: z.string().min(1),
   scope: z.string(),
   access_token: z.string().min(1),
@@ -171,7 +178,13 @@ export class MockBasePlatformClient extends BasePlatformClient {
   }
 
   private key(query: AuthStateQuery) {
-    return JSON.stringify([query.accountId, query.tenantId, query.productCode, query.sid]);
+    return JSON.stringify([
+      query.accountId,
+      query.tenantId,
+      query.membershipId,
+      query.productCode,
+      query.sid,
+    ]);
   }
 
   setState(query: AuthStateQuery, value: unknown) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue';
 import { cleanDraftImages } from '@/features/voice/images';
-import { useVoiceQueue } from '@/features/voice/queue';
+
 import { onLaunch, onShow } from '@dcloudio/uni-app';
 import { useAppStore, useUserStore } from '@/stores';
 
@@ -16,28 +16,28 @@ onLaunch(() => {
     uni.showToast({ title: '无法恢复登录信息，请重新登录', icon: 'none' });
   }
   appStore.initNetworkMonitor();
-  const queue = useVoiceQueue();
+
   cleanDraftImages();
-  // 只在 /me 已核对当前账号后恢复。重新登录、切换企业和重新联网共用一个串行队列。
   watch(
-    () => (appStore.isConnected && userStore.isLoggedIn ? userStore.draftScope : ''),
-    (scope) => {
-      if (scope) void queue.sync(true);
+    () => appStore.isConnected,
+    (connected) => {
+      if (connected) revalidate();
+      else if (userStore.isLoggedIn) userStore.pause();
     },
-    { immediate: true },
+    { flush: 'sync' },
   );
 });
 
-onShow(() => {
+function revalidate() {
   const user = useUserStore();
-  if (!user.isLoggedIn || !useAppStore().isConnected) return;
+  if (!user.isLoggedIn || user.switching || !useAppStore().isConnected) return;
   const scope = user.draftScope;
   user.reloadProfile().catch(() => {
-    if (user.draftScope === scope) {
-      uni.showToast({ title: '门店权限更新失败，请到“我的”重试', icon: 'none' });
-    }
+    if (scope === user.draftScope)
+      uni.showToast({ title: '权限更新失败，请到“我的”重试', icon: 'none' });
   });
-});
+}
+onShow(revalidate);
 </script>
 
 <style lang="scss">

@@ -19,7 +19,7 @@ def body(operation):
 
 class ContractTests(unittest.TestCase):
     def test_contract_version(self):
-        self.assertEqual(API["info"]["version"], "0.1.21")
+        self.assertEqual(API["info"]["version"], "0.2.0")
 
     def test_sop_promotion_modes(self):
         post = API["paths"]["/api/v1/sop/promote"]["post"]
@@ -348,10 +348,10 @@ class ContractTests(unittest.TestCase):
             self.assertFalse(flag.is_valid("true"))
             self.assertNotIn("counts_as_loss", schema.get("required", []))
 
-    def test_supervised_stores(self):
+    def test_profile_region_ids(self):
         schema = SCHEMAS["getMeResponse"]["allOf"][1]["properties"]["data"]
-        self.assertIn("supervised_store_ids", schema["required"])
-        ids = schema["properties"]["supervised_store_ids"]
+        self.assertIn("region_ids", schema["required"])
+        ids = schema["properties"]["region_ids"]
         self.assertEqual(ids["items"]["format"], "uuid")
         validate = OAS30Validator(ids)
         uid = "00000000-0000-4000-8000-000000000001"
@@ -359,6 +359,24 @@ class ContractTests(unittest.TestCase):
         validate.validate([uid])
         for invalid in (None, uid, [uid, uid], [1], [""]):
             self.assertFalse(validate.is_valid(invalid))
+
+    def test_session_context(self):
+        schema = SCHEMAS["getMeResponse"]["allOf"][1]["properties"]["data"]
+        validate = OAS30Validator(API).evolve(schema=schema)
+        sample = json.loads(re.search(r"```json\n(.*?)\n```", (ROOT.parent / "iam-store-rbac/07-api-design.md").read_text(), re.S).group(1))
+        validate.validate(sample)
+        for change in [dict(user_id=sample["account_id"]), dict(context_version=8), dict(supervised_store_ids=[])]:
+            self.assertFalse(validate.is_valid(dict(sample, **change)))
+        for field in schema["properties"]:
+            self.assertFalse(validate.is_valid({k:v for k,v in sample.items() if k != field}))
+        select = API["paths"]["/api/v1/me/role"]["put"]
+        close = API["paths"]["/api/v1/me/close-context"]["post"]
+        self.assertEqual(len(select["parameters"]), 2)
+        self.assertEqual(close["parameters"], select["parameters"])
+        self.assertNotIn("requestBody", close)
+        role = OAS30Validator(body(select))
+        role.validate(dict(role_id=sample["current_role_id"]))
+        self.assertFalse(role.is_valid(dict(role_id=sample["current_role_id"], tenant_id=sample["tenant_id"])))
 
     def test_profile_and_actions(self):
         def validator(path):
@@ -420,6 +438,8 @@ class ContractTests(unittest.TestCase):
         token = OAS30Validator(refresh["properties"]["refresh_token"])
         example = (ROOT.parent / "微信小程序登录请求响应契约.md").read_text()
         login = json.loads(re.search(r"```json\n(.*?)\n```", example, re.S).group(1))
+        self.assertIn("membership_id", login)
+        self.assertGreater(login["membership_version"], 0)
         token.validate(login["refresh_token"])
         token.validate("opaque")
         self.assertFalse(token.is_valid(""))

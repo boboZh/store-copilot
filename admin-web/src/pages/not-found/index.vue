@@ -4,9 +4,9 @@
 		<div class="content">
 			<img class="img" src="@/assets/images/empty.png" />
 			<p class="text">{{ message }}</p>
-			<CustomAuth permission="home:view">
+			<template v-if="user.profile">
 				<el-button type="primary" @click="router.push('/')">返回首页</el-button>
-			</CustomAuth>
+			</template>
 		</div>
 	</div>
 </template>

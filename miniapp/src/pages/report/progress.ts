@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useAppStore, useUserStore } from '@/stores';
-import { useVoiceQueue } from '@/features/voice/queue';
+
 import { report, type Inspection, type Memo } from '@/api/report';
 import { batchStart, denied } from './model';
 
@@ -18,8 +18,7 @@ type Track = {
 type Notice = { id: string; state: 'PROCESSING' | 'PENDING_CONFIRM' | 'FAILED' | 'LATER' };
 export const useProgress = defineStore('reportProgress', () => {
   const app = useAppStore(),
-    user = useUserStore(),
-    queue = useVoiceQueue();
+    user = useUserStore();
   const tracks = new Map<string, Track>();
   const listeners = new Map<string, Listener>();
   const notices = ref<Notice[]>([]);
@@ -27,7 +26,8 @@ export const useProgress = defineStore('reportProgress', () => {
   const canInspect = computed(
     () =>
       user.isLoggedIn &&
-      user.stores.some((s) => s.roles.includes('SUPERVISOR') || s.roles.includes('DIRECTOR')),
+      !!user.currentStoreId &&
+      (user.can('inspection.read') || user.can('inspection.received.read')),
   );
   const foreground = ref(true);
   const online = computed(() => foreground.value && app.isConnected && user.isLoggedIn);
@@ -73,7 +73,14 @@ export const useProgress = defineStore('reportProgress', () => {
       }, 6000);
     listeners.get(id)?.(null);
   }
+  function readable(stream: Track['stream']) {
+    return stream === 'B' ? canInspect.value : user.can('memo.own.read');
+  }
   function schedule(id: string, track: Track) {
+    if (!readable(track.stream)) {
+      finish(id);
+      return;
+    }
     if (Date.now() >= track.until) {
       expire(id);
       return;
@@ -87,6 +94,10 @@ export const useProgress = defineStore('reportProgress', () => {
         return;
       }
       try {
+        if (!readable(track.stream)) {
+          finish(id);
+          return;
+        }
         if (!online.value || (track.stream === 'A' && !listeners.has(id))) return;
         const row = track.stream === 'A' ? await report.memo(id) : await report.inspection(id);
         if (tracks.get(id) !== track) return;
@@ -118,6 +129,7 @@ export const useProgress = defineStore('reportProgress', () => {
   function begin(id: string, stream: Track['stream'], acceptedAt: number) {
     stop(id);
     forget(id);
+    if (!readable(stream)) return;
     if (stream === 'B') notices.value.unshift({ id, state: 'PROCESSING' });
     const track: Track = {
       stream,
@@ -148,7 +160,7 @@ export const useProgress = defineStore('reportProgress', () => {
     };
   }
   watch(
-    () => user.draftScope,
+    () => user.viewEpoch,
     () => {
       for (const id of tracks.keys()) stop(id);
       notices.value = [];
@@ -158,35 +170,49 @@ export const useProgress = defineStore('reportProgress', () => {
     },
     { flush: 'sync' },
   );
-  watch(
-    () => queue.receipt,
-    (r) => {
-      if (!r || r.scope !== user.draftScope) return;
-      const track = tracks.get(r.id);
-      const finished = r.aiStatus && r.aiStatus !== 'PENDING' && r.aiStatus !== 'PROCESSING';
-      if (track && track.acceptedAt > r.acceptedAt) return;
-      // A receipt has no cards. Keep the open detail's full read and its deadline
-      // alive until the listener receives a result, loses access or times out.
-      if (track && listeners.has(r.id) && (finished || track.acceptedAt === r.acceptedAt)) return;
-      if (finished) {
-        stop(r.id);
-        forget(r.id);
-        if (r.stream === 'B') {
-          if (r.aiStatus === 'PENDING_CONFIRM' || r.aiStatus === 'FAILED')
-            notices.value.unshift({ id: r.id, state: r.aiStatus });
-          void refresh();
-        }
-        return;
+  function acceptReceipt(r: {
+    id: string;
+    stream: Track['stream'];
+    acceptedAt: number;
+    aiStatus?: string;
+    scope: string;
+  }) {
+    if (r.scope !== user.partition || !readable(r.stream)) return;
+    const track = tracks.get(r.id);
+    const finished = r.aiStatus && r.aiStatus !== 'PENDING' && r.aiStatus !== 'PROCESSING';
+    if (track && track.acceptedAt > r.acceptedAt) return;
+    // A receipt has no cards. Keep the open detail's full read and its deadline
+    // alive until the listener receives a result, loses access or times out.
+    if (track && listeners.has(r.id) && (finished || track.acceptedAt === r.acceptedAt)) return;
+    if (finished) {
+      stop(r.id);
+      forget(r.id);
+      if (r.stream === 'B') {
+        if (r.aiStatus === 'PENDING_CONFIRM' || r.aiStatus === 'FAILED')
+          notices.value.unshift({ id: r.id, state: r.aiStatus });
+        void refresh();
       }
-      begin(r.id, r.stream, r.acceptedAt);
-    },
-    { flush: 'sync', immediate: true },
-  );
+      return;
+    }
+    begin(r.id, r.stream, r.acceptedAt);
+  }
+  let visit = 0;
   wx.onAppHide(() => {
+    visit++;
     foreground.value = false;
   });
   wx.onAppShow(() => {
-    foreground.value = true;
+    if (!app.isConnected || !user.isLoggedIn || user.switching) {
+      foreground.value = true;
+      return;
+    }
+    const current = ++visit;
+    void user
+      .reloadProfile()
+      .catch(() => undefined)
+      .finally(() => {
+        if (current === visit) foreground.value = true;
+      });
   });
   watch([online, canInspect], () => {
     if (!canInspect.value) {
@@ -199,5 +225,5 @@ export const useProgress = defineStore('reportProgress', () => {
   function dismiss(id: string) {
     finish(id);
   }
-  return { count, canInspect, notices, refresh, begin, observe, dismiss };
+  return { acceptReceipt, count, canInspect, notices, refresh, begin, observe, dismiss };
 });

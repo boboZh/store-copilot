@@ -241,3 +241,24 @@ test('a closed login tab cannot leave an indefinite reservation', async t => {
 	await other.sync.logout(async () => null)
 	assert.deepEqual(other.redirects, ['/login?error=portal'])
 })
+
+test('双标签切换后的迟到成功和过期失败都不得恢复或清除新登录', async t => {
+	const tab = browser(t),
+		a = tab(),
+		b = tab()
+	const late = Promise.withResolvers()
+	const finish = late.promise.then(() => {
+		if (b.sync.check()) assert.fail('stale success')
+		return b.sync.expire()
+	})
+	const clear = t.mock.fn()
+	b.sync.onLeave(clear)
+	a.sync.change('role')
+	assert.match(a.storage.get('store-copilot:identity'), /^role:[0-9a-f-]{36}$/)
+	const next = tab('#sso-success')
+	late.resolve()
+	await finish
+	assert.equal(clear.mock.callCount(), 1)
+	assert.equal(next.sync.check(), true)
+	assert.deepEqual(next.redirects, [])
+})

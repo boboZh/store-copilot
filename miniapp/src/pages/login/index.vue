@@ -6,7 +6,13 @@
       <text class="subtitle">记录门店日常，跟进巡查待办</text>
     </view>
     <view class="panel">
-      <template v-if="step?.status === 'TENANT_SELECTION_REQUIRED'">
+      <template v-if="user.switching">
+        <text class="title">切换待确认</text>
+        <text class="hint">原企业会话和新企业身份确认前，业务操作已暂停。</text>
+        <button class="primary" :disabled="busy" @tap="resume">继续确认</button>
+        <button class="cancel" :disabled="busy" @tap="reset">清除本机登录并重新登录</button>
+      </template>
+      <template v-else-if="step?.status === 'TENANT_SELECTION_REQUIRED'">
         <text class="title">{{ switching ? '切换企业' : '选择要进入的企业' }}</text>
         <button
           v-for="tenant in step.tenants"
@@ -69,9 +75,14 @@
         </view>
       </template>
       <text v-if="message" class="error">{{ message }}</text>
-      <button v-if="switching" class="cancel" @tap="cancel">返回原企业</button>
+      <button v-if="switching && !user.switching" class="cancel" :disabled="busy" @tap="cancel">
+        返回原企业
+      </button>
       <button
-        v-else-if="step?.status === 'TENANT_SELECTION_REQUIRED' || (message && user.token)"
+        v-else-if="
+          !user.switching &&
+          (step?.status === 'TENANT_SELECTION_REQUIRED' || (message && user.token))
+        "
         class="cancel"
         :disabled="busy"
         @tap="reset"
@@ -137,10 +148,8 @@ function warnSwitch(issued: boolean) {
   else uni.showToast({ title, icon: 'none', duration: 4000 });
 }
 
-async function run(action: (beforeSwitch: () => void) => Promise<LoginStep>, tenant?: Tenant) {
-  if (busy.value || !current()) return;
-  let switchSent = false;
-  let issued = false;
+async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
+  if (busy.value || !current() || user.switching) return;
   busy.value = true;
   retryOnReconnect = false;
   reconnectedWhileBusy = false;
@@ -150,38 +159,18 @@ async function run(action: (beforeSwitch: () => void) => Promise<LoginStep>, ten
       await user.reloadProfile();
       if (!current()) return;
     } else {
-      const next = await action(() => {
-        // 获取来源 AT 期间可能已返回，此时没有必要再发切换请求。
-        if (!current()) throw new Error('已取消切换');
-        switchSent = true;
-      });
-      issued = switchSent && next.status === 'SUCCESS';
-      if (!current()) {
-        if (issued) warnSwitch(true);
-        return;
-      }
-      if (switching.value && next.status === 'BINDING_REQUIRED')
-        throw new Error('当前微信未绑定，请先退出后重新登录');
+      const next = await action();
+      if (!current()) return;
       if (next.status !== 'SUCCESS') {
         step.value = next;
         return;
       }
-      if (switching.value && !tenant) {
-        message.value = '当前没有其他可切换的企业';
-        return;
-      }
+      if (switching.value) throw new Error('请从列表选择目标企业');
       if (binding.value) step.value = undefined;
       await user.signIn(next, tenant, test, current);
     }
     if (active) uni.reLaunch({ url: '/pages/home/index' });
   } catch (error) {
-    if (
-      switchSent &&
-      (issued || !(error instanceof RequestError) || !error.statusCode || error.statusCode >= 500)
-    ) {
-      warnSwitch(issued);
-      return;
-    }
     // 会话已从内存清空时，本地清理失败也应允许原页重新登录。
     if (active && !switching.value && !user.draftScope) originalScope = '';
     if (current() && error instanceof RequestError && error.statusCode === 0) {
@@ -230,21 +219,56 @@ function authorize(event: { detail: { code?: string; errMsg?: string } }) {
   run(() => bindPhone(code));
 }
 
-function choose(tenant: Tenant) {
-  if (step.value?.status !== 'TENANT_SELECTION_REQUIRED' || tenant.tenant_id === user.tenantId)
+async function choose(tenant: Tenant) {
+  if (
+    !current() ||
+    busy.value ||
+    step.value?.status !== 'TENANT_SELECTION_REQUIRED' ||
+    tenant.tenant_id === user.tenantId
+  )
     return;
-  run(
-    (beforeSwitch) =>
-      test
-        ? loginWithTestPhone(phone.value, tenant.tenant_id)
-        : user.changeTenant(tenant.tenant_id, beforeSwitch),
-    tenant,
-  );
+  if (!switching.value) return run(() => loginWithTestPhone(phone.value, tenant.tenant_id), tenant);
+  busy.value = true;
+  let sent = false;
+  try {
+    await user.changeTenant(
+      tenant,
+      () => {
+        if (!current()) throw new Error('已取消切换');
+        sent = true;
+      },
+      test ? () => loginWithTestPhone(phone.value, tenant.tenant_id) : undefined,
+      current,
+    );
+    if (active) uni.reLaunch({ url: '/pages/home/index' });
+  } catch (error) {
+    if (
+      user.switching ||
+      (sent && (!(error instanceof RequestError) || !error.statusCode || error.statusCode >= 500))
+    )
+      warnSwitch(user.switching);
+    else if (current()) message.value = error instanceof Error ? error.message : '切换失败';
+  } finally {
+    busy.value = false;
+  }
+}
+async function resume() {
+  if (!current() || busy.value || !user.switching) return;
+  busy.value = true;
+  try {
+    await user.confirmTenant(current);
+    if (active) uni.reLaunch({ url: '/pages/home/index' });
+  } catch (error) {
+    if (current()) message.value = error instanceof Error ? error.message : '请重试关闭确认';
+  } finally {
+    busy.value = false;
+  }
 }
 
 function reset() {
   if (!current()) return;
   retryOnReconnect = false;
+  switching.value = false;
   originalScope = '';
   try {
     user.clearSession();
@@ -258,6 +282,7 @@ function reset() {
 }
 
 function cancel() {
+  if (user.switching) return;
   active = false;
   uni.navigateBack();
 }
@@ -270,7 +295,7 @@ onUnload(() => {
 onLoad((query) => {
   originalScope = user.draftScope;
   switching.value = query?.switch === '1' && user.isLoggedIn;
-  if (switching.value && user.isTest) return;
+  if (user.switching || (switching.value && user.isTest)) return;
   if (query?.expired) {
     message.value = '登录或门店权限已失效，请重新登录或联系管理员添加账号';
     return;

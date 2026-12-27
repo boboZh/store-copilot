@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Store Copilot · 业务 API
-  version: 0.1.21
+  version: 0.2.0
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
 x-notification-policy:
   timing: 每日北京时间 09:00（含）至 09:30（不含）扫描。仅食安红线派给非本人的在职店长允许全天即时微信。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
@@ -15,7 +15,7 @@ x-bff:
     GET /login: 302 到授权端，独立一次性 state、nonce 与 S256。
     POST /invitation: 同源 Origin 和 X-Invitation-Entry=1。只接收 invitation_context，返回 authorization_url。
     GET /callback: 核对并消费对应事务，清事务 Cookie，成功时设本站安全 Cookie，302 回本站。
-    GET /session: 返回 user_id、tenant_id、permissions 和 X-CSRF-Token 头。
+    GET /session: 返回与 /me 一致的本人档案及 X-CSRF-Token 头。
     GET /tenants: 返回 account_id、tenant_id 和 tenants 数组，元素含 tenant_id 和 tenant_name。
     POST /switch-tenant: 接收 tenant_id，成功后轮换会话 Cookie。
     POST /logout: 空请求，返回 revoked、portal_logout_url，清本站 Cookie。
@@ -35,19 +35,87 @@ paths:
   /api/v1/me:
     get:
       operationId: getMe
-      summary: 当前在职身份、有效门店与权限
-      description: 组织管理与工作交接分别授权。已认证的本人可无有效门店，roles 和 stores 按实际授权返回，可为空。普通业务访问仍要求有效门店。
+      summary: 按本次任职读取可选角色、会话版本及当前角色能力
       responses:
         '200':
-          description: 成功
+          description: 本人档案，no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/getMeResponse'}
+        '503': {$ref: '#/components/responses/AuthStateUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/bff/session:
+    get:
+      operationId: getBffSession
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: 同源 Web 本人档案，no-store
+          headers:
+            X-CSRF-Token:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/getMeResponse'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/role:
+    put:
+      operationId: selectRole
+      description: Cookie 写请求另须 Origin、X-CSRF-Token、X-Expected-Tenant-Id 和 X-Expected-User-Id。版本失配返回 409。
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role_id]
+              properties:
+                role_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+      responses:
+        '200':
+          description: 切换后本人档案，no-store
+          headers:
+            X-Session-Ref: {schema: {type: string}}
+            X-Context-Version: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/getMeResponse'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/close-context:
+    post:
+      operationId: closeRoleContext
+      description: 仅小程序原 Bearer，空体。相同原会话重复关闭幂等。
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      responses:
+        '200':
+          description: 已关闭，no-store
+          headers:
+            X-Session-Ref: {schema: {type: string}}
+            X-Context-Version: {schema: {type: string}}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/getMeResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [closed]
+                        properties:
+                          closed: {type: boolean, enum: [true]}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/regions:
     get:
       operationId: getRegions
@@ -2603,7 +2671,22 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
 components:
+  parameters:
+    SessionRef:
+      name: X-Session-Ref
+      in: header
+      required: true
+      schema: {type: string, pattern: '^[a-f0-9]{64}$'}
+    ContextVersion:
+      name: X-Context-Version
+      in: header
+      required: true
+      schema: {type: string, pattern: '^[1-9][0-9]*$'}
   securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-store-session
     Bearer:
       type: http
       scheme: bearer
@@ -2851,7 +2934,7 @@ components:
         loss_frequency_alert:
           type: boolean
           readOnly: true
-          description: 仅 /me 中当前管辖的门店必返。达到报损阈值为 true，其余门店及管理列表省略。
+          description: 仅本人当前角色具备 loss.alert.read 时按可用门店返回。达到报损阈值为 true，其余门店及管理列表省略。
         lifecycle_stage:
           $ref: '#/components/schemas/StoreLifecycleStage'
         status:
@@ -2863,6 +2946,44 @@ components:
         - region_id
         - lifecycle_stage
         - status
+    SessionStore:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        store_code:
+          type: string
+          minLength: 1
+        region_id:
+          type: string
+          minLength: 1
+          format: uuid
+        loss_frequency_alert:
+          type: boolean
+          readOnly: true
+          description: 仅本人当前角色具备 loss.alert.read 时按可用门店返回。达到报损阈值为 true，其余门店及管理列表省略。
+        lifecycle_stage:
+          $ref: '#/components/schemas/StoreLifecycleStage'
+        subscription_scenes:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
+        status:
+          $ref: '#/components/schemas/Active'
+      required:
+        - id
+        - name
+        - store_code
+        - region_id
+        - lifecycle_stage
+        - status
+        - subscription_scenes
     RoleBinding:
       type: object
       additionalProperties: false
@@ -3808,51 +3929,40 @@ components:
               type: object
               additionalProperties: false
               properties:
-                user_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                tenant_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                session_ref:
-                  type: string
-                  pattern: '^[0-9a-f]{64}$'
-                  description: 已校验 sid 的 SHA-256，只用于客户端对比会话连续性，不能作为凭证。
-                client_id:
-                  type: string
-                  pattern: '^cli_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$'
+                account_id: {type: string, format: uuid}
+                tenant_id: {type: string, format: uuid}
+                membership_id: {type: string, format: uuid}
+                display_name: {type: string, minLength: 1}
+                client_id: {type: string, pattern: '^cli_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$'}
+                session_ref: {type: string, pattern: '^[0-9a-f]{64}$'}
+                context_version: {type: string, pattern: '^[1-9][0-9]*$'}
+                access: {type: string, enum: [NONE, BASIC, AUTHORIZED]}
+                current_role_id: {type: string, format: uuid, nullable: true}
+                grant_id: {type: string, format: uuid, nullable: true}
                 roles:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/RoleBinding'
-                stores:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/Store'
-                supervised_store_ids:
-                  description: 当前在职督导实际管辖的有效门店 ID，是 stores 的子集。无管辖时为空数组。角色绑定所在门店不代表管辖范围。
                   type: array
                   uniqueItems: true
                   items:
-                    type: string
-                    format: uuid
-                    minLength: 1
+                    type: object
+                    additionalProperties: false
+                    required: [id, name, kind]
+                    properties:
+                      id: {type: string, format: uuid}
+                      name: {type: string, minLength: 1}
+                      kind: {type: string, enum: [ADMIN, PRESET, CUSTOM]}
+                tenant_scope: {type: boolean}
+                region_ids:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string, format: uuid, minLength: 1}
+                stores:
+                  type: array
+                  items: {$ref: '#/components/schemas/SessionStore'}
                 permissions:
                   type: array
-                  items:
-                    type: string
-                    minLength: 1
-              required:
-                - user_id
-                - tenant_id
-                - session_ref
-                - client_id
-                - roles
-                - stores
-                - supervised_store_ids
-                - permissions
+                  uniqueItems: true
+                  items: {type: string, minLength: 1}
+              required: [account_id, tenant_id, membership_id, display_name, client_id, session_ref, context_version, access, roles, current_role_id, grant_id, tenant_scope, region_ids, stores, permissions]
     getRegionsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'

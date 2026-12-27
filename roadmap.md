@@ -1,5 +1,46 @@
 # 开发进度
 
+## 2026-12-27 22:32（北京时间） · IAM–Store RBAC M4 未提交变更审查修复
+
+- **服务端**　[任职档案](server/src/modules/auth/profile.service.ts)补记并发首登和预建档的版本高水位，首次落库前确认移除也按原任职独立停用并审计。[本人档案](server/src/modules/auth/role-session.ts)仅在同一角色具备报损预警与管理卡双读权且门店达标时返回角标。[远程本人](server/src/modules/auth/bff-client.ts)保留两类上下文冲突和任职未确认的状态与业务码。
+- **客户端**　[Web](admin-web/src/utils/iam.ts)重读已关闭来源会话时引导重新登录，避免反复重载。[小程序](miniapp/src/stores/user.ts)切企签发与刷新互斥，同一凭据签发期间遇断网或视角变化先暂存目标，复核来源后继续关闭确认，禁止重复签发。
+- **复现与验证**　修前独立 PG 复现较新管理版本漏记、移除后旧请求仍获 BASIC，Web 复现冲突重回首页。修后按 [09](docs/iam-store-rbac/09-test-plan.md) 跑 D 49/49、S 20 套 227/227、W 44/44、M 93/93，双路径空库目录一致，三端类型、Lint 和构建通过。K 两份 OpenAPI、35+6、指纹 8/8、提供方 16/16，三份清单 95+17+41 哈希及 diff 检查通过。Chromium 159 首次受沙箱限制，改用独立进程和模拟 409 后核实仅一次本人请求即进入登录页。报损回归以实际角色和门店配合模拟统计结果，小程序用模拟网络和 IAM 回调。
+- **保留项**　非生产测试手机号复用已关闭的固定会话可能阻断同号其他企业候选，需更新测试夹具。M4-S05 本人微信、真机断网及双仓部署联验仍按 M9-I01 集中执行。
+
+## 2026-12-27 22:19（北京时间） · IAM–Store RBAC M4-S05 小程序会话与视角
+
+- **实现**　[身份与本人档案](miniapp/src/api/profile.ts)、[会话状态](miniapp/src/stores/user.ts)、请求与存储接入 S1/S2。按登录、凭据和视角代次丢弃迟到结果，按任职、角色、授权和门店隔离偏好，切企暂存目标，确认来源关闭才启用，丢包只重试确认。登录、前台、重连与切店复验，工作台、我的与[巡查进度](miniapp/src/pages/report/progress.ts)按能力展示和读取。旧队列与任务状态逻辑未改，未适配页面撤下注册，[清单](pending-rbac/miniapp-manifest.json)保留 41 份原文件和 70 项待迁测试。
+- **验证通过**　Node 22.22.0，按 [09 M](docs/iam-store-rbac/09-test-plan.md) 执行类型、Lint、单测、微信构建（uni 5.39）。切换前 144/144，修正可空类型、属性顺序、两处测试变量与预期后，在编 89/89，待迁不计入。模拟 uni 与 wx 检查切企关闭丢包、403 后旧成功、同 AT 迟到撤销、换号、429、越界门店清理。独立加载构建 JS，核对四页两标签、动态角色、仅记事读权及无资格、基础、待选视图。
+- **跨端复核**　[新增数据库回归](server/test/rbac-db-session.spec.ts)使用受控 IAM 和真实会话行，同任职小程序切角、关闭不改变 Web 管理角色，旧 AT 提交与重读被拒。独立空库 PG 16.16、Redis 7.2.7、Prisma 6.19.3，按 09 D 两路径目录一致，46/46，S 20 套 214/214，生成、类型、Lint 与构建通过。K 两份 OpenAPI、35+6、指纹 8/8、提供方 16/16。三份待迁清单 95+17+41 原文件哈希及 diff 检查通过，无冻结契约偏差。
+- **未验**　M4-S05 微信绑定、切企断网后继续确认、切角与切店真机体验需本人微信、真实通道和双仓部署，本轮未跑微信开发者工具或真机联调。管理与业务数据依赖后续 M5–M8，按 [M9-I01](../integration/docs/iam-store-rbac/05-integration-acceptance.md) 集中验收。
+
+## 2026-12-27 22:07（北京时间） · IAM–Store RBAC M4-S04 Web 会话与入口
+
+- **实现**　[会话与选角](admin-web/src/store/user.module.ts)严格读取 S2，写入捕获原上下文，核对回显和 CSRF。广播只传失效信号，切角、换号及聚焦复验变化后丢弃页面和表单。菜单、直达与[首页](admin-web/src/pages/home/dashboard.ts)按操作分开，跨页按任职统计。按[清单](pending-rbac/admin-web-manifest.json)原样隔离 17 份旧管理端文件，含 2 个待迁用例，未开放管理表单。
+- **验证通过**　Node 22.22.0，按 [09 W](docs/iam-store-rbac/09-test-plan.md) 跑类型、Lint、43/43 测试与生产构建。首轮 Object.hasOwn 超过 ES2020，修正后重跑。沙箱阻止 Chromium 启动，获准后用 159.0.8154.6 独立双标签与模拟 HTTP 检查，两个 v7 提交分别 200、409，重读 v8 后均只显示标签数 1，旧门店数 2 和入口消失，直达组织拒绝。清单 95+17、契约指纹 8/8、diff 通过。真实管理数据等 M5/M7，联验留 M9-I01，无冻结契约偏差。
+
+## 2026-12-27 22:02（北京时间） · IAM–Store RBAC M4-S03 角色会话与服务端切换
+
+- **实现**　[角色会话](server/src/modules/auth/role-session.ts)按租户、客户端、会话锁定唯一任职，首选、切换、重读和关闭均核对版本。按当前端与单一授权投影。本人、BFF、Web 身份、全局守卫接入，保留 PKCE、nonce、CSRF 及 RT 单飞。旧凭据拒绝按值清理，切企确认目标后关闭来源再移动 Redis 会话、换 Cookie。业务 [OpenAPI 0.2.0](docs/contracts/openapi.yaml) 与两项指纹同步。微信场景按 S6 留 M8-S06，前置未齐返回空数组。
+- **失败与修复**　旧样例类型及未用导入已修。D 首轮 41/43，分离入口声明解除 Nest 循环引用。次轮 D 43/43、S 209/211，复现多设备首次插入外键共享锁升级死锁和旧建档参数断言。首次插入先取得租户排他锁，常规重读保留共享锁，锁内重查。更新回调断言。
+- **验证通过**　按 [09](docs/iam-store-rbac/09-test-plan.md) 重建三库，PG 16.16、Redis 7.2.7、Node 22.22.0、Prisma 6.19.3。D 45/45、双路径目录相同，S 20 套 213/213，生成、类型、Lint、构建及 diff 通过。K 两份 OpenAPI、35+6、指纹 8/8、提供方 16/16。 [真实事务与 HTTP 测试](server/test/rbac-db-session.spec.ts)覆盖五轮五设备并发、A→B→A、管理撤再授、同权限旧版本、远程档案、Redis 换 Cookie、关闭后旧 AT 被拒。独立查询三条已关闭行均无选角，版本 4/6 撤权行均空选。IAM 和浏览器身份为受控替身，未联签。原 19 套 202 项仍待后续卡，无冻结契约偏差。
+
+## 2026-12-27 21:56（北京时间） · IAM–Store RBAC M4-S02 档案与访问资格
+
+- **实现**　[档案服务](server/src/modules/auth/profile.service.ts)以租户和任职建档，按会话合并邀请消费，预授权允许提前建档。逐次核对 IAM、双版本高水位、本地停用与当前端有效角色，输出 NONE、BASIC、AUTHORIZED。仅明确移除按原关系独立提交停用、回执撤销、会话失效、授权范围清理及系统审计。[本人入口](server/src/modules/auth/me.controller.ts)暂未注册，资格批次保留 403。
+- **已验证**　按 [09](docs/iam-store-rbac/09-test-plan.md) 在独立空库执行 D、S（Node 22.22.0、Prisma 6.19.3、PG 16.16、Redis 7.2.7）。首轮同名约束排序不稳定，排序后无差异，修正临时查询后重建三库。两路径目录一致，D 38/38、S 16 套 138/138，生成、类型、Lint、构建、清单与 diff 检查通过。[事务测试](server/test/rbac-db-profile.spec.ts)覆盖并发首登、回执冲突回滚、撤后复读、停用、重聘和迟到清理。受限账号独立查得同账号原任职版本 4 已停用、1 授权已撤、1 会话已关，新任职版本 1 有效且未继承。IAM 响应受控模拟，未改 DDL 或冻结契约。
+
+## 2026-12-27 21:52（北京时间） · IAM–Store RBAC M4-S01 IAM 适配与消费契约
+
+- **实现**　[验签](server/src/modules/auth/iam.service.ts)、BFF 令牌、测试手机号、配置及[五态客户端](server/src/infra/base-platform)核任职、版本、双端与会话。按五元组合并在途回源。[成员目录](server/src/modules/members/member-directory.ts)按任职核对完整批次、账号和邀请，区分非管理员、未知、服务错误及检索限流。小程序登录、绑定、切换和刷新保留必需任职字段。同步 [15 操作子集](docs/contracts/base-platform.yaml)、两组契约测试、三行指纹和接入手册。
+- **已验证**　Node 22.22.0、Prisma 6.19.3、隔离 PG 16.16 与 Redis 7.2.7，按 [09](docs/iam-store-rbac/09-test-plan.md) 跑 S 15 套 135/135、M 144/144，类型、Lint、构建通过。K 两份 OpenAPI、业务 34/34、IAM 6/6、指纹 8/8。首轮导出漏 CSRF，按 security 提取后 IAM 提供方对消费子集 16/16，2.0.0 提供方指纹 7f115fa3…4764c。清单哈希和 git diff --check 通过。
+- **独立比对**　IAM 源码临时副本执行 mvn -o -Pintegration -Dtest=ArchitectureTest -Dit.test=InternalMembersIT#managementCommitVisibleToNextCertificateRead verify，取五次合成任职的真实 mTLS 响应经 Store 构建产物核验。管理员版本 2/3/4 对应 true/false/true，移除为 5/false，重入新任职 1/false。Store 另测双向 TLS、同版异任职及版本不符拒绝。真实部署与微信联签留 M9-I01。[清单](pending-rbac/README.md)拆出的建档及会话 3 例待 S02/S03，未计通过。未开放业务入口，无冻结契约偏差。
+
+## 2026-12-27 20:16（北京时间） · IAM–Store RBAC 用户集中验收约定
+
+- **变更**　[开发规则](AGENTS.md)和[任务卡](docs/iam-store-rbac/08-development-plan.md)明确逐卡自测及技术核对由执行者完成。仅用户能做的体验检查记录后合并到 [M9-I01 联验](../integration/docs/iam-store-rbac/05-integration-acceptance.md)。
+- **验证**　仅核对文档链接、任务前置与两仓规则一致性，未运行业务测试或用户验收。
+
 ## 2026-12-27 19:58（北京时间） · 默认责任人审计姓名快照
 
 - **变更**　[管理审计](server/src/modules/organization/management-audit.ts)直接读取门店配置中默认执行人和复核人的姓名快照，和任职 ID 一并保留变更前后值，清空的字段记录为 null。

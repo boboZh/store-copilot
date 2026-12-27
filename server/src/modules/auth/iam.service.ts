@@ -15,14 +15,10 @@ import {
   unavailable,
 } from '../../infra/base-platform/base-platform.client';
 import { IamCache } from '../../infra/base-platform/iam-cache';
+import { iamId as uuid, iamVersion as version, parseWire } from '../../infra/base-platform/wire';
 import { clientId } from '../../config/env.schema';
 
 const seconds = z.number().int().nonnegative().safe();
-const version = seconds.positive();
-const uuid = z
-  .string()
-  .uuid()
-  .refine((value) => value === value.toLowerCase());
 const claims = z.object({
   exp: version,
   iat: seconds,
@@ -31,6 +27,7 @@ const claims = z.object({
   aud: z.tuple([z.string()]),
   sub: uuid,
   tenant_id: uuid,
+  membership_id: uuid,
   sid: uuid,
   client_id: clientId,
   client_type: z.enum(['WEB', 'WECHAT_MINI']),
@@ -39,20 +36,24 @@ const claims = z.object({
   membership_version: version,
   entitlement_version: version,
 });
-type Identity = z.infer<typeof claims>;
+export type Identity = z.infer<typeof claims>;
 const active = z.object({ status: z.enum(['ACTIVE', 'DISABLED']), version }).strict();
 const date = seconds.max(253402300799);
 const snapshot = z
   .object({
     account: active,
     tenant: active,
-    membership: active.extend({ status: z.enum(['ACTIVE', 'DISABLED', 'REMOVED']) }),
+    membership: active.extend({
+      membershipId: uuid,
+      status: z.enum(['ACTIVE', 'DISABLED', 'REMOVED']),
+    }),
     entitlement: active
       .extend({ startsAt: date, expiresAt: date.nullable() })
       .refine((row) => row.expiresAt === null || row.expiresAt > row.startsAt),
     session: z
       .object({
         status: z.enum(['ACTIVE', 'REVOKED']),
+        membershipId: uuid,
         idleExpiresAt: seconds,
         absoluteExpiresAt: seconds,
       })
@@ -79,6 +80,9 @@ function check(state: z.infer<typeof snapshot>, id: Identity) {
     time >= session.absoluteExpiresAt
   )
     throw unauthorized('SESSION_REVOKED');
+  if (session.membershipId !== id.membership_id || membership.membershipId !== id.membership_id)
+    throw unauthorized('MEMBERSHIP_VERSION_MISMATCH');
+  if (membership.status !== 'ACTIVE') throw unauthorized('MEMBERSHIP_' + membership.status);
   for (const [row, expected, prefix, inactive] of [
     [account, id.account_token_version, 'ACCOUNT', 'ACCOUNT_DISABLED'],
     [tenant, id.tenant_version, 'TENANT', 'TENANT_DISABLED'],
@@ -135,6 +139,17 @@ export class IamService {
       });
       if (typeof protectedHeader.kid !== 'string' || !protectedHeader.kid.trim())
         throw unauthorized();
+      // jose verifies the signature. Reject duplicate wire fields even if
+      // the decoder would retain an otherwise valid final value.
+      try {
+        for (const part of token.split('.').slice(0, 2)) {
+          parseWire(
+            new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(part, 'base64url')),
+          );
+        }
+      } catch {
+        throw unauthorized();
+      }
       return payload;
     } catch (error) {
       if (error instanceof UnauthorizedException) throw error;
@@ -218,7 +233,7 @@ export class IamService {
     if (
       identity.iat > now() ||
       identity.aud[0] !== productCode ||
-      (configured && identity.client_id !== configured) ||
+      identity.client_id !== configured ||
       (webClientId !== undefined &&
         (identity.client_type !== 'WEB' || identity.client_id !== webClientId))
     )
@@ -233,6 +248,7 @@ export class IamService {
     const query = {
       accountId: identity.sub,
       tenantId: identity.tenant_id,
+      membershipId: identity.membership_id,
       sid: identity.sid,
       productCode,
     };
@@ -244,12 +260,18 @@ export class IamService {
       throw unavailable();
     if ((session as { status?: unknown } | null)?.status === 'REVOKED')
       throw unauthorized('SESSION_REVOKED');
+    for (const block of [membership, session]) {
+      const value = (block as { membershipId?: unknown } | null)?.membershipId;
+      if (uuid.safeParse(value).success && value !== identity.membership_id)
+        throw unauthorized('MEMBERSHIP_VERSION_MISMATCH');
+    }
     const hit = snapshot.safeParse({ account, tenant, membership, entitlement, session });
     const complete = hit.success && cached.length === 5;
     if (complete) this.hits++;
     const result = complete ? hit : snapshot.safeParse(await this.recover(query));
     if (!result.success) throw unavailable();
     check(result.data, identity);
-    return identity;
+    return { ...identity, absoluteExpiresAt: result.data.session.absoluteExpiresAt };
   }
 }
+export type Authenticated = Awaited<ReturnType<IamService['authenticate']>>;

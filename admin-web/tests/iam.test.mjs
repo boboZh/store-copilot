@@ -168,3 +168,99 @@ test('登录限流及临时故障按绝对时间倒计时，刷新不延长且�
 		assert.equal(loginRetrySeconds('limited', invalid, now), 0)
 	}
 })
+
+import { parseProfile, sameView } from '../src/utils/profile.ts'
+import { loadDashboard } from '../src/pages/home/dashboard.ts'
+import { managementEntries, available } from '../src/utils/entries.ts'
+const uid = n => String(n).repeat(8) + '-0000-4000-8000-000000000000'
+const profile = {
+	account_id: uid(1),
+	tenant_id: uid(2),
+	membership_id: uid(3),
+	session_ref: 'a'.repeat(64),
+	client_id: 'web',
+	display_name: '甲',
+	context_version: '9007199254740993',
+	access: 'AUTHORIZED',
+	roles: [4, 5].map(n => ({ id: uid(n), name: '管理', kind: 'CUSTOM' })),
+	current_role_id: uid(4),
+	grant_id: uid(6),
+	permissions: ['store.read'],
+	region_ids: [],
+	stores: [],
+	tenant_scope: true,
+}
+
+test('同权同名角色、换任职、换号、A→B→A 均淘汰旧表单，未选择不能附权', () => {
+	const a = parseProfile(profile)
+	for (const patch of [
+		{ current_role_id: uid(5), grant_id: uid(7) },
+		{ membership_id: uid(8) },
+		{ account_id: uid(9) },
+		{ context_version: '9007199254740995' },
+		{ session_ref: 'b'.repeat(64) },
+	])
+		assert.equal(sameView(a, parseProfile({ ...profile, ...patch })), false)
+	for (const patch of [
+		{ user_id: uid(1) },
+		{ context_version: 1 },
+		{ current_role_id: null },
+		{ roles: [] },
+		{ permissions: ['a', 'a'] },
+		{ grant_id: null },
+	])
+		assert.throws(() => parseProfile({ ...profile, ...patch }))
+	for (const access of ['BASIC', 'NONE'])
+		assert.equal(
+			parseProfile({
+				...profile,
+				current_role_id: null,
+				grant_id: null,
+				roles: [],
+				access,
+				tenant_scope: false,
+				permissions: [],
+			}).access,
+			access,
+		)
+})
+test('首页请求各自授权，按任职跨页去重，失败不显示为零，直达按查看权限', async () => {
+	const calls = []
+	async function read(path, params) {
+		calls.push(path)
+		if (path === 'grants')
+			return {
+				items: (params.cursor ? [1, 2] : [1]).map(n => ({ membership_id: uid(n) })),
+				next_cursor: params.cursor ? null : 'next',
+			}
+		if (path === 'tags') return [{ items: [{ status: 'ENABLED' }, { status: 'DISABLED' }] }]
+		if (path === 'work/members')
+			return {
+				items: [
+					{ roles: [], membershipId: uid(3), assigneeCount: 1, reviewerCount: 0, pendingInspectionCount: 0 },
+				],
+			}
+		throw Error('unavailable')
+	}
+	assert.deepEqual(await loadDashboard(['store.create', 'role.read'], read), {})
+	assert.deepEqual(calls, [])
+	assert.deepEqual(await loadDashboard(['grant.read'], read), { members: 2 })
+	assert.deepEqual(calls, ['grants', 'grants'])
+	const result = await loadDashboard(['store.read', 'tag.read', 'handover.preview'], read)
+	assert.equal(result.alerts.length, 1)
+	assert.equal(result.tags, 1)
+	assert.equal(result.stores, undefined)
+	assert.deepEqual(
+		managementEntries.filter(e => available(e, ['rule.read', 'role.read', 'store.create'])).map(e => e.path),
+		['/roles', '/tag-dict'],
+	)
+})
+
+test('切企后重读已关闭的来源会话时退出重载循环，业务请求仍先同步本人', t => {
+	const { tab } = invitationTabs(t)
+	const win = tab()
+	const base = '/admin/'
+	assert.equal(conflictTarget('/v1/stores', 'SESSION_CHANGED'), '')
+	watchIdentity(win, base).reload(conflictTarget('/v1/bff/session', 'SESSION_CHANGED'))
+	assert.equal(win.location.replace.mock.calls[0].arguments[0], base + 'login?error=sso')
+})

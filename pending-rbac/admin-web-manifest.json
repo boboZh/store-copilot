@@ -1,0 +1,91 @@
+[
+  {
+    "path": "admin-web/src/pages/org/RecordsTable.vue",
+    "restore": "M5-S05",
+    "sha256": "b52cf239059c33bb4996e2fe64927dfe7c9a244dafe5139a507577fd19b0bc87"
+  },
+  {
+    "path": "admin-web/src/pages/org/ScopeDialog.vue",
+    "restore": "M5-S05",
+    "sha256": "f7d0f443f5140d5261ddf346f13c4d325bb0edd3e983c88110cdeda44045d3b9"
+  },
+  {
+    "path": "admin-web/src/pages/org/index.route.ts",
+    "restore": "M5-S05",
+    "sha256": "7e921e80ff78e633d790858121e5556ead328cdaa6eb90fcfbb3286ef0c49a7d"
+  },
+  {
+    "path": "admin-web/src/pages/org/index.vue",
+    "restore": "M5-S05",
+    "sha256": "d660ca1c573883e4cdf8b973fa1d0968be7c3fdd639a97600b9d5f97c1bc6b8c"
+  },
+  {
+    "path": "admin-web/src/pages/org/management.scss",
+    "restore": "M5-S05",
+    "sha256": "6e44f0cdc5438f7607875e59d99fa46fb3a392dd821df8cc5c3e2ee882e4d5c0"
+  },
+  {
+    "path": "admin-web/src/pages/org/scope-changes.ts",
+    "restore": "M5-S05",
+    "sha256": "cfe21dd37d2f77ef12f6726dc15192405b8c3f1bcfdfde26d6aa6d81038abb53"
+  },
+  {
+    "path": "admin-web/src/pages/member/Handover.vue",
+    "restore": "M7-S01",
+    "sha256": "165ab9b8c8b10de16937a73172f6782c19da902aaccc30f350bc0c295528654a"
+  },
+  {
+    "path": "admin-web/src/pages/member/index.route.ts",
+    "restore": "M5-S04",
+    "sha256": "4511280c16a40c7a8ee5d88bfc690607f4b7b7f309281174edff4b1744a97af4"
+  },
+  {
+    "path": "admin-web/src/pages/member/index.vue",
+    "restore": "M5-S04",
+    "sha256": "91094efdc6e99259cf4fda99fcb783e15152f017acc7feb47ba9fdb04c981e43"
+  },
+  {
+    "path": "admin-web/src/pages/tag-dict/KeywordList.vue",
+    "restore": "M5-S06",
+    "sha256": "cee244dbf19f7db53ac3f5d09e83310e3a6a542a7665a69da031bd072da2c7fd"
+  },
+  {
+    "path": "admin-web/src/pages/tag-dict/RulesDialog.vue",
+    "restore": "M5-S06",
+    "sha256": "c284c889084d2b1829f120d2e7f56ec19bdfe22e0413e0c0a915f96cb5e9c7e1"
+  },
+  {
+    "path": "admin-web/src/pages/tag-dict/TagEditor.vue",
+    "restore": "M5-S06",
+    "sha256": "af832bb25feeccca87d6e152910af6b7e6e90cd7c5ae5306ccde1431350e760e"
+  },
+  {
+    "path": "admin-web/src/pages/tag-dict/index.route.ts",
+    "restore": "M5-S06",
+    "sha256": "3aea808933f2cb3d84e0c782792cf7f932c2046f83611825f236a757e0e96828"
+  },
+  {
+    "path": "admin-web/src/pages/tag-dict/index.vue",
+    "restore": "M5-S06",
+    "sha256": "2eef5a3121ef608b50fedc0d901408544862f0fd9af3a559705e287ecb966bd0"
+  },
+  {
+    "path": "admin-web/src/api/tag-dict.ts",
+    "restore": "M5-S06",
+    "sha256": "96fa207fa224e6f583d53af9b60603000fa9c7377672e9fa73eb8ef1f0f17e3c"
+  },
+  {
+    "path": "admin-web/src/api/organization.ts",
+    "restore": "M5-S04",
+    "sha256": "a94558d8477f0c7d2698325926430c61b5a68007c8aa38a6711b9c8ae72c58db"
+  },
+  {
+    "path": "admin-web/tests/scope.test.mjs",
+    "restore": "M5-S05",
+    "sha256": "2dc4e3c5d15fc28e654ad6d184b60327b1b10ab028c95e25ef25600a3f711dd6",
+    "tests": [
+      "replacing my only scope grants every new scope before revoking the old one",
+      "editing another supervisor still revokes outdated scopes first"
+    ]
+  }
+]

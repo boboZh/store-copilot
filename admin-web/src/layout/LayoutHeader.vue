@@ -8,19 +8,35 @@
 			<div class="header-title">{{ appTitle }}</div>
 		</div>
 		<div class="right">
+			<el-select
+				v-if="user.profile?.roles.length"
+				aria-label="当前角色"
+				placeholder="选择角色"
+				size="small"
+				style="width: 160px; margin-right: 16px"
+				:model-value="user.profile.current_role_id ?? undefined"
+				:disabled="busy || user.selecting"
+				@change="user.selectRole"
+			>
+				<el-option v-for="role in user.profile.roles" :key="role.id" :label="role.name" :value="role.id" />
+			</el-select>
 			<span class="username" :title="user.tenantId">{{ currentName || user.tenantId }}</span>
-			<el-button size="small" :disabled="busy" @click="openTenants()">查看企业</el-button>
+			<el-button size="small" :disabled="busy || user.selecting" @click="openTenants()">查看企业</el-button>
 			<el-dialog v-model="visible" title="可用企业" width="min(440px,92vw)" append-to-body>
 				<p v-if="!tenants.length">暂无可用企业，请联系管理员。</p>
 				<div v-for="tenant in tenants" :key="tenant.tenant_id" class="tenant">
 					{{ tenant.tenant_name }}
 					<span v-if="tenant.tenant_id === user.tenantId">当前企业</span>
-					<el-button v-else-if="tenants.length > 1" :disabled="busy" @click="switchTenant(tenant)">
+					<el-button
+						v-else-if="tenants.length > 1"
+						:disabled="busy || user.selecting"
+						@click="switchTenant(tenant)"
+					>
 						切换
 					</el-button>
 				</div>
 			</el-dialog>
-			<el-button size="small" :disabled="busy" @click="logout">退出登录</el-button>
+			<el-button size="small" :disabled="busy || user.selecting" @click="logout">退出登录</el-button>
 		</div>
 	</div>
 </template>
@@ -99,7 +115,7 @@ async function logout() {
 	top: 0;
 	width: 100%;
 	height: 42px;
-	background: #567ced;
+	background: #10493f;
 	box-shadow:
 		0px 4px 6px -4px rgba(66, 105, 223, 0.2),
 		0px 8px 8px -4px rgba(66, 105, 223, 0.2);
@@ -119,8 +135,8 @@ async function logout() {
 			font-size: 20px;
 			text-align: center;
 			cursor: pointer;
-			background: #81a2f8;
-			border: 1px solid #81a2f8;
+			background: #126659;
+			border: 1px solid #126659;
 		}
 		.header-title {
 			flex-shrink: 0;
@@ -143,7 +159,7 @@ async function logout() {
 	.right {
 		@include flex-center;
 		.username {
-			max-width: 36vw;
+			max-width: 24vw;
 			overflow: hidden;
 			white-space: nowrap;
 			text-overflow: ellipsis;

@@ -1,6 +1,7 @@
-"""Run standalone or next to iam-center for a direct comparison of consumed V1 operations."""
+"""Run standalone or next to iam-center for a direct comparison of consumed IAM 2.0.0 operations."""
 from pathlib import Path
 import unittest
+import json
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -21,6 +22,9 @@ class IamContracts(unittest.TestCase):
     @unittest.skipUnless(PUBLIC.exists(), 'requires adjacent iam-center')
     def test_public_subset(self):
         public = yaml.safe_load(PUBLIC.read_text())
+        self.assertEqual(DOC['info']['version'], '2.0.0')
+        self.assertEqual(DOC['info']['version'], public['info']['version'])
+        self.assertEqual(len(DOC['paths']), 15)
         for path, op in DOC['paths'].items():
             self.assertEqual(op, public['paths'][path], path)
         for group, rows in DOC['components'].items():
@@ -39,9 +43,11 @@ class IamContracts(unittest.TestCase):
             request.validate(valid)
             self.assertFalse(request.is_valid(old))
             response = validator(op['responses']['200']['content'][JSON]['schema'])
-            pair = dict(tenant_id=TENANT, tenant_fallback=False, access_token='AT',
+            pair = dict(tenant_id=TENANT, tenant_fallback=False, membership_id=TENANT, membership_version=1, access_token='AT',
                         refresh_token='opaque', token_type='Bearer', expires_in=1800)
             response.validate(pair)
+            for field in ['membership_id', 'membership_version']:
+                self.assertFalse(response.is_valid({k:v for k,v in pair.items() if k != field}))
             self.assertFalse(response.is_valid(dict(pair, status='SUCCESS')))
             if endpoint == 'wechat/login':
                 validator(DOC['components']['responses']['Error409']['content'][JSON]['schema']).validate(
@@ -59,18 +65,33 @@ class IamContracts(unittest.TestCase):
         self.assertFalse(state.is_valid(dict(row, session=dict(status='BLOCKED', operationId=TENANT))))
         self.assertFalse(state.is_valid(dict(row, entitlement=dict(version=1, status='ACTIVE', expiresAt=None))))
 
-    def test_active_batch(self):
-        op = DOC['paths']['/internal/iam/tenants/{tenant_id}/members/active-batch']['post']
+    def test_verify(self):
+        path = '/internal/iam/tenants/{tenant_id}/memberships/verify'
+        op = DOC['paths'][path]['post']
         request = validator(op['requestBody']['content'][JSON]['schema'])
-        request.validate({'account_ids': [TENANT]})
+        request.validate({'membership_ids': [TENANT]})
         for ids in ([], [TENANT, TENANT], ['AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA']):
-            self.assertFalse(request.is_valid({'account_ids': ids}))
+            self.assertFalse(request.is_valid({'membership_ids': ids}))
         response = validator(op['responses']['200']['content'][JSON]['schema'])
-        row = dict(account_id=TENANT, display_name='张三')
-        response.validate({'items': []})
-        response.validate({'items': [row]})
-        self.assertFalse(response.is_valid({'items': [dict(row, member_status='ACTIVE')]}))
+        unknown = dict(membership_id=TENANT, membership_status='UNKNOWN')
+        response.validate({'items': [unknown]})
+        for items in ([], [dict(unknown, display_name='张三')], [dict(unknown, membership_status='ACTIVE')]):
+            self.assertFalse(response.is_valid({'items': items}))
         self.assertIn('503', op['responses'])
+
+    @unittest.skipUnless(PUBLIC.exists(), 'requires adjacent iam-center')
+    def test_issuer_samples(self):
+        sample = json.loads((PUBLIC.parents[1] / 'deploy/clients/store-copilot/identity.example.json').read_text())
+        for schema, keys in [('BusinessTokens', ['business']), ('AuthorizationCodeTokens', ['web','platform','tenantAdmin']),
+                             ('AuthState', ['authStateResponse']), ('VerifyMembershipsRequest', ['verifyRequest']),
+                             ('VerifyMembershipsResponse', ['verifyResponse','afterRevocation']),
+                             ('MembershipInvitationGrant', ['invitationGrant','noInvitation'])]:
+            for key in keys:
+                validator(DOC['components']['schemas'][schema]).validate(sample[key])
+        for key in ['platform','tenantAdmin']:
+            self.assertFalse(validator(DOC['components']['schemas']['AuthorizationCodeTokens']).is_valid(
+                dict(sample[key], membership_id=TENANT)))
+        self.assertEqual(sample['business']['membership_id'], sample['authStateRequest']['membershipId'])
 
     def test_members(self):
         root = '/internal/iam/tenants/{tenant_id}/members'
@@ -78,10 +99,10 @@ class IamContracts(unittest.TestCase):
         request = validator(batch['requestBody']['content'][JSON]['schema'])
         request.validate({'account_ids': [TENANT]})
         self.assertFalse(request.is_valid({'account_ids': [TENANT, TENANT]}))
-        grant = DOC['paths'][root + '/{account_id}/invitation-grant']['get']
+        grant = DOC['paths'][root + 'hips/{membership_id}/invitation-grant']['get']
         response = validator(grant['responses']['200']['content'][JSON]['schema'])
         for invitation in (None, TENANT):
-            response.validate({'invitation_id': invitation})
+            response.validate({'account_id': TENANT, 'membership_id': TENANT, 'invitation_id': invitation})
         self.assertFalse(response.is_valid({}))
 
 

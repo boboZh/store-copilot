@@ -2,16 +2,19 @@
   <view class="page">
     <inspection-progress />
     <view v-if="!appStore.isConnected" class="offline-banner">
-      <text>当前处于离线状态，待网络恢复后可同步数据</text>
+      <text>当前离线，联网后将重新核对权限</text>
     </view>
 
-    <view v-if="userStore.currentStore && userStore.currentRole" class="welcome">
-      <view v-if="visible" class="inbox">
+    <view
+      v-if="visible && !userStore.paused && userStore.currentStore && userStore.currentRole"
+      class="welcome"
+    >
+      <view v-if="userStore.can('notification.read')" class="inbox">
         <NoticeBell />
       </view>
       <view class="content">
         <text class="badge"
-          >{{ ROLE_LABEL[userStore.currentRole] }} ·
+          >{{ userStore.roleName }} ·
           {{ STORE_LIFECYCLE_LABEL[userStore.currentStore.lifecycleStage] }}</text
         >
         <text class="title">{{ userStore.currentStore.storeName }}</text>
@@ -28,91 +31,103 @@
       class="card"
       url="/pages/mine/index"
       open-type="switchTab"
-      >尚未分配门店，请联系管理员或查看当前企业 ›</navigator
     >
+      {{ emptyMessage }} ›
+    </navigator>
     <navigator v-else class="card" url="/pages/login/index" open-type="reLaunch"
       >登录后查看门店</navigator
     >
-    <navigator
-      v-if="userStore.currentStore && userStore.currentRole"
-      class="record"
-      url="/pages/voice/index"
-    >
-      <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
-      <text>语音录入</text>
-    </navigator>
-    <HomeTasks
-      v-if="visible && userStore.currentStore"
-      :key="userStore.draftScope + userStore.currentRole + userStore.currentStoreId"
-    />
-    <view v-if="userStore.currentStore" class="card">
-      <navigator
-        v-if="progress.canInspect && !userStore.isSupervisor"
-        class="entry"
-        url="/pages/inspections/index?pending=1"
+    <template v-if="visible && !userStore.paused && userStore.currentStore">
+      <view
+        v-if="userStore.can('memo.create') || userStore.can('inspection.create')"
+        class="record"
+        @tap="unavailable"
       >
-        <text>待确认巡查</text>
-        <text v-if="progress.count" class="count">{{ progress.count }}</text>
-        <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
-      </navigator>
-      <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index"
-        ><text>我的巡查</text><text>全部记录 ›</text></navigator
-      >
-      <navigator class="entry" url="/pages/memos/index"
-        ><text>随手记事</text><text>查看本店 ›</text></navigator
-      >
-      <navigator v-if="floor" class="entry" url="/pages/memos/index?handover=1"
-        ><text>门店班次交接板</text><text>查看交接 ›</text></navigator
-      >
-    </view>
+        <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
+        <text>语音录入</text>
+      </view>
+      <HomeTasks
+        v-if="userStore.can('action.read') || userStore.can('action.attention.read')"
+        :key="userStore.viewEpoch"
+      />
+      <view v-if="progress.canInspect || memos || userStore.can('memo.handover.read')" class="card">
+        <view v-if="progress.canInspect" class="entry" @tap="unavailable">
+          <text>待确认巡查</text
+          ><text v-if="progress.count" class="count">{{ progress.count }}</text>
+          <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
+        </view>
+        <view v-if="progress.canInspect" class="entry" @tap="unavailable"
+          ><text>我的巡查</text><text>全部记录 ›</text></view
+        >
+        <view v-if="memos" class="entry" @tap="unavailable"
+          ><text>随手记事</text><text>查看本店 ›</text></view
+        >
+        <view v-if="userStore.can('memo.handover.read')" class="entry" @tap="unavailable"
+          ><text>门店班次交接板</text><text>查看交接 ›</text></view
+        >
+      </view>
+    </template>
   </view>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { onHide, onShow } from '@dcloudio/uni-app';
 import HomeTasks from './HomeTasks.vue';
 import NoticeBell from './NoticeBell.vue';
 import { useProgress } from '@/pages/report/progress';
 import { useAppStore, useUserStore } from '@/stores';
-import { ROLE_LABEL, STORE_LIFECYCLE_LABEL } from '@/types/domain';
+import { STORE_LIFECYCLE_LABEL } from '@/types/domain';
 
 const appStore = useAppStore();
 const userStore = useUserStore();
 
 const progress = useProgress();
-const floor = computed(() =>
-  userStore.currentStore?.roles.some((r) => r === 'MANAGER' || r === 'STAFF' || r === 'PART_TIME'),
-);
+const memos = computed(() => userStore.can('memo.own.read') || userStore.can('memo.managed.read'));
+const emptyMessage = computed(() => {
+  if (userStore.switching) return '切换待确认，请继续核对企业';
+  if (userStore.paused) return '权限待核对，请前往我的重试';
+  if (!visible.value) return '正在核对权限';
+  if (userStore.profile?.access === 'NONE') return '暂无产品访问资格，请联系管理员';
+  if (userStore.profile?.access === 'BASIC') return '暂无角色，请联系管理员分配';
+  return userStore.currentRole ? '当前角色暂无可用门店' : '请选择一个角色进入工作台';
+});
+function unavailable() {
+  uni.showToast({ title: '此功能暂未开放', icon: 'none' });
+}
 const visible = ref(false);
 let visit = 0;
+let shown = false;
 onHide(() => {
   visible.value = false;
+  shown = false;
   visit++;
 });
-onShow(async () => {
-  visible.value = true;
+async function refresh() {
+  visible.value = false;
   const request = ++visit;
-  void progress.refresh();
-  if (
-    !appStore.isConnected ||
-    !userStore.isLoggedIn ||
-    !userStore.currentStore?.roles.includes('SUPERVISOR')
-  )
-    return;
-  const { draftScope, currentStoreId } = userStore;
+  if (!appStore.isConnected || !userStore.isLoggedIn || userStore.switching) return;
+  const scope = userStore.draftScope;
   try {
     await userStore.reloadProfile();
+    if (request !== visit || scope !== userStore.draftScope) return;
+    visible.value = true;
+    if (progress.canInspect) void progress.refresh();
   } catch {
-    if (
-      request === visit &&
-      userStore.isLoggedIn &&
-      draftScope === userStore.draftScope &&
-      currentStoreId === userStore.currentStoreId
-    )
-      uni.showToast({ title: '报损提示更新失败，请到“我的”重试', icon: 'none' });
+    if (request === visit && scope === userStore.draftScope)
+      uni.showToast({ title: '权限更新失败，请到“我的”重试', icon: 'none' });
   }
+}
+onShow(() => {
+  shown = true;
+  return refresh();
 });
+watch(
+  () => appStore.isConnected,
+  (online) => {
+    if (shown && online) void refresh();
+  },
+);
 </script>
 
 <style lang="scss" scoped>

@@ -536,7 +536,7 @@
       "server/src/modules/auth/iam.service.ts",
       "server/src/modules/auth/profile.service.ts"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/src/modules/auth/bff-session.ts",
@@ -547,7 +547,7 @@
       "server/src/modules/auth/bff-client.ts",
       "server/src/modules/auth/tenant-switch.service.ts"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/src/modules/auth/bff.controller.ts",
@@ -556,7 +556,7 @@
       "server/src/modules/auth/bff-client.ts",
       "server/src/modules/auth/bff-session.ts"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/src/modules/auth/iam.service.ts",
@@ -576,7 +576,7 @@
       "server/src/modules/auth/iam.service.ts",
       "server/src/modules/auth/profile.service.ts"
     ],
-    "restore": "M4-S02"
+    "restored": "M4-S02"
   },
   {
     "path": "server/src/modules/auth/profile.service.ts",
@@ -590,7 +590,7 @@
       "server/src/modules/tags/tag-policy.ts",
       "server/src/modules/transfers/transfer-policy.ts"
     ],
-    "restore": "M4-S02"
+    "restored": "M4-S02"
   },
   {
     "path": "server/src/modules/auth/tenant-switch.service.ts",
@@ -598,7 +598,7 @@
     "imports": [
       "server/src/modules/auth/bff-client.ts"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/src/modules/auth/test-phone.controller.ts",
@@ -610,7 +610,7 @@
       "server/src/modules/auth/iam.service.ts",
       "server/src/modules/auth/profile.service.ts"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/src/modules/files/files.controller.ts",
@@ -780,7 +780,7 @@
       "server/src/infra/base-platform/base-platform.client.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/src/modules/members/members.controller.ts",
@@ -1012,7 +1012,7 @@
       "server/src/modules/auth/iam.service.ts",
       "server/src/modules/organization/organization-policy.ts"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/src/modules/organization/organization-policy.ts",
@@ -1670,7 +1670,7 @@
       "Server Skeleton (Config, Validation, Response, Exception, Health) handles BusinessException and unexpected errors uniformly",
       "Server Skeleton (Config, Validation, Response, Exception, Health) supports @SkipResponseWrap decorator"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/test/bff-callback.spec.ts",
@@ -1700,7 +1700,7 @@
       "BFF login callback failures drops unsafe correlation IDs and invalid delays (3)",
       "BFF login callback failures does not use error details from the callback URL or consume a mismatched state"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/test/bff-rotation.spec.ts",
@@ -1731,7 +1731,7 @@
       "shares a 4.5s token request followed by 2.5s of cold key verification",
       "bounds waiter time separately from the owner budget and retires a crashed claim"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/test/bff-session.spec.ts",
@@ -1776,7 +1776,7 @@
       "V1 refresh and context continuity re-reads and retries once only on explicit access token expiry",
       "V1 refresh and context continuity consumes a matching OAuth error exactly once, leaving unrelated states alone"
     ],
-    "restore": "M4-S03"
+    "restored": "M4-S03"
   },
   {
     "path": "server/test/bff-storage.spec.ts",
@@ -1814,7 +1814,7 @@
       "provisions only the verified tenant/account, handles null and never updates an existing receipt",
       "verifies a batch over mTLS and rejects uncertain or inconsistent results without fallback"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/test/iam-state.spec.ts",
@@ -1848,7 +1848,7 @@
       "BFF remote /me keeps other upstream failures generic (case 3)",
       "BFF remote /me keeps the same 503 generic outside /me"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/test/iam-v1.spec.ts",
@@ -1876,7 +1876,7 @@
       "limits unknown kid reloads, accepts a rotated key alongside the old key and classifies JWKS outages",
       "checks access token expiry again after recovery"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/test/inspection-claim.spec.ts",
@@ -2123,7 +2123,7 @@
       "test phone token expiry during profile checks returns the only remaining token with its current lifetime",
       "test phone token expiry during profile checks rejects a selected tenant whose token expires during the check"
     ],
-    "restore": "M4-S01"
+    "restored": "M4-S01"
   },
   {
     "path": "server/test/transfers.spec.ts",
@@ -2172,5 +2172,22 @@
       "business voice gateway blocks further audio when the authenticated token expires"
     ],
     "restore": "M8-S03"
+  },
+  {
+    "path": "server/test/iam-state.spec-M4-S03.ts",
+    "sha256": "d13a562d708869eead24ae1b918807df17f1ef55a64a369eb02228415a9e852a",
+    "testIds": [
+      "coalesces miniapp provisioning per session, retries failures and always rechecks permissions",
+      "BFF remote /me provisions on Web entry, then reads current permissions without the invitation directory"
+    ],
+    "restored": "M4-S03"
+  },
+  {
+    "path": "server/test/iam-internal.spec-M4-S02.ts",
+    "sha256": "41e9fac586ab0bfc669b4edf26ec7e263873dea221b7120425b0464be4eb5e96",
+    "testIds": [
+      "provisions only the verified tenant/account, handles null and never updates an existing receipt"
+    ],
+    "restored": "M4-S02"
   }
 ]

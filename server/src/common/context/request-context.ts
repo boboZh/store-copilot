@@ -60,6 +60,11 @@ class RequestContextManager {
     this.subjects.set(current, Object.freeze({ ...subject }));
   }
 
+  hasSubject() {
+    const store = this.storage.getStore();
+    return !!store && this.subjects.has(store);
+  }
+
   requireSubject(): Readonly<Subject> {
     const current = this.storage.getStore();
     const actor = current && this.subjects.get(current);

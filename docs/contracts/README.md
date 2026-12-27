@@ -1,13 +1,16 @@
-# Store Copilot · 契约基线 0.1.21
+# Store Copilot · 契约基线 0.2.0
 
-> **2026-12-27 · M3-S01**　存储契约已切换到[唯一空库基线](../../server/prisma/README.md)，按租户和本次任职建档，业务人员引用同时核对账号。以下历史升级路径和旧授权说明不适用于本次隔离构建。HTTP 契约仍为 0.1.21，未适配的路由不注册。IAM 跨仓比对和原指纹差异按[09 K 组](../iam-store-rbac/09-test-plan.md)单列至 M4-S01。
+## 0.2.0 任职身份与单角色会话
 
-2026-12-25 项目内冻结。以本目录作为联调输入，未部署业务接口或修改运行库。IAM 采用已确认 V1 公共契约，环境联验独立记录。微信进度见[审核台账](../wechat-review.md)。
+- IAM 2.0.0 消费子集按[接入说明](../iam-integration.md)核对。存储只用[空库基线](../../server/prisma/README.md)。以下 0.1 系列为历史记录，旧授权、账号版接口与增量迁移说明不适用于本次构建。
+- [S1、S2](../iam-store-rbac/07-api-design.md) 生效。Bearer GET /me 和同源 Cookie GET /bff/session 返回相同档案。access 为 NONE、BASIC 或 AUTHORIZED，未选角色时无权限、门店与范围。客户端以字符串保留 context_version，按打开表单时的 X-Session-Ref、X-Context-Version 提交。过时返回 409，不重放。
+- PUT /me/role 只接收 role_id，Cookie 另校验页面身份、Origin 和 CSRF。小程序 POST /me/close-context 使用原 Bearer、原会话头、空体。关闭只允许对同一会话幂等确认。Web 切企由 BFF 关闭来源，再轮换 Cookie。门店订阅场景在 M8-S06 核实实际职责前为空。
+- 仅注册健康与身份入口。后续业务路径仍按卡迁入，不支持双格式。隔离构建不可部署。
 
 | 文件 | 使用方式 |
 | --- | --- |
-| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，1.0.0 子集，15 个操作，独立响应格式 |
-| [openapi.yaml](openapi.yaml) | 业务服务根地址，70 个操作，路径含 /api/v1。未在计划中命名的路径、字段及 HTTP 200 成功码为项目约定 |
+| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，2.0.0 子集，15 个操作，独立响应格式 |
+| [openapi.yaml](openapi.yaml) | 业务服务根地址，73 个操作，路径含 /api/v1。未在计划中命名的路径、字段及 HTTP 200 成功码为项目约定 |
 | [schema.prisma](schema.prisma) | PostgreSQL 数据模型，业务表、建档与邀请记录、租户规则及审计表。仅在已确认的独立空库部署 |
 | [constraints.sql](constraints.sql) | 随初始迁移执行一次，包含部分唯一索引、检查约束和不可变字段触发器 |
 | [seed.sql](seed.sql) | 按租户初始化目录、内置角色、权限边、字典和阈值，零成员授权 |

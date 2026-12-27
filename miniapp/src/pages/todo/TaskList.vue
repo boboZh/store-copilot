@@ -1,11 +1,6 @@
 <template>
   <view>
-    <navigator
-      v-for="entry in cards"
-      :key="entry.item.id"
-      class="task"
-      :url="'/pages/todo/detail?id=' + entry.item.id"
-    >
+    <view v-for="entry in cards" :key="entry.item.id" class="task">
       <view class="row">
         <text class="kind">{{ actionNames[entry.item.action_type] }}</text>
         <text class="pill">{{ statusText(entry.item) }}</text>
@@ -19,7 +14,7 @@
         <text v-if="entry.item.is_rejected" class="pill danger">已打回</text>
         <text :class="entry.due.overdue ? 'late' : 'time'">{{ entry.due.text }}</text>
       </view>
-    </navigator>
+    </view>
     <text v-if="error" class="alert">{{ error }}</text>
     <text v-else-if="!rows.length" class="note">{{ busy ? '正在读取待办…' : empty }}</text>
     <button

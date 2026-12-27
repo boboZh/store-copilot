@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/exceptions/error-code.enum';
 import { requestContext } from '../../common/context/request-context';
@@ -89,7 +90,7 @@ export async function verifyMembers(
     try {
       result = await verify(tenantId, batch);
     } catch (error) {
-      if (error instanceof BusinessException) throw error;
+      if (error instanceof BusinessException || error instanceof ForbiddenException) throw error;
       throw new BusinessException(ErrorCode.EXTERNAL_SERVICE_ERROR, '授权状态暂时不可用', 503, {
         reason: 'AUTH_STATE_UNAVAILABLE',
       });

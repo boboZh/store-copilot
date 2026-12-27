@@ -1,0 +1,304 @@
+[
+  {
+    "path": "miniapp/src/pages/memos/ConvertForm.vue",
+    "sha256": "7ef21f10de0d3d966d2d981d98520800a8e262dd11d8d44932f5d3bfe19d9723",
+    "restore": "M6-S03"
+  },
+  {
+    "path": "miniapp/src/pages/memos/action.vue",
+    "sha256": "0e8bd3450d90e92ce3fd1631fc83995742c07184d8e29b0992b86062ad6708d0",
+    "restore": "M6-S03"
+  },
+  {
+    "path": "miniapp/src/pages/memos/detail.vue",
+    "sha256": "253ad199a995ad31f1a75d62fdcbd0099777fd1c7da05923bb34758a94c363aa",
+    "restore": "M6-S03"
+  },
+  {
+    "path": "miniapp/src/pages/memos/index.vue",
+    "sha256": "a2838ddbbbb7a68b9872ed0c9cbafc159f42ab3dc555243b6fd7d55937a7e68c",
+    "restore": "M6-S03"
+  },
+  {
+    "path": "miniapp/src/pages/inspections/detail.vue",
+    "sha256": "b71fee29e80315411ed7b8572126dddbf97999fe839969b4e9725f8577ea6d17",
+    "restore": "M6-S04"
+  },
+  {
+    "path": "miniapp/src/pages/inspections/index.vue",
+    "sha256": "e38e8acaad171319020e35272b7944bfc0bf4de81180a09b94a2acf163021004",
+    "restore": "M6-S04"
+  },
+  {
+    "path": "miniapp/src/pages/notifications/index.vue",
+    "sha256": "ae22b360c895a06bb1cadd5168c1136f2f9f8576516a68d2cea8d93f1142e871",
+    "restore": "M8-S05"
+  },
+  {
+    "path": "miniapp/src/pages/voice/index.vue",
+    "sha256": "c98e72aaafa0883a69dc3521e9ccc8d3f79197434927e6a8c1d69ffff4f6d27c",
+    "restore": "M8-S04"
+  },
+  {
+    "path": "miniapp/src/features/voice/queue.ts",
+    "sha256": "dd108a6d5aeb90ed0a998dae70cd3c54490ea8149b7b7ee845483d960c6e1174",
+    "restore": "M8-S04"
+  },
+  {
+    "path": "miniapp/src/features/voice/use-store-voice.ts",
+    "sha256": "aaf5d5bebfe418fbd584c5362b520dd98bd29fb65ad8c1a75c7b3776a21600a7",
+    "restore": "M8-S03"
+  },
+  {
+    "path": "miniapp/src/components/queue-correction/queue-correction.vue",
+    "sha256": "1f6670087644ca1bb590c391e9c8719880404531e565e5b7b2c288010f0b9419",
+    "restore": "M8-S04"
+  },
+  {
+    "path": "miniapp/src/api/subscription.ts",
+    "sha256": "7354e57b7cf9578569b7306c7f4301342481432cb5e6266cee1d8a3039eb936a",
+    "restore": "M8-S06"
+  },
+  {
+    "path": "miniapp/src/pages/report/SubscribeHint.vue",
+    "sha256": "671ba14d1155d204c17ed255b7e33eca26ac27225ebdb65d71ecd3d7b2cc3fe6",
+    "restore": "M8-S06"
+  },
+  {
+    "path": "miniapp/src/pages/todo/NextPlan.vue",
+    "sha256": "6e98878b38c2c97272c4d87e6f82758d20ace48eba497b8c9215a39c16a64dfa",
+    "restore": "M6-S07"
+  },
+  {
+    "path": "miniapp/src/pages/todo/ProgressEditor.vue",
+    "sha256": "f5551228b47aa76970928d1b05e53a618e01017e8634abb79d743af8bc4a7bbf",
+    "restore": "M6-S07"
+  },
+  {
+    "path": "miniapp/src/pages/todo/ResponsibilityEditor.vue",
+    "sha256": "2a80b77123284d2f9404d70edd674774c831da78927dd3adb32accfc516708af",
+    "restore": "M6-S07"
+  },
+  {
+    "path": "miniapp/src/pages/todo/SopPool.vue",
+    "sha256": "1887d8788d71e6ecf70cf9d9b5aed95034aafd261675540595f0273d12eefe58",
+    "restore": "M8-S01"
+  },
+  {
+    "path": "miniapp/src/pages/todo/SopPromote.vue",
+    "sha256": "5734e869bf1b2a69cab355523be4ee79867a8e568388a4d388b486b51414a2b1",
+    "restore": "M8-S01"
+  },
+  {
+    "path": "miniapp/src/pages/todo/VerificationEditor.vue",
+    "sha256": "316c2773b5d318dbe2a00b2c2c58dca02128c10b04e238c0732a75d8fb1ea18e",
+    "restore": "M6-S06"
+  },
+  {
+    "path": "miniapp/src/pages/todo/detail.vue",
+    "sha256": "e915134c71b97771e9ffa98789afff47a8eee1283867a67cf3ab9efb6e3ba287",
+    "restore": "M6-S05"
+  },
+  {
+    "path": "miniapp/src/pages/todo/index.vue",
+    "sha256": "245549b14a22dd9140798e053711d221f98fef113ed797e46cafe52d2ed59713",
+    "restore": "M6-S05"
+  },
+  {
+    "path": "miniapp/src/pages/todo/responsibility.ts",
+    "sha256": "a7b4b7ed636ec430fa826228fa5c624ef22cd784a093291fc41a104a4c4c1c66",
+    "restore": "M6-S07"
+  },
+  {
+    "path": "miniapp/src/pages/todo/sop-export.ts",
+    "sha256": "8fed7bafdf1d923a4c1208bdb034b925f3fc9d35ef0f9a40eb14b31402bf44df",
+    "restore": "M8-S01"
+  },
+  {
+    "path": "miniapp/src/pages/todo/submission-id.ts",
+    "sha256": "dc54e530b1c6911cfd20023bbb09904b4b537d31a29dd351f9b64e11a3c4d175",
+    "restore": "M6-S06"
+  },
+  {
+    "path": "miniapp/src/pages/todo/verification.ts",
+    "sha256": "6b8a5e7d0d51c23f03c0a984bb7e2ae987dd112fb6c0a5a6a1f2faca4444f8c1",
+    "restore": "M6-S06"
+  },
+  {
+    "path": "miniapp/test/queue-correction.test.cjs",
+    "sha256": "2e043751458f0b67ba9a87eb5422c6064b2ee725ae53e6fda0aa7656aebdb8ad",
+    "restore": "M8-S04",
+    "tests": [
+      "指定人不可选时只暂停此单，重启后按原店选人，重发超时后仍按新选择原样重放",
+      "换号、撤权、旧会话弹框和落盘失败均不能舍弃原稿，只有本人确认才清图",
+      "巡查超时后按原输入重放，明确已移交只提示、清图，后续单正常受理",
+      "错误接口、上传阶段、无指定人、普通拒绝、错配状态码均保留原输入和队列顺序",
+      "处理结果写盘失败保留原请求，换号后迟到的响应不能改写旧队列或弹出提示",
+      "同步回执按本轮 AI 受理时间计时，旧接口或异常时间回退到创建时间或本机时间",
+      "后台补发保留真实巡查状态，避免重启已结束的解析进度"
+    ]
+  },
+  {
+    "path": "miniapp/test/voice-offline.test.cjs",
+    "sha256": "d59474772c64d17c0cf8997631ad21fdaa32ac7ea8165da3780c7edd5e0ed3c3",
+    "restore": "M8-S04",
+    "tests": [
+      "相册和拍照共享九宫格余量，取消不改变草稿",
+      "按实际大小逐级压缩，恰好 800 KB 只保存压缩后的文件，读取校验大小与类型",
+      "持续超限、空文件、保存失败均不返回临时路径",
+      "断网入队，重启后按原门店、轨道和图片顺序提交，成功才清图",
+      "提交超时保留本机文件并暂停后续记录，重启原样重放，避免重新上传",
+      "部分上传失败只补传缺失图片，图片键落盘失败不发业务请求",
+      "本机总量恰好 30 MB 可入队，再加一字节拒绝，跨租户共用 20 条物理容量",
+      "账号、企业隔离，原店管辖撤销后不上传，恢复权限后允许原提交人重发",
+      "上传时切换身份不会使用新会话提交旧内容",
+      "冲突或响应门店不匹配均保留原记录和图片",
+      "服务器成功后本地清理异常，重启只清理不再次提交",
+      "容量或权限错误不入队，损坏的存储不会被空数组覆盖",
+      "入队写失败仍有草稿，入队后清草稿中断，重启可完成交接",
+      "工作台只有一个正式录入入口，店长默认记事，不能强行进入巡查",
+      "督导默认巡查，系统选图切后台保护文字，切轨独立恢复，离线双击只入队一次，重连自动提交",
+      "启动时等待身份核对再自动同步，未核对前不提交",
+      "移除及丢弃草稿只清理当前持久图，存储失败不删原图",
+      "选图返回时视角已失效，临时结果不写入其他门店",
+      "提交前读取图片时被来电中断，不入队，仍可完整恢复草稿",
+      "上传完成时网络刚断开，恢复后复用已经确认的图片键",
+      "A 轨使用实际请求封装完成签名、私有桶 PUT、业务提交和超时重放",
+      "B 轨使用实际请求封装完成签名、私有桶 PUT、业务提交和超时重放",
+      "已确认图片删除持续失败不会阻塞后续记录，也不重发已确认记录",
+      "接近单键上限时为所有未上传图片预留对象键空间，超限仍保留草稿",
+      "移除和丢弃草稿后删除失败，较早的异步回调不覆盖新记录，离线重启补删",
+      "登记清理失败时不丢弃草稿，登记后删除草稿中断，重启也不删原图",
+      "草稿图片清理在存储读取失败时暂停，恢复后跳过其他账号草稿和离线队列引用",
+      "调店后跳过旧店失权记录，只按序提交有权记录，恢复后补发原图和原提交标识",
+      "同店仅撤销督导管辖时仍可发记事，普通拒绝或冲突继续暂停",
+      "提交时服务端明确拒绝门店权限，只暂停该条且保留已上传图片键",
+      "读取异常或格式损坏时禁止覆盖未确认草稿，重读成功后可恢复原图和文字",
+      "同步期间新记录交接草稿失败，保留队列和原图直到重启完成交接",
+      "督导巡查草稿损坏时仍可切到记事，正常草稿保存失败仍阻止切换"
+    ]
+  },
+  {
+    "path": "miniapp/test/report-detail.test.cjs",
+    "sha256": "5b2b69b0562f9693b633ba98ad937f4b57024c3ac6fae979bddbf7d986d26bf7",
+    "restore": "M6-S03",
+    "tests": [
+      "巡查刷新人员失败时保留原卡编辑，重新加载候选后才接受提交",
+      "旧卡改为行动计划后原截止日不充当复盘日，重复选中同类型保留已选日期",
+      "memos 返回前台读取超时保留输入，成功回读前不能写入，换号后清空",
+      "inspections 返回前台读取超时保留输入，成功回读前不能写入，换号后清空",
+      "转待办保留输入，刷新失败或上传中失去提交资格不会创建待办",
+      "记事按记录所属门店限制手动交接，兼任店员时允许提交",
+      "历史姓名和标签以快照为准，字典停用、改名或暂不可用时仍显示原名，编辑不回传快照"
+    ]
+  },
+  {
+    "path": "miniapp/test/report-progress.test.cjs",
+    "sha256": "4c0c6f510f913d0bffde6c9c4cf9bef3d36fa450ebe623fa627f29da19dc884a",
+    "restore": "M6-S04",
+    "split": true,
+    "tests": [
+      "巡查详情首次读取 403 即撤销已有悬浮提示和轮询",
+      "memos 手动重试根据接口返回的新批时间开始计时",
+      "inspections 手动重试根据接口返回的新批时间开始计时"
+    ]
+  },
+  {
+    "path": "miniapp/test/voice-poc.test.cjs",
+    "sha256": "b46605b73ec9c6eb5006ca62d24d551fec7fce6b7d39ae92615840835f8bf7e3",
+    "restore": "M8-S03",
+    "split": true,
+    "tests": [
+      "正式连接复用会话令牌，工作流 B 限当前管辖督导，握手不传租户或 POC 凭证",
+      "中断保存最新修订和已选图，恢复后手动追加 · interrupt",
+      "中断保存最新修订和已选图，恢复后手动追加 · hide",
+      "草稿按账号、租户、门店、轨道分区，跨重新登录恢复纯图片，丢弃只删本草稿",
+      "等待刷新凭证时切后台或切换身份，迟到结果不会开麦或建连",
+      "录音期间身份或管辖失效，关闭并保留旧分区，迟到回调不能读取或删除草稿",
+      "存储失败保留原文和图片，网络错误关闭连接且不重传 PCM",
+      "连接过程中切后台，设备迟到的 open 仍会关闭，不能再开始录音"
+    ]
+  },
+  {
+    "path": "miniapp/test/report-recovery.test.cjs",
+    "sha256": "66b3add740136fe0ba71cfbc894077867cd23f4593b28557f74cc9e74ac6bc8d",
+    "restore": "M6-S03",
+    "split": true,
+    "tests": [
+      "巡查补卡超时后回读新卡，阻止连点和串行重发，核对后仍能主动新增同内容卡片",
+      "记事归类回执丢失后按 MANUAL 关闭表单，旧点击不会重复计损",
+      "inspections 回读失败保留编辑状态，成功核对未保存后才可继续提交",
+      "memos 回读失败保留编辑状态，成功核对未保存后才可继续提交",
+      "核对期间离页丢弃过期读取，返回后权限撤销清空数据",
+      "巡查编辑丢回执后，必须回读并核对才能按实际卡片派单",
+      "巡查剔除丢回执后，必须回读并核对才能按实际卡片派单",
+      "memos 重试解析丢回执后回读已有卡片，阻止按失败状态重复归类",
+      "inspections 重试解析丢回执后回读已有卡片，阻止按失败状态重复归类",
+      "重试解析回执和回读均失败时，不能继续用旧状态提交，刷新后可恢复",
+      "重试解析被拒绝时保留明确错误，撤权时立即清空详情"
+    ]
+  },
+  {
+    "path": "miniapp/test/auth.test.cjs",
+    "sha256": "6d99c5b57720911dacd83f3662708f6d3ae50416a1e8c548c3da9b0a2becd1ec",
+    "restore": "M8-S04",
+    "split": true,
+    "tests": [
+      "会话读取或无效会话清理失败后仍初始化，重新登录并联网时触发重发"
+    ]
+  },
+  {
+    "path": "miniapp/src/App.vue",
+    "sha256": "044e5bca1ed90e4199c3906e14f9512e750cf1bdc05c43081a3e3a1109d50a44",
+    "restore": "M8-S04",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages.json",
+    "sha256": "27979d01d7c558edf3b35f79363c430a7a85bc26be1eeea610a1f28a99a7081d",
+    "restore": "M6-S03",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/mine/index.vue",
+    "sha256": "f5a499d05bb77eb093c3a9644ed1f878f19cfdca0c9e064358c7e3bdf8ae9c02",
+    "restore": "M8-S04",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/report/progress.ts",
+    "sha256": "dd5c6174033fb0d15cbb2b5dc9eb94d744fc9d81d9f676769652889cbf33a0d6",
+    "restore": "M8-S04",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/home/index.vue",
+    "sha256": "c6c7b35f64599292a0fc37b80ff093df825f5d6322a187f191d9a05da547bd33",
+    "restore": "M6-S03",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/home/HomeTasks.vue",
+    "sha256": "35201de20a21635039d4a6ee5ceb25068d35fa49d708a4e343df974604fb061b",
+    "restore": "M6-S05",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/home/NoticeBell.vue",
+    "sha256": "be06097fcb53dbdd8276b1a6940a1cd474aa793e222d8b77cffb82b19f49b71a",
+    "restore": "M8-S05",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/pages/todo/TaskList.vue",
+    "restore": "M6-S05",
+    "sha256": "a76b5fbced9a2a6edc7ae40ad83ff1885f65ff9a02abed5a4f48c629185bc59e",
+    "split": true
+  },
+  {
+    "path": "miniapp/src/components/inspection-progress/inspection-progress.vue",
+    "restore": "M6-S04",
+    "sha256": "873582bf23dad0b3499d3f22c2eba5b49458e29d86f0602ed045187597a82a2d",
+    "split": true
+  }
+]

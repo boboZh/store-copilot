@@ -71,7 +71,7 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
     );
   retryAt.delete(fullUrl);
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
     'x-request-id': requestId,
     ...header,
   };
@@ -110,6 +110,23 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
           return;
         }
         if (!isIam && statusCode >= 200 && statusCode < 300 && code === ErrorCode.SUCCESS) {
+          if (header['X-Session-Ref']) {
+            const echoed = Object.fromEntries(
+              Object.entries(res.header ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
+            );
+            const version =
+              url === '/me/role'
+                ? (body?.data as { context_version?: string })?.context_version
+                : header['X-Context-Version'];
+            if (
+              !version ||
+              echoed['x-session-ref'] !== header['X-Session-Ref'] ||
+              echoed['x-context-version'] !== version
+            ) {
+              reject(new Error('请求上下文不匹配，请刷新后重新确认'));
+              return;
+            }
+          }
           resolve(body?.data as T);
           return;
         }

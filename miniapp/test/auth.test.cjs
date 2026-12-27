@@ -16,31 +16,69 @@ const biz = (data) => ({ statusCode: 200, data: { code: 0, data } });
 const iam = (data) => ({ statusCode: 200, data });
 function me(tenant = first, account = id(3)) {
   return {
-    user_id: account,
+    account_id: account,
+    membership_id: tenant === first ? id(7) : id(8),
+    display_name: '李明',
     client_id: clientId,
     session_ref: (tenant === first ? 'a' : 'b').repeat(64),
     tenant_id: tenant.tenant_id,
-    permissions: ['home:view'],
-    roles: ['MANAGER', 'SUPERVISOR'].map((role_code, i) => ({
-      id: id(100 + i),
-      user_id: account,
-      store_id: id(4),
-      role_code,
-      user_name_snapshot: '李明',
-      status: 'ACTIVE',
-    })),
+    access: 'AUTHORIZED',
+    context_version: '1',
+    current_role_id: id(100),
+    grant_id: id(201),
+    tenant_scope: false,
+    region_ids: [],
+    permissions: ['memo.own.read'],
+    roles: [100, 101].map((n) => ({ id: id(n), name: '门店协作', kind: 'CUSTOM' })),
     stores: [4, 5].map((n) => ({
       id: id(n),
       name: '同名店',
       store_code: 'S' + n,
       lifecycle_stage: 'REGULAR',
       region_id: id(6),
+      subscription_scenes: [],
       status: 'ACTIVE',
     })),
-    supervised_store_ids: [id(5)],
   };
 }
 
+function at(target = first, changes = {}) {
+  const claims = {
+    sub: id(3),
+    client_id: clientId,
+    client_type: 'WECHAT_MINI',
+    tenant_id: target.tenant_id,
+    membership_id: target === first ? id(7) : id(8),
+    sid: target === first ? id(11) : id(12),
+    account_token_version: 1,
+    membership_version: 1,
+    tenant_version: 1,
+    entitlement_version: 1,
+    ...changes,
+  };
+  return 'header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.signature';
+}
+function noRole() {
+  return {
+    ...me(),
+    context_version: '2',
+    access: 'BASIC',
+    roles: [],
+    permissions: [],
+    stores: [],
+    grant_id: null,
+    current_role_id: null,
+  };
+}
+function nextRole() {
+  return {
+    ...me(),
+    context_version: '2',
+    current_role_id: id(101),
+    grant_id: id(202),
+    stores: [me().stores[1]],
+  };
+}
 function setup(testPhoneEnabled = false) {
   const calls = [];
   const replies = [];
@@ -52,6 +90,8 @@ function setup(testPhoneEnabled = false) {
   const launches = [];
   const networkListeners = new Set();
   const uni = {
+    base64ToArrayBuffer: (raw) => Uint8Array.from(Buffer.from(raw, 'base64')).buffer,
+    switchTab: ({ url }) => launches.push(url),
     onNetworkStatusChange: (listener) => networkListeners.add(listener),
     offNetworkStatusChange: (listener) => networkListeners.delete(listener),
     reLaunch: ({ url }) => launches.push(url),
@@ -64,6 +104,17 @@ function setup(testPhoneEnabled = false) {
     removeStorageSync: (k) => cache.delete(k),
     login: async () => ({ code: `wx-code-${++loginCount}` }),
     request(options) {
+      const success = options.success;
+      options.success = (res) =>
+        success({
+          header: {
+            'X-Session-Ref': options.header['X-Session-Ref'],
+            'X-Context-Version': options.url.endsWith('/me/role')
+              ? res.data?.data?.context_version
+              : options.header['X-Context-Version'],
+          },
+          ...res,
+        });
       calls.push(options);
       const reply = replies.shift();
       assert.ok(reply, 'unexpected call: ' + options.url);
@@ -111,6 +162,7 @@ function setup(testPhoneEnabled = false) {
   ]) {
     const source = fs.readFileSync(path.join(__dirname, '../src', name + '.ts'), 'utf8');
     modules['@/' + name] = load(source);
+    if (name === 'api/profile') modules['./profile'] = modules['@/api/profile'];
     if (name === 'api/auth') modules['./auth'] = modules['@/api/auth'];
     if (name === 'utils/transport') modules['./transport'] = modules['@/utils/transport'];
     if (name === 'stores/user') {
@@ -153,7 +205,7 @@ function setup(testPhoneEnabled = false) {
     return {
       ...load(
         source +
-          '\nexport { authorize, choose, message, step, cancel, testLogin, phone, start, reset };',
+          '\nexport { authorize, choose,resume, message, step, cancel, testLogin, phone, start, reset };',
       ),
       ...hooks,
     };
@@ -179,9 +231,11 @@ function setup(testPhoneEnabled = false) {
 }
 
 const session = {
+  membership_id: id(7),
+  membership_version: 1,
   tenant_id: first.tenant_id,
   tenant_fallback: false,
-  access_token: 'token',
+  access_token: at(),
   refresh_token: 'r'.repeat(43),
   expires_in: 1800,
   token_type: 'Bearer',
@@ -206,7 +260,7 @@ test('单个旧键清理失败仍清理后续旧键并恢复待复验的新版�
   assert.equal(user.isLoggedIn, true);
 });
 
-test('会话读取或无效会话清理失败后仍初始化，重新登录并联网时触发重发', async () => {
+test('会话读取或无效会话清理失败后仍初始化，重新登录并联网时复验', async () => {
   const { nextTick } = require('vue');
   for (const failure of ['read', 'clear']) {
     const { launchApp, uni, cache, networkListeners, user, replies } = setup();
@@ -215,14 +269,14 @@ test('会话读取或无效会话清理失败后仍初始化，重新登录并�
     let cleanups = 0;
     uni.showToast = ({ title }) => messages.push(title);
     const failSession = (operation) => (key, value) => {
-      if (key === 'sc_session_v2') throw new Error('storage unavailable');
+      if (key === 'sc_session_v3') throw new Error('storage unavailable');
       return operation(key, value);
     };
     const storage = { ...uni };
     if (failure === 'read') {
       uni.getStorageSync = failSession(storage.getStorageSync);
     } else {
-      cache.set('sc_session_v2', { pair: {} });
+      cache.set('sc_session_v3', { pair: {} });
       uni.removeStorageSync = failSession(storage.removeStorageSync);
       uni.setStorageSync = failSession(storage.setStorageSync);
     }
@@ -243,9 +297,12 @@ test('会话读取或无效会话清理失败后仍初始化，重新登录并�
     await user.signIn(session);
     await nextTick();
     assert.deepEqual(syncs, []);
+    replies.push(biz(me()));
     networkChanged({ isConnected: true, networkType: 'wifi' });
     await nextTick();
-    assert.deepEqual(syncs, [true]);
+    await new Promise(setImmediate);
+    assert.equal(user.can('memo.own.read'), true);
+    assert.deepEqual(syncs, []);
   }
 });
 
@@ -262,9 +319,9 @@ test('已绑定微信直接登录，IAM 与业务地址及请求头隔离', asyn
   await user.signIn(result);
   assert.equal(calls[1].url, 'https://biz/api/v1/me');
   assert.equal(await http.get('/example'), true);
-  assert.equal(calls[2].header.Authorization, 'Bearer token');
+  assert.equal(calls[2].header.Authorization, 'Bearer ' + session.access_token);
   assert.equal(calls[2].url, 'https://biz/api/v1/example');
-  assert.equal(calls[1].header.Authorization, 'Bearer token');
+  assert.equal(calls[1].header.Authorization, 'Bearer ' + session.access_token);
   assert.equal(calls[1].header['x-tenant-id'], undefined);
 });
 
@@ -293,9 +350,11 @@ test('取消或过期后不复用票据，其他冲突不进入授权页', async
   await assert.rejects(loginWithWechat(), /其他身份/);
 });
 
-test('接受无 scope 六字段及不透明刷新令牌，丢弃额外信息', async () => {
+test('接受无 scope 八字段及不透明刷新令牌，拒绝额外信息', async () => {
   const { loginWithWechat, replies } = setup();
   replies.push(iam({ ...session, refresh_token: 'opaque', extra: 'extra' }));
+  await assert.rejects(loginWithWechat());
+  replies.push(iam({ ...session, refresh_token: 'opaque' }));
   assert.deepEqual(await loginWithWechat(), {
     status: 'SUCCESS',
     ...session,
@@ -309,6 +368,10 @@ test('拒绝未知状态、非法令牌和空租户列表', async () => {
     { status: 'UNKNOWN' },
     { ...session, refresh_token: '' },
     { ...session, tenant_id: undefined },
+    { ...session, membership_id: undefined },
+    { ...session, membership_id: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' },
+    { ...session, membership_version: '1' },
+    { ...session, membership_version: 0 },
     { ...session, tenant_fallback: 0 },
     { ...session, openid: 'unexpected' },
     { ...session, expires_in: -1 },
@@ -353,7 +416,8 @@ test('单租户从 /me 取真实身份，重启复验后恢复选择，退出清
   replies.push(biz(me()), biz(me()));
   await user.signIn(session);
   assert.equal(user.tenantId, first.tenant_id);
-  user.setView(id(5), 'SUPERVISOR');
+  replies.push(biz(me()));
+  await user.selectStore(id(5));
   assert.equal(cache.size, 1);
   const restored = store();
   restored.hydrate();
@@ -361,75 +425,79 @@ test('单租户从 /me 取真实身份，重启复验后恢复选择，退出清
   await restored.reloadProfile();
   assert.equal(restored.isLoggedIn, true);
   assert.equal(restored.currentStoreId, id(5));
-  assert.equal(restored.isSupervisor, true);
+  assert.equal(restored.currentRole, id(100));
   assert.equal(restored.draftScope, user.draftScope);
   restored.clearSession();
   assert.equal(cache.size, 0);
   assert.equal(restored.profile, null);
 });
 
-test('只按实际管辖门店展示督导，可同店兼任和撤销，兼职、执行总监均不自动获得督导权限', async () => {
-  const { user, replies } = setup();
-  const original = me();
-  original.roles.push(
-    ...['PART_TIME', 'DIRECTOR', 'STAFF'].map((role_code, i) => ({
-      ...original.roles[0],
-      id: id(110 + i),
-      role_code,
-    })),
-  );
+test('同名同权角色只采纳服务端返回范围，另一会话独立，A→B→A 旧版本不可提交', async () => {
+  const { user, replies, calls, store, http } = setup();
+  const peer = store();
   replies.push(
-    biz(original),
-    biz({ ...original, supervised_store_ids: [id(4), id(5)] }),
-    biz(original),
+    biz(me()),
+    biz({ ...me(), session_ref: 'c'.repeat(64) }),
+    biz(nextRole()),
+    biz({ ...me(), context_version: '3' }),
   );
   await user.signIn(session);
-  assert.deepEqual(user.stores[0].roles, ['MANAGER', 'PART_TIME', 'DIRECTOR', 'STAFF']);
-  assert.deepEqual(user.stores[1].roles, ['SUPERVISOR']);
-  assert.throws(() => user.setView(id(4), 'SUPERVISOR'));
-  assert.throws(() => user.setView(id(5), 'MANAGER'));
-  await user.reloadProfile();
-  user.setView(id(4), 'SUPERVISOR');
-  assert.equal(user.isManager, false);
-  assert.equal(user.isSupervisor, true);
-  await user.reloadProfile();
-  assert.equal(user.isSupervisor, false);
-  assert.equal(user.isManager, true);
+  await peer.signIn({ ...session, access_token: at(first, { sid: id(99) }) });
+  const old = user.viewEpoch,
+    original = user.partition;
+  await user.selectRole(id(101));
+  assert.equal(user.currentStoreId, id(5));
+  assert.equal(user.currentRole, id(101));
+  assert.notEqual(user.partition, original);
+  assert.equal(peer.currentRole, id(100));
+  assert.equal(peer.profile.contextVersion, '1');
+  assert.equal(calls[2].method, 'PUT');
+  assert.deepEqual(calls[2].data, { role_id: id(101) });
+  assert.equal(calls[2].header['X-Context-Version'], '1');
+  assert.equal(calls[2].header['X-Session-Ref'], 'a'.repeat(64));
+  await user.selectRole(id(100));
+  assert.equal(user.profile.contextVersion, '3');
+  await assert.rejects(http.post('/write', {}, { viewEpoch: old }), /变更/);
+  assert.equal(calls.length, 4);
 });
 
-test('回退视角写盘失败时立即应用最新门店和权限，不能选回已撤销的督导视角', async () => {
+test('回退视角写盘失败时立即应用最新门店和权限，不能选回已撤销的门店', async () => {
   const { user, replies, uni } = setup();
   const revoked = me();
   revoked.stores.pop();
-  revoked.supervised_store_ids = [];
-  replies.push(biz(me()), biz(revoked));
+  revoked.context_version = '2';
+  replies.push(biz(me()), biz(me()), biz(revoked));
   await user.signIn(session);
-  user.setView(id(5), 'SUPERVISOR');
+  await user.selectStore(id(5));
   uni.setStorageSync = () => {
     throw Error('quota');
   };
   await assert.rejects(user.reloadProfile(), /存储/);
   assert.equal(user.currentStoreId, id(4));
-  assert.equal(user.currentRole, 'MANAGER');
-  assert.deepEqual(user.profile.supervisedStoreIds, []);
+  assert.equal(user.currentRole, id(100));
+  assert.deepEqual(user.profile.permissions, ['memo.own.read']);
   assert.deepEqual(
     user.stores.map((store) => store.storeId),
     [id(4)],
   );
-  assert.throws(() => user.setView(id(5), 'SUPERVISOR'), /权限/);
+  replies.push(biz(revoked));
+  await assert.rejects(user.selectStore(id(5)), /权限/);
 });
 
-test('拒绝不完整的管辖集合、错误的角色绑定或无在职门店，不写入会话', async () => {
+test('拒绝旧管辖字段、错误的角色绑定和版本或停用门店，不写入会话', async () => {
   const { user, replies, cache } = setup();
   const profile = me();
   for (const change of [
     { supervised_store_ids: undefined },
     { supervised_store_ids: [id(9)] },
     { supervised_store_ids: [id(5), id(5)] },
-    { roles: [profile.roles[0]] },
+    { roles: [profile.roles[1]] },
+    { grant_id: null },
+    { context_version: 1 },
+    { membership_id: id(19) },
     { roles: [{ ...profile.roles[0], user_id: id(9) }, profile.roles[1]] },
     { roles: [] },
-    { stores: [] },
+    { permissions: ['a', 'a'] },
     { stores: [{ ...profile.stores[0], status: 'DISABLED' }, profile.stores[1]] },
   ]) {
     replies.push(biz({ ...profile, ...change }));
@@ -439,44 +507,44 @@ test('拒绝不完整的管辖集合、错误的角色绑定或无在职门店�
   }
 });
 
-const newPair = { ...session, access_token: 'next-token', refresh_token: 's'.repeat(43) };
-const switched = { ...newPair, tenant_id: second.tenant_id };
+const newPair = {
+  ...session,
+  access_token: at(first, { jti: 'next' }),
+  refresh_token: 's'.repeat(43),
+};
+const switched = {
+  ...newPair,
+  tenant_id: second.tenant_id,
+  membership_id: id(8),
+  access_token: at(second),
+};
 const candidates = iam({ account_id: id(3), tenant_id: first.tenant_id, tenants: [first, second] });
-test('目标身份、租户或权限不匹配以及写入失败均保留原上下文，切换成功一次替换', async () => {
-  const { user, replies, cache, calls, uni } = setup();
-  replies.push(biz(me()));
-  await user.signIn(session, first);
-  user.setView(id(5), 'SUPERVISOR');
-  const scope = user.draftScope;
-  const original = cache.get('sc_session_v2');
-  for (const reply of [
+test('关闭后目标身份不符、暂时保护和写盘失败不得恢复来源，只重试目标复验', async () => {
+  const { user, replies, calls, uni, cache } = setup();
+  replies.push(
     biz(me()),
-    biz(me(second, id(7))),
-    { statusCode: 401 },
-    { statusCode: 403 },
+    iam(switched),
+    biz({ closed: true }),
+    biz(me(second, id(9))),
     { statusCode: 503 },
-  ]) {
-    replies.push(reply);
-    await assert.rejects(user.signIn(switched, second));
-    assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
-    assert.equal(user.tenantName, '甲');
-    assert.equal(user.currentRole, 'SUPERVISOR');
-    assert.equal(cache.get('sc_session_v2'), original);
-  }
-  replies.push(biz(me(second)), biz(me(second)));
-  const set = uni.setStorageSync;
+    biz(me(second)),
+    biz(me(second)),
+  );
+  await user.signIn(session, first);
+  await assert.rejects(user.changeTenant(second));
+  assert.equal(user.switching, true);
+  assert.equal(user.currentRole, undefined);
+  assert.equal(cache.size, 0);
+  await assert.rejects(user.confirmTenant());
+  const save = uni.setStorageSync;
   uni.setStorageSync = () => {
     throw Error('quota');
   };
-  await assert.rejects(user.signIn(switched, second), /存储/);
-  assert.equal(user.token, 'token');
-  uni.setStorageSync = set;
-  await user.signIn(switched, second);
-  assert.equal(user.tenantName, '乙');
-  assert.equal(user.currentRole, 'MANAGER');
-  assert.equal(user.token, 'next-token');
-  assert.notEqual(user.draftScope, scope);
-  assert.equal(cache.size, 1);
+  await assert.rejects(user.confirmTenant(), /存储/);
+  uni.setStorageSync = save;
+  await user.confirmTenant();
+  assert.equal(user.tenantId, second.tenant_id);
+  assert.equal(calls.filter((c) => c.url.endsWith('/me/close-context')).length, 1);
 });
 
 test('旧会话迟到的成功或 401 都不能污染新企业', async () => {
@@ -492,11 +560,12 @@ test('旧会话迟到的成功或 401 都不能污染新企业', async () => {
   const a = http.get('/a');
   const b = http.get('/b');
   await new Promise(setImmediate);
+  user.clearSession();
   await user.signIn(switched, second);
   success(biz(true));
   denied({ statusCode: 401 });
   await Promise.all([assert.rejects(a, /变更/), assert.rejects(b, /变更/)]);
-  assert.equal(user.token, 'next-token');
+  assert.equal(user.token, switched.access_token);
   assert.equal(launches.length, 0);
 });
 
@@ -505,7 +574,7 @@ test('并发恢复和业务请求仅刷新一次，刷新不携带 AT，轮换�
   const { status, ...rotated } = newPair;
   replies.push(biz(me()), iam(rotated), biz(me()));
   await user.signIn(session);
-  cache.get('sc_session_v2').expiresAt = Date.now() - 1;
+  cache.get('sc_session_v3').expiresAt = Date.now() - 1;
   const restored = store();
   restored.hydrate();
   await Promise.all([
@@ -517,8 +586,8 @@ test('并发恢复和业务请求仅刷新一次，刷新不携带 AT，轮换�
   assert.equal(calls[1].url, 'https://iam/api/auth/refresh');
   assert.equal(calls[1].header.Authorization, undefined);
   assert.deepEqual(calls[1].data, { refresh_token: session.refresh_token, client_id: clientId });
-  assert.equal(calls[2].header.Authorization, 'Bearer next-token');
-  assert.equal(cache.get('sc_session_v2').pair.refresh_token, newPair.refresh_token);
+  assert.equal(calls[2].header.Authorization, 'Bearer ' + newPair.access_token);
+  assert.equal(cache.get('sc_session_v3').pair.refresh_token, newPair.refresh_token);
 });
 
 test('刷新失败或带 status 的刷新响应不重放，旧令牌清空', async () => {
@@ -532,7 +601,7 @@ test('刷新失败或带 status 的刷新响应不重放，旧令牌清空', asy
     const { user, cache, store, replies, calls, launches } = setup();
     replies.push(biz(me()), failure);
     await user.signIn(session);
-    cache.get('sc_session_v2').expiresAt = 0;
+    cache.get('sc_session_v3').expiresAt = 0;
     const restored = store();
     restored.hydrate();
     await assert.rejects(restored.reloadProfile());
@@ -548,30 +617,30 @@ test('轮换期间迟到的 /me 只回退内存视角，轮换完成后新令牌
   const { status, ...rotated } = newPair;
   let finishProfile, finishRefresh;
   replies.push(
-    biz({ ...me(), supervised_store_ids: [id(4), id(5)] }),
+    biz({ ...nextRole(), context_version: '1' }),
     (o) => (finishProfile = o.success),
     (o) => (finishRefresh = o.success),
-    biz(me()),
+    biz({ ...me(), context_version: '2' }),
   );
   await user.signIn(session);
-  user.setView(id(4), 'SUPERVISOR');
+
   const pending = user.reloadProfile();
   await new Promise(setImmediate);
-  const expiredAt = cache.get('sc_session_v2').expiresAt;
+  const expiredAt = cache.get('sc_session_v3').expiresAt;
   t.mock.method(Date, 'now', () => expiredAt);
   const refresh = user.accessToken();
   assert.equal(cache.size, 0);
-  finishProfile(biz(me()));
+  finishProfile(biz({ ...me(), context_version: '2' }));
   await pending;
-  assert.equal(user.currentRole, 'MANAGER');
+  assert.equal(user.currentRole, id(100));
   assert.equal(cache.size, 0);
   const restarted = store();
   restarted.hydrate();
   assert.equal(restarted.token, '');
   finishRefresh(iam(rotated));
   assert.equal(await refresh, newPair.access_token);
-  assert.equal(cache.get('sc_session_v2').role, 'MANAGER');
-  assert.deepEqual(cache.get('sc_session_v2').pair, rotated);
+  assert.equal(cache.get('sc_session_v3').role, id(100));
+  assert.deepEqual(cache.get('sc_session_v3').pair, rotated);
 });
 
 test('离线冷启动后只复验已保存的会话，重连早于或晚于 /me 失败都能恢复', async () => {
@@ -600,7 +669,7 @@ test('离线冷启动后只复验已保存的会话，重连早于或晚于 /me 
     assert.equal(user.isLoggedIn, true);
     assert.equal(calls.length, 3);
     assert.equal(calls[2].url, 'https://biz/api/v1/me');
-    assert.equal(calls[2].header.Authorization, 'Bearer token');
+    assert.equal(calls[2].header.Authorization, 'Bearer ' + session.access_token);
     assert.deepEqual(launches, ['/pages/home/index']);
     page.close();
     assert.equal(networkListeners.size, 0);
@@ -668,66 +737,177 @@ test('登录页拒绝手机号后重新取票，绑定后直接进入 IAM 选定
   assert.deepEqual(launches, ['/pages/home/index']);
 });
 
-test('主动切换用当前 AT 查询候选并换租户，取消后丢弃迟到的 /me', async () => {
-  const { user, replies, calls, loginPage, launches } = setup();
-  let done;
-  replies.push(biz(me()), candidates, iam(switched), (o) => (done = o.success));
+test('切企关闭丢包只重试原会话确认，关闭前不启用目标或发送业务', async () => {
+  const { user, replies, calls, loginPage, http, cache, launches } = setup();
+  replies.push(
+    biz(me()),
+    candidates,
+    iam(switched),
+    (o) => o.fail({ errMsg: 'timeout' }),
+    biz({ closed: true }),
+    biz(me(second)),
+  );
   await user.signIn(session, first);
   const page = loginPage();
   await page.open({ switch: '1' });
-  page.choose(second);
-  await new Promise(setImmediate);
+  await page.choose(second);
+  assert.equal(user.switching, true);
+  assert.equal(user.token, session.access_token);
+  assert.equal(cache.size, 0);
+  await assert.rejects(http.get('/example'));
+  await assert.rejects(user.changeTenant(second));
+  assert.equal(calls.length, 4);
+  await page.resume();
+  assert.equal(user.token, switched.access_token);
+  assert.equal(user.tenantName, '乙');
   assert.equal(calls[1].url, 'https://iam/api/iam/me');
-  assert.equal(calls[2].url, 'https://iam/api/auth/switch-tenant');
   assert.deepEqual(calls[2].data, { target_tenant_id: second.tenant_id });
-  assert.equal(calls[2].header.Authorization, 'Bearer token');
-  page.cancel();
-  done(biz(me(second)));
-  await new Promise(setImmediate);
-  assert.equal(user.token, 'token');
-  assert.deepEqual(launches, ['back']);
+  for (const req of calls.slice(3, 5)) {
+    assert.equal(req.url, 'https://biz/api/v1/me/close-context');
+    assert.equal(req.method, 'POST');
+    assert.equal(req.data, undefined);
+    assert.equal(req.header.Authorization, 'Bearer ' + session.access_token);
+    assert.equal(req.header['X-Context-Version'], '1');
+    assert.equal(req.header['X-Session-Ref'], 'a'.repeat(64));
+  }
+  assert.equal(calls[5].header.Authorization, 'Bearer ' + switched.access_token);
+  assert.deepEqual(launches, ['/pages/home/index']);
 });
 
-test('切企返回或系统卸载后，签发成功或回包丢失均提示原会话重新核对偏好', async () => {
-  for (const stage of ['issued', 'awaiting', 'timeout', 'denied', 'replaced', 'beforeSend']) {
-    const { user, uni, loginPage, replies, launches, calls, cache } = setup();
+test('切企在途断网，已签发目标保留，联网后只复核来源、关闭并验证目标', async () => {
+  const { user, replies, calls, launchApp, networkListeners, cache } = setup();
+  launchApp(
+    () => {},
+    () => {},
+  );
+  const [networkChanged] = networkListeners;
+  let issue;
+  replies.push(biz(me()), (o) => (issue = o.success));
+  await user.signIn(session);
+  const sending = user.changeTenant(second);
+  await new Promise(setImmediate);
+  await assert.rejects(user.accessToken(session.access_token), /切换待确认/);
+  networkChanged({ isConnected: false, networkType: 'none' });
+  assert.equal(user.paused, true);
+  replies.push((o) => o.fail({ errMsg: 'offline' }));
+  issue(iam(switched));
+  await assert.rejects(sending);
+  assert.equal(user.switching, true);
+  assert.equal(user.token, session.access_token);
+  assert.equal(user.currentRole, undefined);
+  assert.equal(cache.size, 0);
+  networkChanged({ isConnected: true, networkType: 'wifi' });
+  await assert.rejects(user.changeTenant(second), /切换待确认/);
+  replies.push(biz(nextRole()), biz({ closed: true }), biz(me(second)));
+  await user.confirmTenant();
+  assert.deepEqual(
+    calls.map((c) => c.url.split('/').pop()),
+    ['me', 'switch-tenant', 'me', 'me', 'close-context', 'me'],
+  );
+  assert.equal(calls[4].header.Authorization, 'Bearer ' + session.access_token);
+  assert.equal(calls[4].header['X-Context-Version'], '2');
+  assert.equal(user.token, switched.access_token);
+});
+
+test('切企在途本人版本推进，旧企业列表作废，关闭复核不得回退来源版本', async () => {
+  const { user, replies, calls } = setup();
+  let issue, list;
+  replies.push(
+    biz(me()),
+    (o) => (issue = o.success),
+    (o) => (list = o.success),
+    biz(nextRole()),
+  );
+  await user.signIn(session);
+  const sending = user.changeTenant(second);
+  const reading = user.candidates();
+  await new Promise(setImmediate);
+  await user.reloadProfile();
+  list(candidates);
+  await assert.rejects(reading, /视角已变更/);
+  replies.push(biz(me()));
+  issue(iam(switched));
+  await assert.rejects(sending, /原会话不匹配/);
+  assert.equal(user.switching, true);
+  assert.equal(user.can('memo.own.read'), false);
+  replies.push(biz(nextRole()), biz({ closed: true }), biz(me(second)));
+  await user.confirmTenant();
+  assert.equal(calls.filter((c) => c.url.endsWith('/switch-tenant')).length, 1);
+  assert.equal(calls.at(-2).header['X-Context-Version'], '2');
+  assert.equal(user.tenantId, second.tenant_id);
+});
+
+test('取得原凭据后、切企发出前开始轮换，旧凭据不发切企请求', async () => {
+  const { user, replies, calls } = setup();
+  let refresh;
+  replies.push(biz(me()), (o) => (refresh = o.success), biz(me()));
+  await user.signIn(session);
+  const sending = user.changeTenant(second);
+  const rotating = user.accessToken(session.access_token);
+  await assert.rejects(sending, /正在更新登录信息/);
+  refresh(iam(newPair));
+  assert.equal(await rotating, newPair.access_token);
+  assert.deepEqual(
+    calls.map((c) => c.url.split('/').pop()),
+    ['me', 'refresh', 'me'],
+  );
+});
+
+test('切企在途暂停并退出，注销确认前迟到的签发结果不能接管会话', async () => {
+  const { user, replies, calls } = setup();
+  let issue, revoke;
+  replies.push(
+    biz(me()),
+    (o) => (issue = o.success),
+    (o) => (revoke = o.success),
+  );
+  await user.signIn(session);
+  const sending = user.changeTenant(second);
+  await new Promise(setImmediate);
+  user.pause();
+  const logout = user.logout();
+  issue(iam(switched));
+  await assert.rejects(sending, /正在退出登录/);
+  assert.equal(user.switching, false);
+  revoke({ statusCode: 204 });
+  await logout;
+  assert.equal(user.token, '');
+  assert.equal(calls.length, 3);
+});
+
+test('取消先于签发不再发请求，卸载后未知结果提示核对偏好，换号不接续迟到目标', async () => {
+  for (const stage of ['beforeSend', 'timeout', 'denied', 'replaced', 'issued']) {
+    const { user, replies, loginPage, uni, calls, launches } = setup();
     const messages = [];
     uni.showToast = ({ title }) => messages.push(title);
-    let request;
-    replies.push(biz(me()), candidates);
-    if (stage === 'issued') replies.push(iam(switched));
-    replies.push((o) => (request = o));
-    await user.signIn(session, first);
-    const original = cache.get('sc_session_v2');
+    let finish;
+    replies.push(biz(me()), candidates, (o) => (finish = o));
+    await user.signIn(session);
     const page = loginPage();
     await page.open({ switch: '1' });
-    page.choose(second);
+    const sending = page.choose(second);
     if (stage !== 'beforeSend') await new Promise(setImmediate);
-    if (stage === 'issued') page.cancel();
     page.close();
     if (stage === 'replaced') {
-      replies.push(biz(me(second)));
-      await user.signIn(switched, second);
+      user.clearSession();
+      replies.push(biz(me()));
+      await user.signIn(session);
     }
-    if (stage === 'issued') request.success(biz(me(second)));
-    else if (stage === 'timeout') request.fail({ errMsg: 'timeout' });
-    else if (stage === 'denied') request.success({ statusCode: 403 });
-    else if (stage !== 'beforeSend') request.success(iam(switched));
-    await new Promise(setImmediate);
-    if (stage === 'beforeSend') assert.equal(calls.length, 2);
-    if (stage === 'replaced') assert.equal(user.tenantId, second.tenant_id);
-    else {
-      assert.equal(user.draftScope, original.scopeId);
-      assert.equal(cache.get('sc_session_v2'), original);
+    if (stage === 'timeout') finish.fail({ errMsg: 'timeout' });
+    if (stage === 'denied') finish.success({ statusCode: 403 });
+    if (stage === 'replaced' || stage === 'issued') {
+      replies.push((o) => o.fail({ errMsg: 'timeout' }));
+      finish.success(iam(switched));
     }
-    assert.deepEqual(launches, stage === 'issued' ? ['back'] : []);
-    if (['issued', 'awaiting', 'timeout'].includes(stage)) {
-      assert.equal(messages.length, 1);
-      assert.match(messages[0], /重新(核对|同步)企业偏好/);
-    } else assert.deepEqual(messages, []);
+    await sending;
+    assert.equal(user.tenantId, first.tenant_id);
+    assert.deepEqual(launches, []);
+    assert.equal(calls.length, stage === 'beforeSend' ? 2 : stage === 'replaced' ? 4 : 3);
+    assert.equal(user.switching, stage === 'issued');
+    if (['timeout', 'issued'].includes(stage)) assert.match(messages[0], /企业偏好/);
+    else assert.deepEqual(messages, []);
   }
 });
-
 test('测试手机号默认关闭，开启后只走业务模拟接口，选择租户后也不保存手机号', async () => {
   const phone = '13000000000';
   const disabled = setup();
@@ -764,24 +944,33 @@ test('业务 401 清空本地身份，不自动重放业务请求', async () => 
 });
 test('我的页面切换门店视角、换企业、重启恢复和退出', async () => {
   const { loginPage, user, replies, calls, launches, cache, store } = setup();
-  replies.push(biz(me()), biz(me()), candidates, iam(switched), biz(me(second)), biz(me(second)));
+  replies.push(
+    biz(me()),
+    biz(me()),
+    biz(nextRole()),
+    candidates,
+    iam(switched),
+    biz({ closed: true }),
+    biz(me(second)),
+    biz(me(second)),
+  );
   await user.signIn(session, first);
   const mine = loginPage('mine');
   await mine.show();
-  mine.select(id(5), 'SUPERVISOR');
-  assert.equal(user.currentRole, 'SUPERVISOR');
+  await mine.select(id(101));
+  assert.equal(user.currentRole, id(101));
   mine.switchTenant();
-  assert.equal(launches[0], '/pages/login/index?switch=1');
+  assert.equal(launches.at(-1), '/pages/login/index?switch=1');
   const change = loginPage();
   await change.open({ switch: '1' });
   change.choose(first);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   change.choose(second);
   await new Promise(setImmediate);
   assert.equal(user.tenantId, second.tenant_id);
-  assert.equal(user.currentRole, 'MANAGER');
+  assert.equal(user.currentRole, id(100));
   assert.equal(launches.at(-1), '/pages/home/index');
-  assert.equal(calls[4].header.Authorization, 'Bearer next-token');
+  assert.equal(calls[6].header.Authorization, 'Bearer ' + switched.access_token);
   const restored = store();
   restored.hydrate();
   await restored.reloadProfile();
@@ -790,7 +979,7 @@ test('我的页面切换门店视角、换企业、重启恢复和退出', async
   await mine.logout();
   assert.equal(calls.at(-1).url, 'https://iam/api/auth/logout');
   assert.equal(calls.at(-1).data, undefined);
-  assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
+  assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + switched.access_token);
   assert.equal(cache.size, 0);
   assert.equal(launches.at(-1), '/pages/login/index?logout=1');
 });
@@ -802,20 +991,22 @@ test('退出或切换后旧预签名响应不能用于上传', async () => {
   await user.signIn(session);
   const pending = uploadPrivateImage('MEMO', 'image/png', new ArrayBuffer(4));
   await new Promise(setImmediate);
+  user.clearSession();
   await user.signIn(switched, second);
   done(biz({ object_key: first.tenant_id + '/MEMO/20261224/example.png' }));
   await assert.rejects(pending, /变更/);
 });
 
-test('仅有督导绑定且绑定门店不在管辖集合时仅显示实际管辖店', async () => {
+test('仅显示服务端投影门店，明确拒绝撤下视角', async () => {
   const { user, replies } = setup();
   const current = me();
   current.roles.shift();
+  current.current_role_id = id(101);
   current.stores.shift();
   replies.push(biz(current), { statusCode: 403 });
   await user.signIn(session);
   assert.equal(user.currentStoreId, id(5));
-  assert.equal(user.isSupervisor, true);
+  assert.equal(user.currentRole, id(101));
   await assert.rejects(user.reloadProfile(), /联系管理员/);
   assert.equal(user.isLoggedIn, true);
   assert.equal(user.stores.length, 0);
@@ -825,7 +1016,7 @@ test('测试凭证到期不向 IAM 请求刷新，保存的会话需先复验权
   const { user, cache, store, http, replies, calls } = setup(true);
   replies.push(biz(me()));
   await user.signIn(session, undefined, true);
-  cache.get('sc_session_v2').expiresAt = 0;
+  cache.get('sc_session_v3').expiresAt = 0;
   const restored = store();
   restored.hydrate();
   await assert.rejects(restored.reloadProfile(), /测试凭证/);
@@ -840,7 +1031,7 @@ for (const cause of ['过期', '401', '手动重置']) {
     const { user, store, loginPage, replies, calls, cache, uni, launches } = setup();
     replies.push(biz(me()));
     await store().signIn(session);
-    if (cause === '过期') cache.get('sc_session_v2').expiresAt = 0;
+    if (cause === '过期') cache.get('sc_session_v3').expiresAt = 0;
     else replies.push({ statusCode: cause === '手动重置' ? 503 : Number(cause) });
     user.hydrate();
     const page = loginPage();
@@ -873,12 +1064,13 @@ test('旧登录页的核验失败和重置都不能接管后来登录的会话',
   const page = loginPage();
   const opening = page.open({});
   await new Promise(setImmediate);
+  user.clearSession();
   await user.signIn(switched, second);
   rejectProfile({ statusCode: 401 });
   await opening;
   await page.start();
   page.reset();
-  assert.equal(user.token, newPair.access_token);
+  assert.equal(user.token, switched.access_token);
   assert.equal(calls.length, 3);
   assert.deepEqual(launches, []);
   page.close();
@@ -886,7 +1078,7 @@ test('旧登录页的核验失败和重置都不能接管后来登录的会话',
 
 test('零门店仍可查看企业，最后一店撤销后清空视角，跨企业须换 sid', async () => {
   const { user, replies } = setup();
-  const empty = { ...me(), roles: [], stores: [], supervised_store_ids: [] };
+  const empty = noRole();
   replies.push(
     biz(me()),
     biz(empty),
@@ -899,7 +1091,8 @@ test('零门店仍可查看企业，最后一店撤销后清空视角，跨企�
   assert.equal(user.currentStore, undefined);
   assert.equal(user.currentRole, undefined);
   assert.deepEqual(await user.candidates(), [first, second]);
-  await assert.rejects(user.signIn(switched, second));
+  replies.splice(0, 0, iam(switched), biz({ closed: true }));
+  await assert.rejects(user.changeTenant(second));
   assert.equal(user.tenantId, first.tenant_id);
 });
 test('仅到期读请求可被动合并刷新，写入不重发', async () => {
@@ -911,7 +1104,7 @@ test('仅到期读请求可被动合并刷新，写入不重发', async () => {
   await assert.rejects(http.post('/write', {}), /未自动重发/);
   assert.equal(calls.filter((row) => row.url.endsWith('/auth/refresh')).length, 1);
   assert.equal(calls.filter((row) => row.url.endsWith('/write')).length, 1);
-  assert.equal(user.token, 'next-token');
+  assert.equal(user.token, newPair.access_token);
 });
 test('429 保留请求号并退避，5xx 不回显上游原文', async () => {
   const { replies, calls, loginWithWechat } = setup();
@@ -943,7 +1136,7 @@ test('退出仅在到期时换发一次，撤销不依赖业务 /me 或保存新
     const expired = { statusCode: 401, data: { code: 'TOKEN_EXPIRED' } };
     replies.push(biz(me()));
     await user.signIn(session);
-    if (localExpiry) cache.get('sc_session_v2').expiresAt = 0;
+    if (localExpiry) cache.get('sc_session_v3').expiresAt = 0;
     else replies.push(expired);
     replies.push(iam(newPair), { statusCode: 204 });
     let writes = 0;
@@ -957,7 +1150,7 @@ test('退出仅在到期时换发一次，撤销不依赖业务 /me 或保存新
     assert.equal(calls.at(-2).url, 'https://iam/api/auth/refresh');
     assert.equal(calls.at(-2).data.refresh_token, session.refresh_token);
     assert.equal(calls.at(-1).url, 'https://iam/api/auth/logout');
-    assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
+    assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + newPair.access_token);
     assert.equal(calls.at(-1).data, undefined);
     assert.equal(cache.size, 0);
     assert.deepEqual(launches, ['/pages/login/index?logout=1']);
@@ -974,7 +1167,7 @@ test('退出复用业务轮换中的 IAM 请求，阻断业务访问并丢弃迟
     if (waitingFor === 'protected') replies.push({ statusCode: 503 });
     replies.push({ statusCode: 204 });
     await user.signIn(session);
-    const business = assert.rejects(user.accessToken('token'));
+    const business = assert.rejects(user.accessToken(session.access_token));
     await new Promise(setImmediate);
     const leaving = user.logout();
     await assert.rejects(user.accessToken());
@@ -983,7 +1176,7 @@ test('退出复用业务轮换中的 IAM 请求，阻断业务访问并丢弃迟
     assert.equal(calls.filter((r) => r.url.endsWith('/refresh')).length, 1);
     assert.equal(calls.length, waitingFor === 'refresh' ? 3 : 4);
     assert.equal(calls.at(-1).url, 'https://iam/api/auth/logout');
-    assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
+    assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + newPair.access_token);
     if (waitingFor === 'profile') finish(biz(me()));
     await business;
     assert.equal(cache.size, 0);
@@ -998,10 +1191,11 @@ test('退出轮换遇到错企业、回退、再次到期或会话替换均不�
     let finish;
     replies.push(biz(me()), (o) => (finish = o.success));
     await user.signIn(session);
-    cache.get('sc_session_v2').expiresAt = 0;
+    cache.get('sc_session_v3').expiresAt = 0;
     const leaving = user.logout();
     if (cause === 'replaced') {
       replies.push(biz(me(second)));
+      user.clearSession();
       await user.signIn(switched, second);
     }
     if (cause === 'expired') replies.push({ statusCode: 401, data: { code: 'TOKEN_EXPIRED' } });
@@ -1015,7 +1209,7 @@ test('退出轮换遇到错企业、回退、再次到期或会话替换均不�
     if (cause === 'replaced') {
       assert.deepEqual(launches, []);
       assert.equal(user.tenantId, second.tenant_id);
-      assert.equal(cache.get('sc_session_v2').tenantId, second.tenant_id);
+      assert.equal(cache.get('sc_session_v3').tenantId, second.tenant_id);
     } else {
       assert.equal(cache.size, 0);
       assert.deepEqual(launches, ['/pages/login/index?logout=1&local=1']);
@@ -1032,7 +1226,7 @@ test('退出以外的轮换仍须核对账号、客户端和原会话才能提�
     const { user, replies, cache } = setup();
     replies.push(biz(me()), iam(newPair), biz(profile));
     await user.signIn(session);
-    await assert.rejects(user.accessToken('token'), /刷新身份异常/);
+    await assert.rejects(user.accessToken(session.access_token), /刷新身份异常/);
     assert.equal(user.token, '');
     assert.equal(cache.size, 0);
   }
@@ -1054,7 +1248,7 @@ test('刷新 503 不回写或重发原 RT，明确拒绝和普通资源保护不
     await user.signIn(session);
     await assert.rejects(http.get('/example'));
     assert.equal(user.isLoggedIn, true);
-    const saved = cache.get('sc_session_v2');
+    const saved = cache.get('sc_session_v3');
     saved.expiresAt = 0;
     await Promise.all([assert.rejects(user.accessToken()), assert.rejects(user.reloadProfile())]);
     const restored = store();
@@ -1066,7 +1260,7 @@ test('刷新 503 不回写或重发原 RT，明确拒绝和普通资源保护不
       await assert.rejects(restored.reloadProfile());
       assert.deepEqual(launches, ['/pages/login/index?expired=1']);
     } else {
-      assert.equal(cache.get('sc_session_v2'), saved);
+      assert.equal(cache.get('sc_session_v3'), saved);
       assert.equal(user.isLoggedIn, true);
       assert.equal(restored.token, session.access_token);
       assert.deepEqual(launches, []);
@@ -1084,22 +1278,22 @@ test('刷新因产品停用被拒时撤下门店权限，限流保留视角，�
       data: { code: statusCode === 403 ? 'ACCESS_DENIED' : 'RATE_LIMITED' },
     });
     await user.signIn(session);
-    cache.get('sc_session_v2').expiresAt = 0;
+    cache.get('sc_session_v3').expiresAt = 0;
     await assert.rejects(user.reloadProfile(), (error) => error.statusCode === statusCode);
     assert.equal(user.isLoggedIn, true);
     assert.deepEqual(launches, []);
     if (statusCode === 403) {
       assert.deepEqual(user.stores, []);
-      assert.deepEqual(user.profile.supervisedStoreIds, []);
+      assert.deepEqual(user.profile.permissions, []);
       assert.equal(user.currentStoreId, '');
       assert.equal(user.currentRole, undefined);
-      assert.equal(cache.get('sc_session_v2').storeId, '');
-      assert.throws(() => user.setView(id(4), 'MANAGER'));
+      assert.equal(cache.get('sc_session_v3').storeId, '');
+      assert.equal(user.can('memo.own.read'), false);
       replies.push(iam(newPair), biz(me()));
       await user.reloadProfile();
     }
     assert.equal(user.currentStoreId, id(4));
-    assert.equal(user.currentRole, 'MANAGER');
+    assert.equal(user.currentRole, id(100));
   }
 });
 
@@ -1117,11 +1311,11 @@ test('刷新 403 后迟到的 /me 成功不能恢复权限，重新核验后才�
   finishProfile(biz(me()));
   await assert.rejects(pending, /重新获取门店/);
   assert.deepEqual(user.stores, []);
-  assert.deepEqual(user.profile.supervisedStoreIds, []);
+  assert.deepEqual(user.profile.permissions, []);
   assert.equal(user.currentStoreId, '');
   assert.equal(user.currentRole, undefined);
-  assert.equal(cache.get('sc_session_v2').storeId, '');
-  assert.equal(cache.get('sc_session_v2').role, undefined);
+  assert.equal(cache.get('sc_session_v3').storeId, '');
+  assert.equal(cache.get('sc_session_v3').role, undefined);
   assert.equal(user.token, session.access_token);
   assert.deepEqual(launches, []);
 
@@ -1130,7 +1324,7 @@ test('刷新 403 后迟到的 /me 成功不能恢复权限，重新核验后才�
   assert.equal(calls.at(-1).url, 'https://biz/api/v1/me');
   assert.equal(calls.length, 4);
   assert.equal(user.currentStoreId, id(4));
-  assert.equal(cache.get('sc_session_v2').role, 'MANAGER');
+  assert.equal(cache.get('sc_session_v3').role, id(100));
 });
 
 test('刷新 403 后迟到的 /me 明确撤销仍清理原会话，不影响新登录', async () => {
@@ -1148,7 +1342,8 @@ test('刷新 403 后迟到的 /me 明确撤销仍清理原会话，不影响新�
     if (replaced) {
       user.clearSession();
       replies.push(biz(me(second, id(7))));
-      await user.signIn(switched);
+      const other = { ...switched, access_token: at(second, { sub: id(7) }) };
+      await user.signIn(other);
     }
     finishProfile({
       statusCode: 401,
@@ -1156,8 +1351,8 @@ test('刷新 403 后迟到的 /me 明确撤销仍清理原会话，不影响新�
     });
     await assert.rejects(pending, (error) => error.details.reason === 'SESSION_REVOKED');
     if (replaced) {
-      assert.equal(user.token, switched.access_token);
-      assert.equal(cache.get('sc_session_v2').userId, id(7));
+      assert.equal(user.token, at(second, { sub: id(7) }));
+      assert.equal(cache.get('sc_session_v3').userId, id(7));
       assert.deepEqual(launches, []);
     } else {
       assert.equal(user.token, '');
@@ -1179,11 +1374,11 @@ test('刷新 429 不作废在途 /me 的权限更新', async () => {
   const pending = user.reloadProfile();
   await new Promise(setImmediate);
   await assert.rejects(user.accessToken(session.access_token), (error) => error.statusCode === 429);
-  assert.equal(user.currentRole, 'MANAGER');
-  finishProfile(biz({ ...me(), roles: [], stores: [], supervised_store_ids: [] }));
+  assert.equal(user.currentRole, id(100));
+  finishProfile(biz(noRole()));
   await pending;
   assert.deepEqual(user.stores, []);
-  assert.equal(cache.get('sc_session_v2').role, undefined);
+  assert.equal(cache.get('sc_session_v3').role, undefined);
 });
 
 test('原 /me 返回 403 作废在途轮换档案，重查仅使用已换发的新令牌', async () => {
@@ -1212,9 +1407,9 @@ test('原 /me 返回 403 作废在途轮换档案，重查仅使用已换发的�
 
   await user.reloadProfile();
   assert.equal(calls.filter((call) => call.url.endsWith('/refresh')).length, 1);
-  assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
-  assert.equal(user.currentRole, 'MANAGER');
-  assert.equal(cache.get('sc_session_v2').pair.refresh_token, newPair.refresh_token);
+  assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + newPair.access_token);
+  assert.equal(user.currentRole, id(100));
+  assert.equal(cache.get('sc_session_v3').pair.refresh_token, newPair.refresh_token);
 });
 
 test('退出请求尚未送达时冷启动不能恢复原登录，迟到的撤销不清理新身份', async () => {
@@ -1228,12 +1423,13 @@ test('退出请求尚未送达时冷启动不能恢复原登录，迟到的撤�
   const restarted = store();
   restarted.hydrate();
   assert.equal(restarted.token, '');
-  assert.equal(cache.has('sc_session_v2'), false);
+  assert.equal(cache.has('sc_session_v3'), false);
   replies.push(biz(me(second)));
+  user.clearSession();
   await user.signIn(switched, second);
   finish({ statusCode: 204 });
   await leaving;
-  assert.equal(cache.get('sc_session_v2').tenantId, second.tenant_id);
+  assert.equal(cache.get('sc_session_v3').tenantId, second.tenant_id);
   assert.deepEqual(launches, []);
 });
 
@@ -1246,13 +1442,13 @@ test('轮换已成功而业务 /me 暂时保护时仅重查新凭证，旧 RT �
     biz(me()),
   );
   await user.signIn(session);
-  await assert.rejects(user.accessToken('token'));
+  await assert.rejects(user.accessToken(session.access_token));
   assert.equal(cache.size, 0);
-  assert.throws(() => user.setView(id(4), 'MANAGER'));
+  assert.equal(user.can('memo.own.read'), false);
   await user.reloadProfile();
   assert.equal(calls.filter((r) => r.url.endsWith('/refresh')).length, 1);
-  assert.equal(calls.at(-1).header.Authorization, 'Bearer next-token');
-  assert.equal(cache.get('sc_session_v2').pair.refresh_token, newPair.refresh_token);
+  assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + newPair.access_token);
+  assert.equal(cache.get('sc_session_v3').pair.refresh_token, newPair.refresh_token);
 });
 
 test('IAM 选择的回退企业只在登录提示一次，恢复、刷新不重放提示', async () => {
@@ -1264,7 +1460,7 @@ test('IAM 选择的回退企业只在登录提示一次，恢复、刷新不重�
   const restored = store();
   restored.hydrate();
   await restored.reloadProfile();
-  await restored.accessToken('token');
+  await restored.accessToken(session.access_token);
   assert.equal(messages.length, 1);
   assert.match(messages[0], /上次企业/);
 });
@@ -1272,8 +1468,232 @@ test('目标企业已撤权时保留来源身份，切换失败不刷新', async
   const { user, replies, calls } = setup();
   replies.push(biz(me()), { statusCode: 403, data: { code: 'ACCESS_DENIED' } });
   await user.signIn(session);
-  await assert.rejects(user.changeTenant(second.tenant_id), (e) => e.statusCode === 403);
+  await assert.rejects(user.changeTenant(second), (e) => e.statusCode === 403);
   assert.equal(user.tenantId, first.tenant_id);
-  assert.equal(user.token, 'token');
+  assert.equal(user.token, session.access_token);
   assert.equal(calls.length, 2);
+});
+
+test('关闭确认 409 复查原身份后使用新版本，不再次请求 IAM 切企', async () => {
+  const { replies, calls, user } = setup();
+  replies.push(
+    biz(me()),
+    iam(switched),
+    { statusCode: 409, data: { code: 10005, details: { reason: 'ROLE_CONTEXT_CHANGED' } } },
+    biz(nextRole()),
+    biz({ closed: true }),
+    biz(me(second)),
+  );
+  await user.signIn(session);
+  await assert.rejects(user.changeTenant(second));
+  assert.equal(user.can('memo.own.read'), false);
+  await Promise.all([user.confirmTenant(), user.confirmTenant()]);
+  assert.deepEqual(
+    calls.map((c) => c.url.split('/').pop()),
+    ['me', 'switch-tenant', 'close-context', 'me', 'close-context', 'me'],
+  );
+  assert.equal(calls[4].header['X-Context-Version'], '2');
+  assert.equal(user.tenantId, second.tenant_id);
+});
+
+test('仅原会话明确终态撤销视为关闭，令牌过期要求重登，未知 401 不确认', async () => {
+  for (const reason of ['TOKEN_EXPIRED', 'SESSION_REVOKED', 'MEMBERSHIP_REVOKED', 'UNKNOWN']) {
+    const { user, replies, calls, launches } = setup();
+    replies.push(
+      biz(me()),
+      iam(switched),
+      { statusCode: 401, data: { code: 10002, details: { reason } } },
+      biz(me(second)),
+    );
+    await user.signIn(session);
+    if (reason.endsWith('REVOKED')) {
+      await user.changeTenant(second);
+      assert.equal(user.tenantId, second.tenant_id);
+    } else {
+      await assert.rejects(user.changeTenant(second));
+      assert.equal(calls.length, 3);
+      assert.notEqual(user.token, switched.access_token);
+      if (reason === 'TOKEN_EXPIRED') assert.deepEqual(launches, ['/pages/login/index?expired=1']);
+      else assert.equal(user.switching, true);
+    }
+  }
+});
+
+test('登录包和 AT 核对任职与版本，轮换核对四版、本人和 sid', async () => {
+  const { user, replies } = setup();
+  for (const patch of [
+    { membership_version: 2 },
+    { membership_id: id(9) },
+    { client_type: 'WEB' },
+    { sub: id(80) },
+  ]) {
+    replies.push(biz(me()));
+    await assert.rejects(user.signIn({ ...session, access_token: at(first, patch) }));
+    assert.equal(user.isLoggedIn, false);
+  }
+  for (const patch of [
+    { sid: id(99) },
+    { tenant_version: 2 },
+    { account_token_version: 3 },
+    { entitlement_version: 3 },
+  ]) {
+    replies.push(biz(me()), iam({ ...newPair, access_token: at(first, patch) }));
+    await user.signIn(session);
+    await assert.rejects(user.accessToken(session.access_token));
+    assert.equal(user.token, '');
+  }
+});
+
+test('同 AT 切角后迟到的业务成功丢弃，迟到的明确撤销仍清理', async () => {
+  const { user, replies, http } = setup();
+  let success, denied;
+  replies.push(
+    biz(me()),
+    (o) => (success = o.success),
+    (o) => (denied = o.success),
+    biz(nextRole()),
+  );
+  await user.signIn(session);
+  const a = http.get('/a'),
+    b = http.get('/b');
+  await new Promise(setImmediate);
+  await user.selectRole(id(101));
+  success(biz('old'));
+  await assert.rejects(a, /视角/);
+  assert.equal(user.currentRole, id(101));
+  denied({ statusCode: 401, data: { code: 10002, details: { reason: 'SESSION_REVOKED' } } });
+  await assert.rejects(b);
+  assert.equal(user.token, '');
+});
+
+test('凭据轮换后旧 AT 的成功和撤销都不能影响新凭据', async () => {
+  const { user, replies, http } = setup();
+  let success, denied;
+  replies.push(
+    biz(me()),
+    (o) => (success = o.success),
+    (o) => (denied = o.success),
+    iam(newPair),
+    biz(me()),
+  );
+  await user.signIn(session);
+  const a = http.get('/a'),
+    b = http.get('/b');
+  await new Promise(setImmediate);
+  await user.accessToken(session.access_token);
+  success(biz('old'));
+  denied({ statusCode: 401, data: { code: 10002, details: { reason: 'SESSION_REVOKED' } } });
+  await Promise.all([assert.rejects(a), assert.rejects(b)]);
+  assert.equal(user.token, newPair.access_token);
+});
+
+test('读请求刷新后版本改变，禁止在新视角重放。旧版本回包及回显错位均丢弃', async () => {
+  const { user, replies, http, calls } = setup();
+  const version = '9007199254740993';
+  replies.push(
+    biz(me()),
+    { statusCode: 401, data: { code: 10002, details: { reason: 'TOKEN_EXPIRED' } } },
+    iam(newPair),
+    biz({ ...nextRole(), context_version: version }),
+    biz(me()),
+    { ...biz('stale'), header: { 'x-session-ref': 'a'.repeat(64), 'x-context-version': '1' } },
+  );
+  await user.signIn(session);
+  await assert.rejects(http.get('/a'), /视角/);
+  assert.equal(calls.length, 4);
+  await assert.rejects(user.reloadProfile(), /版本/);
+  assert.equal(user.profile.contextVersion, version);
+  await assert.rejects(http.get('/a'), /上下文/);
+  assert.equal(calls.at(-1).header['X-Context-Version'], version);
+});
+
+test('多角色待选与基础准入均为空视角，明确选择后才投影门店，任职标识参与分区', async () => {
+  const { user, replies, calls } = setup();
+  replies.push(
+    biz({ ...noRole(), access: 'AUTHORIZED', roles: me().roles, context_version: '1' }),
+    biz(nextRole()),
+    biz({ ...noRole(), context_version: '3' }),
+  );
+  await user.signIn(session);
+  assert.equal(user.currentRole, undefined);
+  assert.equal(user.stores.length, 0);
+  await user.selectRole(id(101));
+  assert.equal(user.partition, [first.tenant_id, id(3), id(7), id(101), id(202), id(5)].join(':'));
+  await user.reloadProfile();
+  assert.equal(user.partition, '');
+  assert.equal(user.currentRole, undefined);
+  assert.equal(calls.length, 3);
+});
+
+test('关闭成功后离页不采纳迟到目标，回来只重读新档案', async () => {
+  const { user, loginPage, replies, calls, launches } = setup();
+  let finish;
+  replies.push(
+    biz(me()),
+    candidates,
+    iam(switched),
+    biz({ closed: true }),
+    (o) => (finish = o.success),
+    biz(me(second)),
+  );
+  await user.signIn(session);
+  const page = loginPage();
+  await page.open({ switch: '1' });
+  const switching = page.choose(second);
+  await new Promise(setImmediate);
+  page.close();
+  finish(biz(me(second)));
+  await switching;
+  assert.equal(user.switching, true);
+  assert.equal(user.currentRole, undefined);
+  assert.deepEqual(launches, []);
+  await user.confirmTenant();
+  assert.equal(user.tenantId, second.tenant_id);
+  assert.equal(calls.filter((c) => c.url.endsWith('/me/close-context')).length, 1);
+});
+
+test('429 和服务不可用暂停操作并保留身份，重新核验后恢复，不覆盖旧表单头', async () => {
+  for (const statusCode of [429, 503]) {
+    const { user, replies, http, calls } = setup();
+    replies.push(biz(me()), { statusCode }, biz(nextRole()));
+    await user.signIn(session);
+    await assert.rejects(http.get('/example'));
+    assert.equal(user.paused, true);
+    assert.equal(user.can('memo.own.read'), false);
+    assert.equal(user.token, session.access_token);
+    await user.reloadProfile();
+    assert.equal(user.can('memo.own.read'), true);
+    await assert.rejects(http.post('/write', {}, { header: { 'x-context-version': '1' } }), /变更/);
+    assert.equal(calls.length, 3);
+  }
+});
+
+test('新凭据查档被拒后不重放 RT，后续仅复验新 AT', async () => {
+  const { user, replies, calls, cache } = setup();
+  replies.push(biz(me()), iam(newPair), { statusCode: 403 }, biz(nextRole()));
+  await user.signIn(session);
+  await assert.rejects(user.accessToken(session.access_token));
+  assert.equal(user.currentRole, undefined);
+  assert.equal(cache.size, 0);
+  await user.reloadProfile();
+  assert.equal(user.currentRole, id(101));
+  assert.equal(calls.filter((c) => c.url.endsWith('/refresh')).length, 1);
+  assert.equal(calls.at(-1).header.Authorization, 'Bearer ' + newPair.access_token);
+});
+
+test('重登不读取旧会话，重新授予新 grant 不沿用前次分区或门店偏好', async () => {
+  const { user, store, cache, replies } = setup();
+  cache.set('sc_session_v2', { pair: session });
+  const restored = store();
+  restored.hydrate();
+  assert.equal(restored.token, '');
+  assert.equal(cache.has('sc_session_v2'), false);
+  replies.push(biz(me()), biz(me()), biz({ ...me(), context_version: '2', grant_id: id(888) }));
+  await user.signIn(session);
+  await user.selectStore(id(5));
+  const old = user.partition;
+  await user.reloadProfile();
+  assert.notEqual(user.partition, old);
+  assert.equal(user.currentStoreId, id(4));
+  assert.equal(cache.get('sc_session_v3').grantId, id(888));
 });

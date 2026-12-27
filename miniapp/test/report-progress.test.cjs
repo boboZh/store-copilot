@@ -18,7 +18,9 @@ function clock() {
   const { modules, load, user, report } = context;
   const timers = new Map();
   let now = start;
-  user.stores = [{ storeId: 'store', roles: ['SUPERVISOR'] }];
+  user.partition = user.draftScope;
+  user.can = () => true;
+  user.viewEpoch = 1;
   report.summary = async () => ({ count: 0 });
   report.inspection = async () => processing;
   modules.pinia = { defineStore: (_, create) => () => modules.vue.reactive(create()) };
@@ -52,6 +54,11 @@ function clock() {
     }
     now = until;
   }
+  modules.vue.watch(
+    () => queue.receipt,
+    (r) => progress.acceptReceipt(r),
+    { flush: 'sync' },
+  );
   return { ...context, progress, advance, queue };
 }
 
@@ -115,54 +122,11 @@ test('回执先开始跟踪时校正到本批受理时间，已满一分钟的�
   assert.equal(progress.notices[0].state, 'LATER');
 });
 
-test('巡查详情首次读取 403 即撤销已有悬浮提示和轮询', async () => {
-  const { report, progress, advance, failure, load, hooks } = clock();
-  let reads = 0;
-  report.inspection = async () => {
-    reads++;
-    throw failure(403);
-  };
-  progress.begin('record', 'B', start);
-  const page = load('pages/inspections/detail.vue', 'row, error');
-  hooks.load({ id: 'record' });
-  hooks.show();
-  await tick();
-  assert.equal(page.row.value, undefined);
-  assert.ok(page.error.value);
-  assert.equal(progress.notices.length, 0);
-  await advance(70000);
-  assert.equal(reads, 1);
-});
-
-for (const kind of ['memos', 'inspections']) {
-  test(kind + ' 手动重试根据接口返回的新批时间开始计时', async () => {
-    const { open, report, progress } = setup();
-    const starts = [];
-    progress.begin = (...args) => starts.push(args);
-    report.memo = report.inspection = async () => ({
-      id: 'record',
-      ai_status: 'FAILED',
-      cards: [],
-      content_text: '记事',
-    });
-    report.retryInspection = async () => processing;
-    report.retryMemo = async () => ({
-      id: 'record',
-      ai_status: 'PENDING',
-      cards: [],
-      ai_batch_started_at: iso(-30000),
-    });
-    const page = await open(kind);
-    if (kind === 'memos') page.manual.value = false;
-    else page.cancel();
-    await page.retry();
-    assert.deepEqual(starts, [['record', kind === 'memos' ? 'A' : 'B', start - 30000]]);
-  });
-}
-
 test('后台补发已结束的批次直接展示实际状态，不受 60 秒等待期限影响', async () => {
   const { modules, load, user, report } = setup();
-  user.stores = [{ storeId: 'store', roles: ['SUPERVISOR'] }];
+  user.partition = user.draftScope;
+  user.can = () => true;
+  user.viewEpoch = 1;
   modules.pinia = { defineStore: (_, create) => () => modules.vue.reactive(create()) };
   const queue = modules.vue.reactive({ receipt: undefined });
   modules['@/features/voice/queue'] = { useVoiceQueue: () => queue };
@@ -176,6 +140,11 @@ test('后台补发已结束的批次直接展示实际状态，不受 60 秒等�
     },
     clearTimeout() {},
   }).useProgress();
+  modules.vue.watch(
+    () => queue.receipt,
+    (r) => progress.acceptReceipt(r),
+    { flush: 'sync' },
+  );
   for (const aiStatus of ['PENDING_CONFIRM', 'FAILED', 'CONFIRMED']) {
     queue.receipt = {
       scope: user.draftScope,
@@ -238,4 +207,33 @@ test('旧批次终态补发不打断新批，回读失败仍按新批截止', as
   assert.equal(progress.notices[0].state, 'PROCESSING');
   await advance(1);
   assert.deepEqual(events, [null]);
+});
+
+test('接任巡查读权单独可用，切换视角清除摘要和计时器，丢弃迟到摘要', async () => {
+  const { user, report, progress, advance } = clock();
+  const response = Promise.withResolvers();
+  let reads = 0,
+    details = 0;
+  report.summary = () => {
+    reads++;
+    return response.promise;
+  };
+  report.inspection = async () => {
+    details++;
+    return processing;
+  };
+  user.can = (code) => code === 'inspection.received.read';
+  const refreshing = progress.refresh();
+  progress.begin('record', 'B', start);
+  assert.equal(progress.canInspect, true);
+  user.viewEpoch++;
+  user.can = () => false;
+  response.resolve({ count: 9 });
+  await refreshing;
+  await progress.refresh();
+  await advance(5000);
+  assert.equal(reads, 1);
+  assert.equal(details, 0);
+  assert.equal(progress.count, undefined);
+  assert.equal(progress.notices.length, 0);
 });

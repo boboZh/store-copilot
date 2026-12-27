@@ -95,6 +95,7 @@ export function watchIdentity(win: Window, base: string) {
 	}
 	let version = read()
 	let leaving = false
+	let invalidate: (() => void) | undefined
 	let changing = false
 	let expiredDuringChange = false
 	let channel: BroadcastChannel | undefined
@@ -104,6 +105,7 @@ export function watchIdentity(win: Window, base: string) {
 	function reload(target = '') {
 		if (leaving) return
 		leaving = true
+		invalidate?.()
 		win.location.replace(base + target)
 	}
 	function check(notice?: string) {
@@ -174,6 +176,7 @@ export function watchIdentity(win: Window, base: string) {
 			const target = portalLogoutUrl(portal || null)
 			if (target) {
 				leaving = true
+				invalidate?.()
 				win.location.replace(target)
 			} else reload('login?error=portal')
 		})
@@ -189,6 +192,9 @@ export function watchIdentity(win: Window, base: string) {
 		publish('login')
 	}
 	return {
+		onLeave(cb: () => void) {
+			invalidate = cb
+		},
 		check,
 		reload,
 		loginTarget: () => loginTarget(version || ''),

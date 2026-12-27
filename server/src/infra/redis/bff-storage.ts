@@ -36,8 +36,19 @@ export class BffStorage {
     const source = this.key(key);
     return this.execute(() => this.#client.getdel(source));
   }
-  del(key: string) {
+  del(key: string, expected?: string) {
     const source = this.key(key);
+    if (expected !== undefined) {
+      return this.execute(() =>
+        this.#client.eval(
+          `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+         return redis.call('DEL', KEYS[1])`,
+          1,
+          source,
+          expected,
+        ),
+      );
+    }
     return this.execute(() => this.#client.del(source));
   }
 

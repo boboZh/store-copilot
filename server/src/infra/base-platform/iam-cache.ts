@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { clearSocketTimeoutOnClose } from '../redis/socket-timeout';
+import { parseWire } from './wire';
 import { AuthStateQuery } from './base-platform.client';
 
 @Injectable()
@@ -29,18 +30,24 @@ export class IamCache implements OnModuleDestroy {
     });
   }
 
-  async read({ accountId, tenantId, productCode, sid }: AuthStateQuery): Promise<unknown[]> {
+  async read({
+    accountId,
+    tenantId,
+    membershipId,
+    productCode,
+    sid,
+  }: AuthStateQuery): Promise<unknown[]> {
     if (!this.client) return [];
     const values = await this.client.mget(
       'iam:account:ver:' + accountId,
       'iam:tenant:' + tenantId,
-      'iam:membership:' + accountId + ':' + tenantId,
+      'iam:membership:' + accountId + ':' + tenantId + ':' + membershipId,
       'iam:entitlement:' + tenantId + ':' + productCode,
       'iam:session:state:' + sid,
     );
     return values.map((raw) => {
       try {
-        return raw ? JSON.parse(raw) : null;
+        return raw ? parseWire(raw) : null;
       } catch {
         return null;
       }

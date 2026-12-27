@@ -1,5 +1,6 @@
 // 旧版逐键保存的令牌没有校验过 /me，升级时不能用它恢复用户视角。
 const legacyKeys = [
+  'sc_session_v2',
   'sc_draft_scope',
   'sc_refresh_token',
   'sc_expires_at',
@@ -8,7 +9,7 @@ const legacyKeys = [
   'sc_current_store_id',
   'sc_user_profile',
 ];
-const sessionKey = 'sc_session_v2';
+const sessionKey = 'sc_session_v3';
 
 export function readSession<T>(): T | null {
   for (const key of legacyKeys) {

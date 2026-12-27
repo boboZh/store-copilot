@@ -1,18 +1,13 @@
 <template>
   <view v-if="notice" class="space">
-    <navigator
-      class="bar"
-      :class="{ ready: notice.state === 'PENDING_CONFIRM' }"
-      :url="detailUrl('B', notice.id)"
-    >
-      <text>{{ labels[notice.state] }}</text><text>查看 ›</text>
-    </navigator>
+    <view class="bar" :class="{ ready: notice.state === 'PENDING_CONFIRM' }">
+      <text>{{ labels[notice.state] }}</text>
+    </view>
   </view>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useProgress } from '@/pages/report/progress';
-import { detailUrl } from '@/pages/report/model';
 const props = defineProps<{ exclude?: string }>();
 const progress = useProgress();
 const notice = computed(

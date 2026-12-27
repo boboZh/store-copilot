@@ -1,24 +1,14 @@
 <template>
   <view class="tasks">
     <view class="row">
-      <view v-if="user.isSupervisor" class="choices">
+      <view v-if="attention" class="choices">
         <button class="chip" :class="{ selected: !following }" @tap="select(false)">
           需我处理
         </button>
         <button class="chip" :class="{ selected: following }" @tap="select(true)">跟进中</button>
       </view>
       <text v-else class="heading">我的待办</text>
-      <navigator class="link" open-type="switchTab" url="/pages/todo/index">查看待办 ›</navigator>
     </view>
-    <navigator
-      v-if="user.isSupervisor && !following"
-      class="pending row"
-      url="/pages/inspections/index?pending=1"
-    >
-      <text>待确认巡查</text>
-      <text v-if="progress.count" class="count">{{ progress.count }}</text>
-      <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
-    </navigator>
     <TaskList
       :rows="rows"
       :busy="busy"
@@ -31,16 +21,16 @@
   </view>
 </template>
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { useUserStore } from '@/stores';
 import { fetchActions } from '@/api/actions';
 import type { Action } from '@/api/report';
-import { useProgress } from '../report/progress';
+
 import { denied, message } from '../report/model';
 import { useClock } from '../todo/presentation';
 import TaskList from '../todo/TaskList.vue';
 const user = useUserStore();
-const progress = useProgress();
+const attention = computed(() => user.can('action.attention.read'));
 const following = ref(false);
 const rows = shallowRef<Action[]>([]);
 const next = ref<string | null>(null);
@@ -56,6 +46,7 @@ function select(value: boolean) {
   void load();
 }
 async function load(more = false) {
+  if (!attention.value && !user.can('action.read')) return;
   if (more && (!next.value || busy.value)) return;
   const request = ++revision;
   if (!more) {
@@ -64,19 +55,19 @@ async function load(more = false) {
   }
   busy.value = true;
   error.value = '';
-  const view = user.isSupervisor ? (following.value ? 'FOLLOWING' : 'ATTENTION') : 'MINE';
+  const view = attention.value ? (following.value ? 'FOLLOWING' : 'ATTENTION') : 'MINE';
   try {
     const result = await fetchActions(
       view,
       undefined,
       next.value ?? undefined,
-      user.isSupervisor ? 10 : 3,
+      attention.value ? 10 : 3,
     );
     if (request !== revision) return;
     rows.value = [
       ...new Map([...rows.value, ...result.items].map((row) => [row.id, row])).values(),
     ];
-    next.value = user.isSupervisor ? result.next_cursor : null;
+    next.value = attention.value ? result.next_cursor : null;
   } catch (e) {
     if (request !== revision) return;
     if (denied(e)) {
