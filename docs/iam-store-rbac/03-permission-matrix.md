@@ -1,6 +1,6 @@
 # 操作权限与预置角色矩阵
 
-M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store 目录和种子**唯一取值表**。依据 [最新裁决](../open-questions.md)、[R1–R10](../store-rbac-requirements.md)、[工作项](../product-admin-changes.md)、[历史契约](../contracts/README.md) 和当前文件。读取 [业务规则](06-business-flow-design.md) 时仍须执行本表的操作与范围约束。
+2026-12-28 已确认单条转派调整，运行目录待升级。这里是 Store 目录和种子**唯一取值表**。依据 [最新裁决](../open-questions.md)、[R1–R10](../store-rbac-requirements.md)、[工作项](../product-admin-changes.md)、[历史契约](../contracts/README.md) 和当前文件。读取 [业务规则](06-business-flow-design.md) 时仍须执行本表的操作与范围约束。
 
 ## 如何读表
 
@@ -11,9 +11,21 @@ M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store �
 
 **入库规则。** clients 中 Web 记 WEB，小程序记 WECHAT_MINI，后端资格记 SERVER。下表的“Web 选人”是后台触发的后端接任资格，只记 SERVER，不给候选人 Web 操作或入口。微信订阅和微信投递均不新增独立权限。范围列是实际校验要求。对应 02 的 scope_kind，T 记 TENANT，D 记 DELEGATED，R 和 R/T 记 REGION（顶级创建特殊检查），S+R 及带 M 的记 RESOURCE。纯 S 中，门店管理、memo.create、memo.handover.assign、inspection.create、inspection.target.eligible 和 loss.alert.read 记 STORE，其余需解引用具体对象的操作记 RESOURCE，列表在同样范围内查询。delegation.update 的 configurable=false，其他操作可配置，专属流程边界仍固定。
 
+## 单条转派目标矩阵
+
+按 [R6](../store-rbac-requirements.md#单条转派执行人) 替换下方版本 2 的两条转派记录，其他权限行不变。目标目录共 **83 项、163 条内置关联**。按表头顺序仍为 38、17、17、24、41、26 项。转派只配置下列一项。
+
+| 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 同一生效角色有 action.read，当前执行人或复核人，仅 TODO。提报 SOP 另须 sop.read 和全部来源店 | — | — | — | — | ✓ | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | R6、F5、S4 |
+
+- 删除 `action.received.transfer`，不再检查同单同店 REVIEWER 交接凭证。自定义角色和委派范围中的旧码不自动换授。已有 `action.transfer` 按新规执行。[升级要求](02-database-design.md#单条转派目录升级)保留历史日志。
+- 转派权不赋予接单、复核、延期或池读权。预置执行总监没有执行资格和 `sop.read`，不能仅凭转派权接单或转派提报建议。店长可通过自定义角色获得权限。候选按 [F1、F5](06-business-flow-design.md) 复验，排除当前执行人，合格复核人可自留，执行人也可主动转给合格复核人。
+- 以下种子表仍供[版本 2 生成器](../../server/prisma/generate-catalog.mjs)复现现有基线。实施时须同步升级生成器与目录，不能用旧版两行判断目标权限。
+
 ## 种子表
 
-WX-03 目标共 84 项，按表头角色顺序分别配置 38、17、17、24、41、26 项，共 163 条内置关联。下方原版三项微信接收资格仅供升级核对，随目录迁移移出种子来源。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
+版本 2（WX-03）生成基线共 84 项，按表头角色顺序分别配置 38、17、17、24、41、26 项，共 163 条内置关联。下方原版三项微信接收资格仅供升级核对，随目录迁移移出种子来源。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
 
 ### 组织与区域
 
@@ -154,10 +166,12 @@ WX-03 目标共 84 项，按表头角色顺序分别配置 38、17、17、24、4
 
 ### 转派与延期
 
+> 下面两条转派记录仅供版本 2 生成与迁移核对，已由[单条转派目标矩阵](#单条转派目标矩阵)替代。延期行继续有效。
+
 | 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 当前复核人，未闭环，排除原执行人，原因和版本必填 | — | — | — | — | ✓ | — | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
-| `action.received.transfer` | 接任后转派执行职责 | 转派与延期 | 小程序 | S/M | 同转派限制，并须有本单REVIEWER交接给本人的凭证 | — | — | — | — | — | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
+| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 仅版本 2 历史条件，当前复核人且未闭环。新规则见上方目标矩阵 | — | — | — | — | ✓ | — | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
+| `action.received.transfer` | 接任后转派执行职责 | 转派与延期 | 小程序 | S/M | 仅版本 2 历史条件，须本单复核接任凭证。升级时删除此项 | — | — | — | — | — | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
 | `action.defer` | 延期 | 转派与延期 | 小程序 | S | 当前复核人，未闭环且非SOP，保留首次期限 | — | — | — | ✓ | ✓ | ✓ | `POST /actions/{id}/defer` | actions/responsibility、C0.1.18 |
 
 ### 交接接收资格
@@ -211,7 +225,7 @@ WX-03 目标共 84 项，按表头角色顺序分别配置 38、17、17、24、4
 
 1. A 轨 `StoreAccessService.requireStore('A')` 与 `memos.service` 原来允许五类有效门店人员提交，含执行总监和有管辖的督导。作者转单限三类卡。交班可见和确认只保留原三类，所有人可在提交时指定合格接收人，指定并不开放交班卡。兼职与店员原能力相同，保留两个定义。管理类记事与报损统计分开。
 2. 任务执行资格按原巡查候选和单条转派四类，复核资格由原可实际获得职责的路径反推。店长曾可在记事转单时自留复核，故保留整改和筹备复核，未凭通用验收函数放开兼职与店员的复核候选。督导可复核全部类型。执行总监原可接任复核、处理接手巡查和下一轮计划，但无执行资格。R4–R6 取代仅店长或首位督导作为记事默认人，统一同类型资格。转派和批量交接的限制分别保留。通过和打回共享同一复核权，分别校验提交状态、内容和写日志，不能由提交权推导。
-3. `inspection.received.read` 和 `action.received.transfer` 是附接任证明的窄权限。编辑、剔除、确认都必须先满足对应巡查读取条件。若自定义角色只有窄权限，角色重命名、获得编辑权限或曾经提交均不能替代接任证明。
+3. `inspection.received.read` 仍须有巡查接任证明。编辑、剔除、确认都必须先满足对应巡查读取条件。角色重命名、获得编辑权限或曾经提交均不能替代接任证明。该限制与待办单条转派无关。
 4. 依据不足的候选能力不进入种子：历史计划的备忘卡编辑与剔除未形成有效路由，执行总监全局看板、月度履职报表和外部系统写入在未来版本范围，不能凭此赋权。巡查直接产生的单店 SOP 可由总监接任复核职责，旧池的评审入口仅管辖督导具备，保留该差异，未给总监增加池可见权或导出权。处置见 F7。OQ-11 已确定后台直发，不设独立微信接收权限，业务资格不能代替用户同意。
 5. 目录种子按每行编码、范围、适用端、用途与角色向量逐项快照比对。对每行构造同权限异名副本、同名无权角色、跨店及状态不符四种样本。对必需组合只去掉其中一项，断言拒绝或隐藏相应字段。HTTP 覆盖以 [OpenAPI](../contracts/openapi.yaml) 原 70 个操作逐项登记，再追加上述非 OpenAPI 路由及目标新增端点，核对所有 Controller、直接 Fastify 与 Worker 路径，禁止从前端按钮反推服务端授权。
 

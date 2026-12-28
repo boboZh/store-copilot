@@ -1,6 +1,6 @@
 # 07　Store 业务 API 目标差量
 
-M0 设计与工单 26 增量，已发布范围以[业务契约](../contracts/openapi.yaml)为准。跨系统只引用 [C01–C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md)。这里定义产品内字段及接口，具体业务前置见 [03](03-permission-matrix.md)、[06](06-business-flow-design.md)。未提及的响应封装、读写字段和状态沿用原契约。统一根路径 `/api/v1`。
+M0 设计、工单 26 与单条转派增量。目标接口见[业务契约](../contracts/openapi.yaml)，实施进度见[开发进度](../../roadmap.md)。跨系统只引用 [C01–C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md)。这里定义产品内字段及接口，具体业务前置见 [03](03-permission-matrix.md)、[06](06-business-flow-design.md)。未提及的响应封装、读写字段和状态沿用原契约。统一根路径 `/api/v1`。
 
 ## S1　通则
 
@@ -79,7 +79,20 @@ M0 设计与工单 26 增量，已发布范围以[业务契约](../contracts/ope
 | action.plan.create | null，POST /actions | 保留 client_msg_id、门店、计划、复盘日、显式 assignee_membership_id 与 reviewer_membership_id，后者必须匹配当前复盘人且按服务端身份写入，不传原单 ID |
 | sop.promote | 单条来源 ID，高频为 null，POST /sop/promote | 保留来源、标签、版本与原参数，服务端锁定本次全量来源快照，提报者兼两责 |
 
-其余任务输入沿用原状态机，转派必传 assignee_membership_id、content_text 与 revision 的十进制 version。单条任务、巡查、记事卡返回 `allowed_operations:S[]` 表示当前可用操作，canDefer、canAck、canConvertToAction 等现有派生字段与其同源。仍须在业务事务重查实际责任、证据、版本与状态。
+其余任务输入沿用原状态机。单条任务、巡查、记事卡返回 `allowed_operations:S[]` 表示当前可用操作，canDefer、canAck、canConvertToAction 等现有派生字段与其同源。仍须在业务事务重查实际责任、证据、版本与状态。
+
+### 单条转派接口
+
+已确认的目标契约，路径省略 `/api/v1`。预览、提交和列表及详情中的 `allowed_operations` 统一执行 [F5](06-business-flow-design.md#单条转派)。仅在四类任务为 TODO、当前任职为执行人或复核人、当前同一角色有 `action.read` 与 `action.transfer` 且覆盖完整范围时返回转派操作码 `action.transfer`。提报 SOP 无论门店数均另验 `sop.read` 及全部来源。创建人读权不授予改派权。
+
+| 接口 | 请求与结果 |
+|---|---|
+| GET /actions/{id}/transfer-options | 返回 `{current_assignee, assignees, version}`，人员为 `{membership_id, name}`。按 F1 执行资格筛选，排除当前执行人，允许合格复核人接单。无人可选时返回空数组 |
+| POST /actions/{id}/transfer | 明确确认后只传 `assignee_membership_id`、非空白原因 `content_text`、预览中任务 revision 的十进制字符串 `version`。禁止转为 JS Number，不使用新建确认码或整批交接令牌。事务内复验并写 ASSIGNEE 类型的 TRANSFER 日志 |
+
+成功返回最新可读 `Action`，失去详情读权或写后读取失败时返回 S1 最小回执 `{receipt_only:true, committed:true, ids:[id]}`。两种均代表已提交。仍为创建人可能读回完整详情，最小回执本身不能证明失权。按[页面规则](../work-handover.md#小程序单条转派与延期)刷新，不自动重发。
+
+缺权限、越界、仅历史参与或来源校验失败拒绝访问（403）。状态、任务版本或人选冲突返回 409，刷新并重新预览确认。会话或授权版本变化按 S1 先恢复上下文。无法核验授权状态返回 503。结果不明时禁止将回读 403 或列表缺项作为成功或失败的凭据。
 
 ## S5　工作交接与办理离职
 

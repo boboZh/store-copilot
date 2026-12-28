@@ -1,6 +1,6 @@
 # 业务流程、责任人和异步处理设计
 
-M0 目标稿，未实施。对应 SC-03/04、SC-08–SC-14、SC-17–SC-22、SC-25–SC-28。采用 [R1–R10 及 AC01–AC38](../store-rbac-requirements.md)、[最新裁决](../open-questions.md) 和未被替代的 [0.1.21 及以下业务约束](../contracts/README.md)。[权限矩阵](03-permission-matrix.md)负责种子，本页说明组合条件。[目标数据模型](02-database-design.md)、[统一鉴权服务](04-authorization-design.md)、[会话](05-session-design.md)、[API](07-api-design.md) 共同约束以下流程。文中接口省略 `/api/v1`。
+M0 目标稿，未实施。对应 SC-03/04、SC-08–SC-14、SC-17–SC-22、SC-25–SC-28。采用 [R1–R10 及 AC01–AC44](../store-rbac-requirements.md)、[最新裁决](../open-questions.md) 和未被替代的 [0.1.21 及以下业务约束](../contracts/README.md)。[权限矩阵](03-permission-matrix.md)负责种子，本页说明组合条件。[目标数据模型](02-database-design.md)、[统一鉴权服务](04-authorization-design.md)、[会话](05-session-design.md)、[API](07-api-design.md) 共同约束以下流程。文中接口省略 `/api/v1`。
 
 ## F1　责任、候选和两项门店配置
 
@@ -120,7 +120,7 @@ sequenceDiagram
 
 ## F5　待办、验收、计划与转派
 
-按 [action-page](../../server/src/modules/actions/action-page.ts)、[verification](../../server/src/modules/actions/verification.ts)、[responsibility](../../server/src/modules/actions/responsibility.ts) 及旧 M3-S02–S04 裁决。GET /actions/{id} 当前注册在 memos.controller，不能只改 actions.controller。小程序 Todo 详情、NextPlan、ProgressEditor、VerificationEditor、ResponsibilityEditor 同步改按关系与服务端能力字段显示。
+按 [action-page](../../server/src/modules/actions/action-page.ts)、[verification](../../server/src/modules/actions/verification.ts)、[responsibility-changes](../../server/src/modules/actions/responsibility-changes.ts) 及旧 M3-S02–S04 裁决。列表、详情、预览和提交均由 [actions.controller](../../server/src/modules/actions/actions.controller.ts) 提供。小程序 Todo 详情、NextPlan、ProgressEditor、VerificationEditor、ResponsibilityEditor 同步改按关系与服务端能力字段显示。
 
 **可见性。** MINE 限本次执行或复核人的未结任务。详情与日志还允许本次创建人，历史姓名不授予参与权。ATTENTION、FOLLOWING 要求额外能力，仍有本人条件且不含 SOP。前者含本人待复核整改或筹备，以及明日零点前到期事项。后者限 TODO 且无期限或明日及之后到期。额外的巡查红点取巡查汇总。各列表先按租户、授权门店、参与关系、多来源和业务筛选，再按食安红线、已打回、截止升序（无期限最后）、ID 分页。超期仅在未闭环且当前期限严格早于当前时间时计算。标签、日志、证据和通知同样不得绕过 F7。
 
@@ -133,11 +133,18 @@ sequenceDiagram
 | 行动计划进展 | 未闭环，实际执行人或复核人，有进展权和相应职责资格，文字或语音转文字不能为空 | 追加 PROGRESS，不变责任和状态 |
 | 计划复盘 | 北京时间到复盘日或之后，当前复核人，结论必填 | DONE 记 PROGRESS 和 REVIEW_COMPLETE，或按下一行延期 |
 | 延期 | 非 SOP 的三种未闭环任务，当前复核人，新期限更晚。红线必填原因。复盘日及以后还要分别填写结论和原因，之前不得传结论 | 改 deadline_at，保留 original_deadline_at，次数加一，记 DEFER 及前后日期 |
-| 单条转派 | 未闭环、当前复核关系且有转派权。窄权还需同单同店 REVIEWER 交接到本关系的 TRANSFER。必填接收人、原因和任务版本，用户核对后确认 | 仅改执行关系及快照，记 TRANSFER、ASSIGNEE、前后人员和原版本 |
+| 单条转派 | 四类任务仅 TODO，当前执行人或复核人。同一生效角色有 action.read、action.transfer 及完整范围，提报 SOP 另验 sop.read。接收人、原因和版本必填，核对后确认 | 只变更执行人职责组，记 TRANSFER、ASSIGNEE、前后人员、操作人、原因和原版本 |
 
 - 仅合规整改同人兼任须分两次有权提交与验收，不能走直接完成。分别审计，免发本人待验收和打回。保留 MVP 最新结果验收，不新设 submission_id。提交时重读当前职责及状态，用 revision、原状态、人员和类型条件更新。应用端回执不明先回读，禁止自动重发。原决策中同一上下文旧请求跨轮的限制仍存在，角色旧版本请求另由 05 强制拒绝。仅整改 TODO 且最新提交、通过、打回三类日志中最后为 REJECT 时 is_rejected=true，延期和转派不清除。筹备按日志展示。
 - 下一轮先完成旧计划，再打开独立新建表单。允许取消，旧单不回滚。可预填同店标题、内容、分类、标签、关键词和风险，不复制旧图、责任人、延期、日志、复盘日。GET /stores/{id}/action-plan-options 查询 F1 的执行候选，不排除上轮执行人，不读门店两项默认值。新方案 R6 要显式选择，不按历史唯一店长推导。查询及提交均检查该关系是本店计划复核人（含刚完成计划）且新单本人创建、本人复核（reviewer_membership_id 必须是本人），可选合格的自己执行。MANUAL、空 source_id，首次期限等于新复盘日。不新增原计划 ID、同内容限制或独立门店开单入口。
-- 转派选项和写入使用同一授权函数，排除当前执行关系，允许有资格的复核人自留。与整批交接区分，不要求 PC 接任资格。GET /actions/{id}/transfer-options 返回 version 字段（revision 的十进制字符串），POST /actions/{id}/transfer 按原样比较，禁止转 JS Number。换人后保留状态、原始期限、打回标志、前后证据。详情的可转派、canDefer 等按当前职责派生，不能根据创建人或门店默认人放行。
+
+### 单条转派
+
+1. [R6](../store-rbac-requirements.md#单条转派执行人) 的四项准入条件统一用于列表与详情的 `allowed_operations`、预览和写入。按当前任职比较执行人、复核人，不能复用包含创建人的详情参与条件。移除转派专用的接任凭证查询，不改变巡查接任或 PC 交接。门店默认人、岗位和历史日志均不授予转派权。
+2. 转派单独判定 `TODO`，保留其他流程的未闭环判断。整改、筹备待验收或待复核时先打回再转派。已有进展或已到复盘日的计划仍按实际状态判断。延期仍限有 `action.defer` 的当前复核人及未结非 SOP 任务。各类复核继续分别校验 `action.rectify.review`、`action.prep.review`、`action.plan.review`、`sop.review` 和相应业务条件。
+3. 按 F1 的执行资格筛选并按任职去重，排除当前执行人，不要求 PC 接任资格。允许执行人转给合格复核人及复核人自留。可连续或反向转派，每次独立检查。按 F7 校验来源及关联，提报 SOP 即使单店也要求双方各以单个角色满足池读权和完整范围，巡查直接建议沿用单店规则。
+4. 按 [S4](07-api-design.md#单条转派接口) 核验预览版本。锁内重查权限、状态、职责、来源和候选，以原版本、状态、类型、双方任职和门店作条件更新。执行人的任职、账号、姓名快照一起更新，版本递增，日志同事务写入，任一步失败整体回滚。保留复核人、当前及原始期限、延期次数、进展、证据、打回标记及巡查卡首次派单快照。
+5. 新执行人按权限在个人待办可见。按[小程序规则](../work-handover.md#小程序单条转派与延期)处理回执与列表刷新。转派不触发订阅申请、首次派单或新增通知，旧事件不改投，后续到期与超期扫描按最新职责复核。
 
 ## F6　普通交接、正常离职和异常补交接
 

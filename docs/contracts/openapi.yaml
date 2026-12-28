@@ -3239,7 +3239,12 @@ paths:
     get:
       operationId: getActionsIdTransferOptions
       summary: 按当前待办预览单条转派
-      description: 当前复核任职有转派权限，窄权限还需要本单同店复核接任凭证。按任务类型和全部来源店核人，排除现执行人，合格复核人可自留。
+      description: >-
+        合规整改、新店筹备、经营行动计划、SOP 优化建议仅 TODO 可转派。当前任职须为当前执行人或当前复核人，
+        同一生效角色具备 action.read、action.transfer 并覆盖任务全部门店。仅创建人无权，不要求复核交接凭证。
+        巡查直接生成且无快照的 SOP 按单店处理。提报 SOP 即使单店也须核实全部来源及关联，
+        操作人和候选各以单个有效角色覆盖主店及全部来源店并具备 sop.read。
+        接收人须有该类执行资格，排除当前执行人。允许合格复核人自留或由执行人转给合格复核人。
       parameters:
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
         - {$ref: '#/components/parameters/SessionRef'}
@@ -3271,7 +3276,13 @@ paths:
     post:
       operationId: postActionsIdTransfer
       summary: 单条转派执行人
-      description: 确认后原样提交本待办预览版本与非空原因。门店锁内复验当前复核人权限、接收资格与任务版本。冲突返回 409，须刷新后重新确认。只改变执行人及姓名快照，保留复核人、状态、打回标记和证据，记录 TRANSFER。
+      description: >-
+        与 transfer-options 和 allowed_operations 采用同一准入条件。仅 TODO 的当前执行人或复核人可操作，
+        同一生效角色须具备 action.read、action.transfer 及完整范围，提报 SOP 另验 sop.read 和全部来源。
+        每次确认后提交接收任职、非空白原因和预览版本，锁内复验权限、来源、当前职责、状态、接收资格与版本。
+        越权返回 403，状态、版本或人选冲突返回 409，刷新后重新确认。
+        仅更新执行人任职、账号和姓名快照，递增任务版本并原子记录 TRANSFER（ASSIGNEE、前后执行人、操作人、原因和原版本）。
+        保留复核人、状态、期限、延期次数、进展、打回标记和证据。允许再次转派，不新增通知。
       parameters:
         - in: path
           name: id
@@ -3311,7 +3322,9 @@ paths:
           headers:
             X-Session-Ref: {required: true, schema: {type: string}}
             X-Context-Version: {required: true, schema: {type: string}}
-          description: 成功
+          description: >-
+            已转派。返回最新可读 Action，转出后仍为创建人也可能读回详情。
+            失去详情读权或提交后无法读回时返回 CommittedReceipt，ids 含本次任务 ID。两种结果均已提交，禁止重发。
           content:
             application/json:
               schema:
@@ -5443,7 +5456,11 @@ components:
           items:
             type: string
             minLength: 1
-        allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
+        allowed_operations:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+          description: 列表与详情统一按当前职责和权限派生。单条转派只返回 action.transfer，准入与 transfer-options 一致，不影响独立的延期和复核权限。
         canDefer:
           type: boolean
           readOnly: true
