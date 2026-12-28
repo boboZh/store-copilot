@@ -6,7 +6,7 @@ import { localCandidates, taskDuties } from '../permissions/eligibility';
 
 // Persist events with the source transaction. Delivery performs its own live checks.
 export async function dispatchEvent(tx: Models, action: ActionItem, config?: ConfigService) {
-  await dispatchEvents(tx, [action], config);
+  return dispatchEvents(tx, [action], config);
 }
 
 export async function dispatchEvents(
@@ -61,14 +61,17 @@ export async function dispatchEvents(
     'FOOD_SAFETY_DISPATCH',
     [...wechatActions].map((a) => a.assigneeMembershipId),
   );
+  const ids: string[] = [];
   for (const action of dispatches) {
-    await persistDispatch(
+    const id = await persistDispatch(
       tx,
       action,
       inAppActions.has(action),
       wechatActions.has(action) ? origin(action.assigneeMembershipId) : undefined,
     );
+    if (id) ids.push(id);
   }
+  return ids;
 }
 
 async function persistDispatch(
@@ -92,8 +95,11 @@ async function persistDispatch(
     await tx.notificationLog.create({
       data: { ...data, channel: 'IN_APP', sendStatus: 'SENT', sentAt: action.createdAt },
     });
-  if (wechat)
-    await tx.notificationLog.create({
+  if (wechat) {
+    const event = await tx.notificationLog.create({
       data: { ...data, channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING', ...wechat },
+      select: { id: true },
     });
+    if (wechat.deliverySource === 'REAL') return event.id;
+  }
 }

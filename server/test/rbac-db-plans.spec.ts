@@ -1,3 +1,5 @@
+import { DispatchPublisher } from '../src/modules/notifications/notification-queue';
+import { subscriptions } from './subscription-fixture';
 import { randomUUID } from 'node:crypto';
 import { managementApp } from './management-fixture';
 import { tasks } from './action-fixture';
@@ -262,4 +264,63 @@ it('transfer never merges store coverage across roles for a promoted SOP', async
   expect((await transfer()).statusCode).toBe(409);
   people.get(f.other.membershipId)!.membershipStatus = 'ACTIVE';
   expect((await transfer()).statusCode).toBe(200);
+});
+
+it('publishes a redline action plan only after commit and never on replay', async () => {
+  const f = await setup();
+  await f.add({ actionType: 'ACTION_PLAN' });
+  await f.hold(f.selected, [f.west], f.other.membershipId);
+  const { items } = subscriptions(http, f.actor);
+  const item = items.find((i) => i.scene === 'FOOD_SAFETY_DISPATCH')!;
+  await raw.wechatSubscriptionPreference.create({
+    data: {
+      tenantId: f.tenantId,
+      membershipId: f.other.membershipId,
+      clientId: item.client_id,
+      appId: item.app_id,
+      scene: 'FOOD_SAFETY_DISPATCH',
+      templateId: item.template_id,
+      sequence: 1n,
+      bindingId: randomUUID(),
+      status: 'ALLOWED',
+    },
+  });
+  const payload = {
+    ...planPayload(f),
+    risk_level: 'FOOD_SAFETY_REDLINE',
+    assignee_membership_id: f.other.membershipId,
+  };
+  const published: string[] = [];
+  const publisher = jest
+    .spyOn(http.app.get(DispatchPublisher), 'publish')
+    .mockImplementation(async (ids) => {
+      // Read via an independent connection, outside the writer's transaction.
+      const rows = await raw.notificationLog.findMany({
+        where: {
+          tenantId: f.tenantId,
+          id: { in: ids },
+          deliverySource: 'REAL',
+          sendStatus: 'PENDING',
+        },
+      });
+      published.push(...rows.map((row) => row.bizId));
+    });
+  try {
+    const preview = await http.call(f.actor, 'POST', '/confirmations', {
+      operation: 'action.plan.create',
+      source_id: null,
+      payload,
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(publisher).not.toHaveBeenCalled();
+    const commit = () =>
+      f.call('', { ...payload, confirmation_id: preview.json().data.confirmation_id });
+    const created = await commit();
+    expect(created.statusCode).toBe(200);
+    expect((await commit()).statusCode).toBe(200);
+    expect(publisher).toHaveBeenCalledTimes(1);
+    expect(published).toEqual([created.json().data.id]);
+  } finally {
+    publisher.mockRestore();
+  }
 });

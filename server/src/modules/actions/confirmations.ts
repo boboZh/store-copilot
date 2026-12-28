@@ -1,3 +1,4 @@
+import { DispatchPublisher } from '../notifications/notification-queue';
 import { writeWithConsent } from '../notifications/scenes';
 import {
   Body,
@@ -58,7 +59,11 @@ export type Draft = {
   items: ProposedTask[];
   related?: string[];
   validate?: (check: PeopleCheck) => Promise<void>;
-  write: (responsibilities: Responsibility[], check: PeopleCheck) => Promise<string[]>;
+  write: (
+    responsibilities: Responsibility[],
+    check: PeopleCheck,
+    dispatches: string[],
+  ) => Promise<string[]>;
 };
 export type CreationAdapter = {
   // Must also work on a committed source. No mutation or new-recipient checks on replay.
@@ -119,6 +124,7 @@ export class Confirmations {
     private readonly redis: RedisService,
     private readonly auth: AuthorizationService,
     private readonly people: VerifiedPeople,
+    private readonly publisher: DispatchPublisher,
   ) {}
   register(operation: Creation, factory: Factory) {
     if (this.sources.has(operation)) throw new Error('重复的确认来源');
@@ -318,9 +324,12 @@ export class Confirmations {
               preview.expires * 1000 <= Date.now())
           )
             staleConfirmation();
-          const ids = await draft.write(roles, initial.check);
+          // Collect only this transaction's events. A consent conflict may
+          // roll the attempt back and build a fresh draft.
+          const dispatches: string[] = [];
+          const ids = await draft.write(roles, initial.check, dispatches);
           if (ids.length !== roles.length || new Set(ids).size !== ids.length) staleConfirmation();
-          if (archive) return ids;
+          if (archive) return { ids, dispatches };
           const creator = roles[0];
           await tx.systemAuditLog.create({
             data: {
@@ -346,13 +355,14 @@ export class Confirmations {
               },
             },
           });
-          return ids;
+          return { ids, dispatches };
         },
         { isolationLevel: 'Serializable', timeout: 15000 },
       );
+      if (result.dispatches.length) await this.publisher.publish(result.dispatches);
       // A committed receipt is authoritative even if Redis cleanup fails.
       if (!archive) await this.redis.del(key(id)).catch(() => undefined);
-      return result;
+      return result.ids;
     } catch (error) {
       const winner = await replay().catch((failure: unknown) => {
         if (

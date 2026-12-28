@@ -74,10 +74,17 @@ export class WechatIam {
         this.target.clientId !== this.config.get('IAM_MINI_CLIENT_ID')
       )
         invalid();
-      const response = await internalRequest(this.config, path, {
-        client_id: this.target.clientId,
-        ...fields,
-      });
+      const timeoutKey =
+        operation === 'WECHAT_TOKEN' ? 'WECHAT_TOKEN_TIMEOUT_MS' : 'WECHAT_RECIPIENT_TIMEOUT_MS';
+      const response = await internalRequest(
+        this.config,
+        path,
+        {
+          client_id: this.target.clientId,
+          ...fields,
+        },
+        Number(this.config.get(timeoutKey, 3000)),
+      );
       if (response.status === 200) return decode(response.data);
       const error = failure.safeParse(response.data);
       if (error.success) {

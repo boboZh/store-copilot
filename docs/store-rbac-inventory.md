@@ -55,7 +55,7 @@ Java 路径相对 `server/src/main/java/com/iam/`。实现时同步 IAM 对外�
 | memos/memos.service、memo-writer、memo-reader、memo-actions、memo-people | 交班候选与回执按三种门店角色；转待办按店长和督导选人；操作人姓名取绑定。列表、详情及可转标记共用可见范围 | SC-09/11 分离交班、可见性、转待办权限和责任人；提交复验 |
 | inspections/inspections.service、inspection-access、inspection-reader、inspection-editor、inspection-writer、inspection-confirmation | 管辖督导发起、重试；执行总监涉及接手凭证。店员、兼职、店长作为评价对象，执行候选再加督导。列表、汇总、编辑、确认、落库均受影响 | SC-09/11 拆开创建、查看、接手、编辑、确认、重试。保留负责人和交接条件，独立校验可被评价资格，不从执行权限推导 |
 | files/files.service、voice/voice-gateway；../infra/prisma/prisma.service | 巡查附件复用督导范围和总监绑定，语音握手按 A/B 轨查门店。报表 SQL 重复记事分类、巡查范围与转交判断 | SC-11/12 查询、详情、媒体和语音用相同资源范围，避免列表过滤与直链不一致 |
-| actions/action-page、action-reader、actions.service、action-plan、verification、responsibility | 我的与关注视图区分门店范围。创建、执行与复核从绑定取操作人。转派限当前复核人，再区分管辖督导和有接手记录的总监。延期、状态转换另有限制 | SC-11 按操作和目标授权；保留任务归属、状态、版本及接手校验，不能用角色权限跳过流程 |
+| actions/action-page、action-reader、actions.service、action-plan、verification、responsibility | 我的与关注视图区分门店范围。创建、执行与复核从绑定取操作人。转派限当前复核人，再区分管辖督导和有接手记录的总监。延期、状态转换另有限制 | SC-11 按 [R6](store-rbac-requirements.md#单条转派执行人) 替代左列旧限制。当前执行人或复核人按读取与转派权限办理 TODO，保留任务归属、范围、状态和版本校验，取消单条转派的接手凭证条件 |
 | transfers/transfer-people.service、transfers.service | 交接执行人候选为店长或管辖督导，复核和待确认巡查候选为总监或管辖督导。SOP 另验全部来源店；离职记录读取快照 | SC-11 按交接类型校验接收人对应能力，预览与提交均核验，保留未结工作查找 |
 | sop/scope、assignees、detail、frequency、promotion、suggestions、export、sop.controller | 管辖督导访问建议池、提报、频次、评审、导出和接收建议。多来源要求全部覆盖 | SC-12 分项授权，保留全部来源店覆盖约束 |
 | ai/ai-context、prompt | 人员候选固定三种角色和中文名，巡查提交者标为督导，自留短编号依赖称谓 | SC-12 按候选资格及真实身份组装，提示词与回写复核同步调整 |
@@ -93,7 +93,7 @@ Java 路径相对 `server/src/main/java/com/iam/`。实现时同步 IAM 对外�
 
 ### 本轮补充验收
 
-按[需求 AC24–AC38](store-rbac-requirements.md)核对委派影响范围、双端独立会话、同会话旧标签页拒绝提交、离线草稿切回与撤权、预置角色复制、多店长、派单异常、同人分步验收、评价资格、微信订阅及续费。AC35 验证停订时隐藏产品、续费后原入口可调整管理员且无需重新指定。对照 AC23 验证停订期间正式离企的成员不会恢复管理身份。AC36 验证候选列表、配置保存和派单均拒绝跨角色拼接。单个有效角色同时满足职责权限和目标门店范围时，候选人无需在线，实际处理须选中合格角色。AC37 验证部分资格可保存、本次不适用时改选且保留原配置。AC38 逐个检查待办创建入口，确认前不得创建任务。涉及角色切换的请求还需检查服务端请求上下文和 Web 会话，不能仅核对下面的固定角色引用。
+按[需求 AC24–AC44](store-rbac-requirements.md)核对委派影响范围、双端独立会话、同会话旧标签页拒绝提交、离线草稿切回与撤权、预置角色复制、多店长、派单异常、同人分步验收、评价资格、微信订阅及续费。AC35 验证停订时隐藏产品、续费后原入口可调整管理员且无需重新指定。对照 AC23 验证停订期间正式离企的成员不会恢复管理身份。AC36 验证候选列表、配置保存和派单均拒绝跨角色拼接。单个有效角色同时满足职责权限和目标门店范围时，候选人无需在线，实际处理须选中合格角色。AC37 验证部分资格可保存、本次不适用时改选且保留原配置。AC38 逐个检查待办创建入口，确认前不得创建任务。涉及角色切换的请求还需检查服务端请求上下文和 Web 会话，不能仅核对下面的固定角色引用。 AC39–AC44 补验单条转派权限升级、并发、写后回执与通知。
 
 ## 直接引用行号索引
 

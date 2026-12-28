@@ -109,7 +109,7 @@ export class ActionPlan {
         return {
           version: { hash, tags },
           items,
-          write: async ([role]) => {
+          write: async ([role], _check, dispatches) => {
             const plan = await tx.actionItem.create({
               data: {
                 ...role,
@@ -132,7 +132,7 @@ export class ActionPlan {
             });
             if (input.tag_item_ids.length)
               await this.tags.attach('ACTION_ITEM', plan.id, input.tag_item_ids);
-            await dispatchEvent(tx, plan, this.config);
+            dispatches.push(...(await dispatchEvent(tx, plan, this.config)));
             return [plan.id];
           },
         };

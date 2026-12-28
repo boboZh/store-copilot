@@ -79,6 +79,7 @@ const server = createServer(
         body: JSON.parse(raw),
       });
       const denied = service !== 'store-worker' && req.url?.includes('/wechat/');
+      if (status === 504) return;
       res.writeHead(denied ? 403 : status, {
         'Content-Type': 'application/json',
         'Retry-After': '7',
@@ -108,6 +109,7 @@ beforeAll(async () => {
   expect(() => validateWorkerEnv(raw)).toThrow();
   const env = validateWorkerEnv({
     ...raw,
+    WECHAT_TOKEN_TIMEOUT_MS: 250,
     IAM_WORKER_CERT: worker.cert,
     IAM_WORKER_KEY: worker.key,
   });
@@ -200,4 +202,16 @@ it('rejects inconsistent snapshots, membership sets and invalid service replies'
         retryAfter: http === 429 ? 7 : undefined,
       });
     }
+  }));
+
+it('cancels a stalled token request without blocking recipient resolution', () =>
+  requestContext.runForTenant(tenant, async () => {
+    status = 504;
+    const start = Date.now();
+    await expect(client.accessToken()).rejects.toThrow('UNAVAILABLE');
+    expect(Date.now() - start).toBeLessThan(2000);
+    status = 200;
+    response = { app_id: target.appId, items: [available] };
+    expect(await client.verifyConsent(member, ref)).toEqual(available);
+    expect(calls).toHaveLength(2);
   }));

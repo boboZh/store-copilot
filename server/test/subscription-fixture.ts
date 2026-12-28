@@ -17,12 +17,14 @@ export function subscriptions(http: Awaited<ReturnType<typeof managementApp>>, a
     app_id: 'test-app',
     client_id: actor.clientId,
     environment: 'trial',
+    fields: [{ key: 'thing1', source: 'summary' }],
     approved: true,
   }));
   const configure = (templates: object[] = items, enabled = true) => {
     config.set('IAM_MINI_CLIENT_ID', actor.clientId);
     config.set('WECHAT_APP_ID', 'test-app');
     config.set('WECHAT_ENV', 'trial');
+    config.set('WECHAT_SEND_ENABLED_AT', '2020-01-01T00:00:00Z');
     config.set('WECHAT_SEND_ENABLED', enabled);
     config.set('WECHAT_SUBSCRIPTION_TEMPLATES', JSON.stringify(templates));
   };

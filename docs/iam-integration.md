@@ -59,11 +59,27 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 
 - API 只挂载 store-api 的 `IAM_MEMBERS_CERT`、`IAM_MEMBERS_KEY`。后台单独挂载 store-worker 的 `IAM_WORKER_CERT`、`IAM_WORKER_KEY`。使用独立密钥和证书指纹，禁止把对方的密钥挂载进本进程。后台的 C04 也使用后台证书。服务身份由启动入口确定。
 - 两端按部署环境设置内网 HTTPS 源 `IAM_MEMBERS_URL`、信任根 `IAM_MEMBERS_CA`、产品 `IAM_PRODUCT_CODE`、`IAM_MINI_CLIENT_ID`。不使用公网代理、查询串或重定向。按 [IAM 登记示例](../../iam-center/deploy/clients/store-copilot/registration.example.json) 分别配置来源与操作。API 不登记微信权限。后台仅为指定小程序登记 WECHAT_RECIPIENT、WECHAT_TOKEN 和各自容量，给 C04 单独留量。共享进程内只有通知模块接入微信客户端，整个后台进程都属于凭据的信任范围。
-- 本阶段 C07a 只校验报文，C07b 仅在意愿核对中使用单人会话模式。真实凭据获取与离线收件解析留 WX-04。严禁记录原始响应、会话引用、openid 及令牌。
+- WX-04 后台按需调用 C07a，C07b 在核对意愿时使用单人会话模式，发送前使用离线解析模式。严禁记录原始响应、会话引用、openid 及令牌。
 
 ### WX-03 运行与发布
 
 1. 保持 `WECHAT_SEND_ENABLED=false`。先按 [Prisma 说明](../server/prisma/README.md)升级隔离库并核对版本 2 目录、历史通知和运行角色权限。API、后台、小程序和管理端配套更新。新档案、任务和巡查预览移除了 `subscription_scenes`，旧的严格解析客户端不能混用。
 2. 在 server 目录执行 `npm run build` 后使用 `npm run worker`。默认 `ENABLE_AI_WORKER=true`、`ENABLE_NOTIFICATION_WORKER=true`，共用一个进程与数据库连接池。两个队列由 `AI_WORKER_CONCURRENCY` 和 `NOTIFICATION_WORKER_CONCURRENCY` 分别限制并发，默认 3 和 2。两项都关闭时直接退出。`npm run worker:ai`、`npm run worker:notifications` 仅缩小启动范围，仍遵守各自开关。单独运行通知无需模型配置。关闭微信真发时保留通知 Worker，继续处理站内提醒和过期回执。
-3. API 与后台的 `IAM_MINI_CLIENT_ID`、`WECHAT_APP_ID` 和 `WECHAT_ENV` 需与登记小程序和目标环境一致。环境仅用 `developer`、`trial`、`formal`。`WECHAT_SUBSCRIPTION_TEMPLATES` 为 JSON 数组，默认 `[]`。每项只含非空字符串 `client_id`、`app_id`、`environment`、`scene`、`template_id`、`version` 和布尔值 `approved`。仅在[审核台账](wechat-review.md)核实后才填入对应版本并标记为 true。场景限 `FOOD_SAFETY_DISPATCH`、`VERIFY_PENDING`、`OVERDUE_ALERT`。同一登记环境下场景或模板 ID 重复时，排除冲突项。
+3. API 与后台的 `IAM_MINI_CLIENT_ID`、`WECHAT_APP_ID` 和 `WECHAT_ENV` 需与登记小程序和目标环境一致。环境仅用 `developer`、`trial`、`formal`。`WECHAT_SUBSCRIPTION_TEMPLATES` 为 JSON 数组，默认 `[]`。WX-03 的每项含非空字符串 `client_id`、`app_id`、`environment`、`scene`、`template_id`、`version` 和布尔值 `approved`。WX-04 还必须提供下文的 `fields`。仅在[审核台账](wechat-review.md)核实后才填入对应版本并标记为 true。场景限 `FOOD_SAFETY_DISPATCH`、`VERIFY_PENDING`、`OVERDUE_ALERT`。同一登记环境下场景或模板 ID 重复时，排除冲突项。
 4. 关闭真发或无有效映射时本人预取返回空列表。受控测试中，申请有效期为 5 分钟，回执成功仅表示已记录。允许项需按原会话核对，拒绝立即生效。排查时核对申请序号和状态，勿将预取数、回执数或模拟投递数当作微信可用次数。WX-03 未接入真实发送，禁止将历史、模拟或停发事件转为真实来源。
+
+## WX-04 后台直发与回退
+
+**运行**　[配置示例](../server/worker.env.example)与 [Compose](../server/docker-compose.yml) 默认关闭微信。API 镜像入口为 `node dist/main.js`，同一镜像的后台入口为 `node dist/worker.js`，不监听 HTTP。后台在 Compose 的 worker profile 中，禁用镜像的 HTTP 健康检查，用队列消费、锁续期、最老待投时间和进程状态监测。部署前用 `docker compose --profile worker config --quiet` 校验，分别只读挂载 API 与后台证书，再用 `docker compose --profile worker up -d --build server worker`。示例数据库只供本地隔离使用，实际环境替换为受限运行账号，先单独部署迁移。不要向后台透传 API 私钥、BFF 密钥或小程序 AppSecret。仅通知可关闭 AI 且留空全部模型配置。
+
+**启用**　在授权测试范围核实[台账](wechat-review.md)后，API 和所有副本同时配置同一客户端、AppID、环境、模板及 `WECHAT_SEND_ENABLED_AT`，取本次启用的带时区 ISO 8601 时刻。普通重启保留该值，每次从停发恢复必须更新。缺失、非法或未到时刻均停发。只有 `WECHAT_SEND_ENABLED=true` 且模板有效才下发申请。只消费启用后创建的 REAL 事件。同一 AppID 的所有租户和副本共用同一业务 Redis 实例、DB、键前缀和 QPS。配置不得混用不同环境的数据库与队列。
+
+**映射**　每个已审核模板额外提供非空 `fields` 数组，每项只含 `key` 和 `source`。键和来源各自唯一。按官方[发送接口](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)填写审核字段原名。thing 加数字取 summary（固定摘要，最多 20 字），phrase 加数字取 status（最多 5 个汉字），time 或 date 加数字取 deadline 或仅待验收的 submitted（北京时间到分）。不兼容的字段、缺失时间或无有效落点不得带病上线。修改映射或环境需更新 version 并按新启用时间切换。无自由文本、任意网址或来自拍摄内容的字段。落点固定为 pages/todo/detail，只有 id、tenant 两个参数，页面复验当前任职及原单权限。
+
+**保护与排查**　按登记客户端与 AppID 合并取证，本地最多缓存 60 秒并提前 5 秒失效。取证、收件、微信超时分别为 3、3、5 秒，独立熔断，连续 5 次依赖故障暂停 30 秒，单次半开。C04 站内核验默认每秒 1 批，按两仓容量配置 NOTIFICATION_VERIFY_QPS。晨扫每页 50 项。每 5 秒单飞补队，按派单、核对、定时三类各最多 100 条，每租户每类最多 50 条。消息任务只含租户和记录 ID。APM 和出口代理必须禁采微信 URL、报文、请求头及异常原文，禁止自动重试、代理改写与重定向。按尝试 ID、操作、错误类别和耗时定位，禁止复制凭证或用户标识。按[错误表](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)核对映射、字段、页面及证书。暂态最多重试三次，按 5、30、120 秒加至多 20% 抖动，不早于 Retry-After。40001、42001 仅补发一次，43101 只暂停匹配版本，SENT 只表示平台受理。
+
+**发送调度**　定时扫描只生成待发记录。行动计划和巡查确认事务提交后，API 立即把本次新增的真实红线记录 ID 和租户 ID 发布到同一队列。回滚的尝试不发布，发布超时或失败保留待发记录，由后台按相同任务 ID 补队。意愿核对与发送共用 notifications 队列及并发额度。已领取的核对串行执行，核对之间给待发消息一次调度机会。各 Worker 在 Redis 共享同一 AppID 的额度，额度恢复时重新比较已入队消息及其他 Worker 已领取但尚未写出的红线。预占额度时原子复核优先级，写出前再次复核。普通消息让位时保留原优先级返回就绪队列，不单独设置限速延时，不消耗业务重试次数。已写出请求继续等待回执，不阻塞后续额度。按每次领取的序号区分已写出的请求与换证重试。升级 BullMQ 时复测等待队列、优先级队列、活动任务锁、领取序号（ats）和失锁批量恢复（stc）的顺序。
+
+**积压与恢复**　红线派单按租户和租户内记录分页轮转，本轮积压尚未扫描完时暂缓补充定时消息。重取凭据期间，待补发记录的 error_msg 用 TOKEN_REJECTED 加冒号和 C07a 不透明版本标识关联本次拒绝，便于其他副本接手续取。该标识不含令牌，不进入队列或应用日志，投递结束后清除或替换为终态原因。HTTPS 握手后按尝试标识和意愿版本短事务复查原任务、职责、授权和订阅状态，出事务后核对限速租约、时段、日期、凭据和配置。放弃写出不会重置熔断计数，写前断连按确定未发处理。实际写出时起算间隔。握手失败且明确未发可退避。已写出但无明确回执的调用保持未知。
+
+**回退**　先停止所有旧副本的微信出站与新申请，将 API 和后台真发开关同时关闭并重启，保留通知和 AI 消费。确认不再调用 C07、微信和申请界面，复查站内、AI 和未决记录。需要时在 IAM 撤销后台 C07 权限并清空进程内存，按平台流程处置仍有效凭据。撤权不能召回已下发凭据和消息。回切兼容版本且保留新增列，禁止重建数据库、批改来源或重置 DELIVERY_UNKNOWN。恢复前核对停发时段、最新启用时间、客户端与映射版本，检查存量队列只引用合格新事件，历史、模拟和停发数据均不补发。

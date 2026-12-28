@@ -87,6 +87,7 @@ export async function internalRequest(
   config: ConfigService,
   path: string,
   body?: unknown,
+  timeoutMs?: number,
 ): Promise<InternalResponse> {
   const base = config.get<string>('IAM_MEMBERS_URL');
   const cert = config.get<string>('IAM_MEMBERS_CERT');
@@ -107,10 +108,11 @@ export async function internalRequest(
   if (!base?.startsWith('https://') || !cert || !key) throw unavailable();
 
   try {
+    const signal = AbortSignal.timeout(timeoutMs ?? Number(config.getOrThrow('IAM_TIMEOUT_MS')));
     const [certificate, privateKey, authority] = await Promise.all([
-      readFile(cert),
-      readFile(key),
-      ca ? readFile(ca) : undefined,
+      readFile(cert, { signal }),
+      readFile(key, { signal }),
+      ca ? readFile(ca, { signal }) : undefined,
     ]);
     return await new Promise<InternalResponse>((resolve, reject) => {
       const req = request(
@@ -120,7 +122,7 @@ export async function internalRequest(
           cert: certificate,
           key: privateKey,
           ca: authority,
-          signal: AbortSignal.timeout(config.getOrThrow<number>('IAM_TIMEOUT_MS')),
+          signal,
           headers: body ? { 'content-type': 'application/json' } : {},
         },
         (res) => {

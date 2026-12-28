@@ -32,7 +32,8 @@ export function useRecord<T extends { id: string }>(
       p?.stores?.map((s) => s.storeId).sort(),
     ]);
   });
-  const original = context.value;
+  let original = context.value;
+  let pending: { tenant: string; scope: string; context?: string } | undefined;
   let epoch = user.viewEpoch,
     invalid = false,
     operation = 0,
@@ -49,11 +50,34 @@ export function useRecord<T extends { id: string }>(
     visible = false,
     interruptedRead = false,
     generation = 0;
+  function hasMembership(tenant: string) {
+    return user.profile?.tenantId === tenant && validId(user.profile.membershipId);
+  }
   onLoad((query) => {
-    if (validId(query?.id)) id = query.id;
+    // 微信提醒只定位原企业的记录。链接不能切换身份或替代详情接口的授权。
+    if (!query || !validId(query.id)) return;
+    if (query.tenant !== undefined) {
+      if (!validId(query.tenant)) return;
+      if (!user.profile) {
+        // 冷启动只有 hydrate 暂存的会话。由 reloadProfile 复核原用户、任职及会话。
+        if (!user.draftScope || user.tenantId !== query.tenant || user.switching) return;
+        pending = { tenant: query.tenant, scope: user.draftScope };
+      } else if (!hasMembership(query.tenant)) return;
+    }
+    id = query.id;
   });
   function sameContext() {
-    return !invalid && user.isLoggedIn && !user.switching && original === context.value;
+    return !pending && !invalid && user.isLoggedIn && !user.switching && original === context.value;
+  }
+  function canReload() {
+    if (!pending) return sameContext();
+    return (
+      !invalid &&
+      !user.switching &&
+      user.draftScope === pending.scope &&
+      user.tenantId === pending.tenant &&
+      (!pending.context || pending.context === context.value)
+    );
   }
   function current() {
     return visible && sameContext() && !suspended.value && !user.paused && epoch === user.viewEpoch;
@@ -165,18 +189,27 @@ export function useRecord<T extends { id: string }>(
     return true;
   }
   async function reload() {
-    if (!visible || !sameContext() || !id) {
+    if (!visible || !canReload() || !id) {
       error.value = '记录或身份无效，请重新进入';
       return;
     }
-    if (suspended.value && reading.value) return;
+    if ((pending || suspended.value) && reading.value) return;
     const request = ++generation;
     try {
       reading.value = true;
       if (review.value) review.value = 'refresh';
-      if (suspended.value) {
+      if (pending || suspended.value) {
         await user.reloadProfile();
-        if (request !== generation || !visible || !sameContext() || user.paused) return;
+        if (request !== generation || !visible || !canReload() || user.paused) return;
+        if (pending) {
+          if (!user.isLoggedIn || !hasMembership(pending.tenant)) {
+            invalid = true;
+            revoke();
+            return;
+          }
+          original = context.value;
+          pending = undefined;
+        }
         epoch = user.viewEpoch;
       }
       const data = await read(id);
@@ -187,7 +220,7 @@ export function useRecord<T extends { id: string }>(
       await accept(data);
       if (request === generation && current() && review.value) review.value = 'check';
     } catch (e) {
-      if (request === generation && visible && sameContext()) {
+      if (request === generation && visible && canReload()) {
         if (denied(e)) revoke();
         else if (suspended.value || (row.value && (review.value || draft?.active()))) {
           // 回到前台读取失败时保留表单实例。回读成功前，旧卡片只能查看。
@@ -222,14 +255,24 @@ export function useRecord<T extends { id: string }>(
   onHide(close);
   onUnload(close);
   watch(
-    () => [context.value, user.viewEpoch, user.paused, user.switching, user.isLoggedIn],
+    () => [
+      context.value,
+      user.tenantId,
+      user.viewEpoch,
+      user.paused,
+      user.switching,
+      user.isLoggedIn,
+    ],
     () => {
       if (invalid) return;
-      if (!sameContext() || (!user.paused && !suspended.value && epoch !== user.viewEpoch)) {
+      // 首次填充档案允许更新视图，等待复验完成期间再次切换身份则作废。
+      if (pending && user.isLoggedIn && !pending.context) pending.context = context.value;
+      const changed = !pending && !user.paused && !suspended.value && epoch !== user.viewEpoch;
+      if (!canReload() || changed) {
         invalid = true;
         revoke();
         error.value = '登录或权限已变更，请重新进入';
-      } else if (user.paused) {
+      } else if (user.paused && (!pending || !suspended.value)) {
         generation++;
         operation++;
         suspended.value = true;

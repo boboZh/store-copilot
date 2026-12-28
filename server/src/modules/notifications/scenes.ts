@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { Models, PrismaService } from '../../infra/prisma/prisma.service';
 import type { ConfigService } from '@nestjs/config';
+import { parseWire } from '../../infra/base-platform/wire';
 import { z } from 'zod';
 
 const text = z.string().regex(/^\S+$/);
@@ -10,20 +11,54 @@ const template = z
     app_id: text,
     environment: z.enum(['developer', 'trial', 'formal']),
     scene: z.enum(['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT']),
-    template_id: text,
+    template_id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+    fields: z
+      .array(
+        z.union([
+          z
+            .object({ key: z.string().regex(/^thing[0-9]+$/), source: z.literal('summary') })
+            .strict(),
+          z
+            .object({ key: z.string().regex(/^phrase[0-9]+$/), source: z.literal('status') })
+            .strict(),
+          z
+            .object({
+              key: z.string().regex(/^(time|date)[0-9]+$/),
+              source: z.enum(['deadline', 'submitted']),
+            })
+            .strict(),
+        ]),
+      )
+      .min(1),
     version: text,
     approved: z.literal(true),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ fields, scene }) =>
+      new Set(fields.map((f) => f.key)).size === fields.length &&
+      new Set(fields.map((f) => f.source)).size === fields.length &&
+      fields.every((f) => f.source !== 'submitted' || scene === 'VERIFY_PENDING'),
+  );
 export type Template = z.infer<typeof template>;
+
+export function enabledSince(config: ConfigService, now = new Date()) {
+  if (config.get('WECHAT_SEND_ENABLED') !== true) return;
+  const stamp = z
+    .string()
+    .datetime({ offset: true })
+    .safeParse(config.get('WECHAT_SEND_ENABLED_AT'));
+  if (!stamp.success) return;
+  const since = new Date(stamp.data);
+  if (since <= now) return since;
+}
 
 // A partial or ambiguous configuration must never lead to guessing a template.
 export function templates(config: ConfigService, clientId: string): Template[] {
-  if (config.get('WECHAT_SEND_ENABLED') !== true || config.get('IAM_MINI_CLIENT_ID') !== clientId)
-    return [];
+  if (!enabledSince(config) || config.get('IAM_MINI_CLIENT_ID') !== clientId) return [];
   let rows: unknown;
   try {
-    rows = JSON.parse(config.get<string>('WECHAT_SUBSCRIPTION_TEMPLATES', '[]'));
+    rows = parseWire(config.get<string>('WECHAT_SUBSCRIPTION_TEMPLATES', '[]'));
   } catch {
     return [];
   }

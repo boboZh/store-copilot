@@ -45,10 +45,15 @@ export const envSchema = z.object({
   ENABLE_NOTIFICATION_WORKER: booleanFromEnv.default(true),
   AI_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(3),
   NOTIFICATION_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  NOTIFICATION_VERIFY_QPS: z.coerce.number().int().positive().default(1),
   WECHAT_SEND_ENABLED: booleanFromEnv.default(false),
+  WECHAT_SEND_ENABLED_AT: z.string().default(''),
   WECHAT_APP_ID: z.string().default(''),
   WECHAT_ENV: z.enum(['developer','trial','formal','']).default(''),
   WECHAT_SUBSCRIPTION_TEMPLATES: z.string().default('[]'),
+  WECHAT_TOKEN_TIMEOUT_MS: z.coerce.number().int().min(1).max(30000).default(3000),
+  WECHAT_RECIPIENT_TIMEOUT_MS: z.coerce.number().int().min(1).max(30000).default(3000),
+  WECHAT_SEND_TIMEOUT_MS: z.coerce.number().int().min(1).max(30000).default(5000),
   WECHAT_SEND_QPS: z.coerce.number().int().min(1).max(20).default(5),
 
   OSS_BUCKET: z

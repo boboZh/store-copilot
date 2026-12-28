@@ -227,6 +227,16 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // Keep the task and its latest decision stable during the short delivery review.
+  async lockNotificationTask(id: string) {
+    const tx = this.#lockTransaction();
+    const tenant = requestContext.requireTenant();
+    await this.#fixedSql.run(true, async () => {
+      await tx.$queryRaw`SELECT 1 FROM action_items
+        WHERE tenant_id = ${tenant} AND id = ${id}::uuid FOR SHARE`;
+    });
+  }
+
   async scopedStoreIds(plan: ScopePlan) {
     const tx = this.#lockTransaction();
     if (

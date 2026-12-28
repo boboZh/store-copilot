@@ -1,3 +1,6 @@
+import { Queue } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
+import { notificationConnection } from '../src/modules/notifications/notification-queue';
 import { settleDuringWrite, subscriptions } from './subscription-fixture';
 import * as tenantQueries from '../src/infra/prisma/tenant-query';
 import { randomUUID } from 'node:crypto';
@@ -732,5 +735,26 @@ it('commits a redline inspection once if the assignee consent settles during the
   expect(await raw.systemAuditLog.count({ where: { ...where, resourceId: id } })).toBe(1);
   const events = await raw.notificationLog.findMany({ where });
   expect(events).toHaveLength(2);
-  expect(events.find((e) => e.channel === 'WECHAT_SUBSCRIBE')).toMatchObject(origin);
+  const event = events.find((e) => e.channel === 'WECHAT_SUBSCRIBE')!;
+  expect(event).toMatchObject(origin);
+  // No notification worker or refill runs here. Only the committed attempt
+  // should have reached Redis, even after the conflicting write and replay.
+  const config = http.app.get(ConfigService);
+  const queue = new Queue<{ tenantId: string; id: string }>('notifications', {
+    connection: notificationConnection(config),
+    prefix: config.get<string>('redis.keyPrefix', 'store_copilot:') + 'bull',
+  });
+  try {
+    const jobs = await queue.getPrioritized();
+    const dispatches = jobs.filter((job) => job.data.tenantId === f.tenantId);
+    expect(dispatches).toHaveLength(1);
+    expect(dispatches[0]).toMatchObject({
+      id: 'send-' + f.tenantId + '-' + event.id,
+      data: { tenantId: f.tenantId, id: event.id },
+      priority: 1,
+    });
+    await dispatches[0].remove();
+  } finally {
+    await queue.close();
+  }
 });

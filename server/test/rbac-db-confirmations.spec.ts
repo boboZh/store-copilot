@@ -1,3 +1,4 @@
+import { DispatchPublisher } from '../src/modules/notifications/notification-queue';
 import { PrismaService } from '../src/infra/prisma/prisma.service';
 import { AuthorizationService } from '../src/modules/permissions/store-access.service';
 import { VerifiedPeople } from '../src/modules/permissions/verified-people';
@@ -27,6 +28,7 @@ beforeAll(async () => {
     redis,
     http.app.get(AuthorizationService),
     http.app.get(VerifiedPeople),
+    http.app.get(DispatchPublisher),
   );
   service.register('action.plan.create', (input) => {
     if (input.operation !== 'action.plan.create') throw new Error();

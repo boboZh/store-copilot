@@ -64,6 +64,7 @@ export async function verificationEvent(
         scene: reminder.scene,
         bizId: action.id,
         bizDate,
+        attemptId: null,
         OR: [{ sendStatus: 'PENDING' }, { sendStatus: 'SKIPPED', errorMsg: 'INELIGIBLE' }],
       },
       data: { sendStatus: 'PENDING', errorMsg: null },

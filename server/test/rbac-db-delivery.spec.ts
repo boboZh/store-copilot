@@ -227,8 +227,8 @@ it('shares a slot across two tenants and replicas, handles midnight and one winn
   const a = await setup('FOOD_SAFETY_DISPATCH', appId),
     b = await setup('FOOD_SAFETY_DISPATCH', appId);
   const midnight = new Date('2026-12-28T16:00:00Z');
-  const delays = await Promise.all([a.run(midnight), b.run(midnight, replica)]);
-  expect(delays).toContain(200);
+  const results = await Promise.all([a.run(midnight), b.run(midnight, replica)]);
+  expect(results).toContain('requeue');
   expect(a.send.mock.calls.length + b.send.mock.calls.length).toBe(1);
   const winner = a.send.mock.calls.length ? a : b;
   expect(await winner.read()).toMatchObject({ bizDate: new Date('2026-12-29'), sentAt: midnight });

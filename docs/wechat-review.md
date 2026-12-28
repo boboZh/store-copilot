@@ -41,6 +41,12 @@
 
 核对实际 AppID、客户端、类目、隐私指引和页面发布版本，按 [W06](../../integration/docs/iam-store-rbac/05-integration-acceptance.md)逐项留脱敏证据。不得记录令牌、OpenID 或原始用户信息。
 
+### WX-04 本地核对（2026-12-28）
+
+仓库 manifest 中的微信 AppID 与本页目标一致。已按微信官方[订阅申请](https://developers.weixin.qq.com/miniprogram/dev/api/open-api/subscribe-message/wx.requestSubscribeMessage.html)、[发送参数](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)和[稳定凭据](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-access-token/api_getstableaccesstoken.html)核对接口。三类事件在本地都指向已编译的 `pages/todo/detail`，参数为任务 id 和企业 tenant。使用者进入时复验当前身份与单据权限。代码支持场景摘要、状态、截止时间及验收提交时间，详见[部署映射](iam-integration.md#wx-04-后台直发与回退)。
+
+以上仅证明代码和替身路径。未登录公众平台，未核准任何实际模板、字段、类目、版本或跳转环境。默认模板为 `[]`，真发关闭。不得将测试夹具复制到部署环境。实际台账保持待填，签收条件见[WX-05 交接](iam-store-rbac/wx-04-verification.md)。
+
 ## 一次性订阅消息申请材料
 
 2026-12-25，OQ-08 方案 C 与 OQ-09 限速已确认。每日北京时间 09:00（含）至 09:30（不含）扫描。仅原食安红线派单允许全天即时微信，限有权读取和执行该任务且非创建人、非复核人的当前执行人。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。

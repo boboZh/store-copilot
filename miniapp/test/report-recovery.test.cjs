@@ -817,3 +817,162 @@ test('同一视角消息数与铃铛一致，切换后迟到的标读不跳转�
   assert.equal(page.problem.value, '');
   assert.equal(reads, 2);
 });
+
+test('微信待办链接拒绝跨企或缺任职，回前台重读原单，交接撤权清除旧内容', async () => {
+  for (const mode of ['foreign', 'missing', 'active', 'switch']) {
+    const { hooks, user, modules, failure } = setup();
+    user.profile = { tenantId: 'record', membershipId: mode === 'missing' ? null : 'record' };
+    let reads = 0;
+    const view = modules['../report/use-record'].useRecord(
+      async (id) => {
+        if (++reads > 1) throw failure(403);
+        return { id };
+      },
+      () => {},
+      () => {},
+    );
+    hooks.load({ id: 'record', tenant: mode === 'foreign' ? 'other' : 'record' });
+    hooks.show();
+    await tick();
+    if (mode === 'foreign' || mode === 'missing') {
+      assert.equal(reads, 0);
+    } else {
+      assert.equal(view.row.value.id, 'record');
+      hooks.hide();
+      if (mode === 'switch') user.profile.membershipId = 'another';
+      hooks.show();
+      await tick();
+      assert.equal(reads, mode === 'switch' ? 1 : 2);
+    }
+    assert.equal(view.row.value, undefined);
+  }
+});
+
+function coldLink() {
+  const { user, hooks, modules, failure } = recoverySession();
+  Object.assign(user, {
+    tenantId: 'record',
+    profile: null,
+    isLoggedIn: false,
+    currentStoreId: '',
+    partition: '',
+  });
+  const reads = [];
+  const view = modules['../report/use-record'].useRecord(
+    async (id) => {
+      reads.push(id);
+      return { id };
+    },
+    () => {},
+    () => {},
+  );
+  function restore(profile = {}) {
+    // /me 可能同时更新本地视图代次、门店和授权分区。
+    user.viewEpoch++;
+    user.profile = { tenantId: 'record', membershipId: 'record', ...profile };
+    user.currentStoreId = 'store';
+    user.partition = 'partition';
+    user.isLoggedIn = true;
+    user.paused = false;
+  }
+  function open(query = { id: 'record', tenant: 'record' }) {
+    hooks.load(query);
+    hooks.show();
+  }
+  return { user, hooks, failure, reads, view, restore, open };
+}
+
+test('微信待办冷启动只复验一次原会话，完成后读取原单并固定身份', async () => {
+  const { user, hooks, reads, view, restore, open } = coldLink();
+  const pending = Promise.withResolvers();
+  let checks = 0;
+  user.reloadProfile = async () => {
+    checks++;
+    restore();
+    await pending.promise;
+  };
+  open();
+  hooks.show();
+  assert.equal(checks, 1);
+  assert.equal(view.current(), false);
+  assert.deepEqual(reads, []);
+  pending.resolve();
+  await tick();
+  assert.deepEqual(reads, ['record']);
+  assert.equal(view.row.value.id, 'record');
+  assert.equal(view.current(), true);
+  user.profile.membershipId = 'another';
+  assert.equal(view.row.value, undefined);
+  await view.reload();
+  assert.deepEqual(reads, ['record']);
+});
+
+test('微信待办冷启动缺会话、跨企、参数无效或普通详情均不触发复验', async () => {
+  for (const mode of ['empty', 'foreign', 'switching', 'id', 'tenant', 'ordinary']) {
+    const { user, reads, open } = coldLink();
+    if (mode === 'empty') user.draftScope = '';
+    if (mode === 'foreign') user.tenantId = 'other';
+    if (mode === 'switching') user.switching = true;
+    let checks = 0;
+    user.reloadProfile = async () => checks++;
+    open({
+      id: mode === 'id' ? '' : 'record',
+      tenant: mode === 'ordinary' ? undefined : mode === 'tenant' ? '' : 'record',
+    });
+    await tick();
+    assert.equal(checks, 0, mode);
+    assert.deepEqual(reads, [], mode);
+  }
+});
+
+test('微信待办冷启动复验中换会话、切企、离页或复验结果不匹配均不读原单', async () => {
+  for (const mode of ['scope', 'switching', 'hide', 'unload', 'tenant', 'membership', 'session']) {
+    const { user, hooks, reads, view, restore, open } = coldLink();
+    const pending = Promise.withResolvers();
+    user.reloadProfile = () => pending.promise;
+    open();
+    assert.equal(view.busy.value, true, mode);
+    if (mode === 'scope') user.draftScope = 'another';
+    if (mode === 'switching') user.switching = true;
+    if (mode === 'hide' || mode === 'unload') hooks[mode]();
+    restore({
+      tenantId: mode === 'tenant' ? 'other' : 'record',
+      membershipId: mode === 'membership' ? null : 'record',
+    });
+    if (mode === 'session') user.profile.sessionRef = 'another';
+    pending.resolve();
+    await tick();
+    assert.equal(view.busy.value, false, mode);
+    assert.deepEqual(reads, [], mode);
+    assert.equal(view.row.value, undefined, mode);
+    if (mode === 'hide') {
+      hooks.show();
+      await tick();
+      assert.deepEqual(reads, ['record']);
+    }
+  }
+});
+
+test('微信待办冷启动复验暂停后可重试，恢复成功只读一次原单', async () => {
+  const { user, failure, reads, view, restore, open } = coldLink();
+  let checks = 0;
+  user.reloadProfile = async () => {
+    if (++checks === 1) {
+      user.pause();
+      throw failure(503);
+    }
+    restore();
+  };
+  open();
+  await tick();
+  assert.ok(view.suspended.value);
+  assert.ok(view.error.value);
+  assert.equal(view.busy.value, false);
+  assert.deepEqual(reads, []);
+  await view.retrySession();
+  assert.equal(checks, 2);
+  assert.equal(view.suspended.value, false);
+  assert.equal(view.error.value, '');
+  assert.deepEqual(reads, ['record']);
+  assert.equal(view.row.value.id, 'record');
+});

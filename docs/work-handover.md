@@ -14,7 +14,7 @@ PC 管理员进入「人员管理」，按姓名或门店查找原人员。每�
 | 复核任务 | TODO、IN_PROGRESS_OR_VERIFY | handover.reviewer.receive 和全部复核资格 |
 | 待确认巡查 | PENDING_CONFIRM | handover.inspection.receive 和接任后读取、确认及适用的评价与固定复核资格 |
 
-微信小程序「待办」仅列出本人执行或负责复核的未闭环任务。展开详情，有转派资格的当前复核人可选一名有效接收人并填写转派原因，允许转给自己。原执行人不在候选范围内。小程序没有批量入口、成员筛选或人员交接页面。
+微信小程序「待办」仅列出本人执行或负责复核的未闭环任务。仅在详情提供[单条转派](#小程序单条转派与延期)，没有全店转派、批量入口、成员筛选或人员交接页面。人员异常仍走 PC 工作交接。
 
 按[业务契约 0.1.15](contracts/README.md)，合规整改交接或转派保留状态、历次证据和打回标记。待验收时由当前复核人核对最新提交，打回后由当前执行人重提。两项职责归于同一人时也要分别提交、验收，不得因换人直接完成。
 
@@ -39,7 +39,7 @@ PC 管理员进入「人员管理」，按姓名或门店查找原人员。每�
 
 kind 可取 ASSIGNEE、REVIEWER 或 PENDING_INSPECTION。人员与门店使用 UUID。人员列表支持可选的 storeId、keyword（姓名或店名）、pendingOnly（true 或 false），返回 items。人员与 options 用 membershipId、name，roles 为 id、name 对象数组。
 
-## 以下为 0.1 系列历史说明，角色与人选按 F1、F5、F6 替代
+## 复核职责交接（0.1 系列历史说明，角色与人选按 F1、F5、F6 替代）
 
 ### 复核职责交接后的复盘与筹备销项
 
@@ -51,8 +51,19 @@ kind 可取 ASSIGNEE、REVIEWER 或 PENDING_INSPECTION。人员与门店使用 U
 
 小程序使用 /api/v1/actions 下的接口。取消原 /work/mine 系列页面接口提案。PC 的批量预览令牌不可用于单条转派。
 
-1. 从本人未闭环待办详情进入。只有当前复核人且为管辖督导，或通过该待办 REVIEWER 交接接任的本店在职执行总监可以转派。单有创建人、店长或执行人身份不授予转派权限。
-2. GET /api/v1/actions/{id}/transfer-options 返回 current_assignee、assignees（人员字段为 user_id 和 name）及 version。排除原执行人，按账号去重。本店在职店长、店员、兼职及管辖督导均可接收，含食安整改。允许符合接单资格的复核人自留。仅有执行总监身份不能接单。
-3. 选择接收人并填写原因，核对原执行人及新执行人后确认。POST /api/v1/actions/{id}/transfer 仅提交 assignee_user_id、content_text 和 version。版本为本任务 revision 的十进制字符串，不转为 JavaScript 数字。提交时在门店锁内复验资格、状态和版本。交接或其他变更导致 409 时刷新任务并重新选择，禁止自动重发。
-4. 单条转派仅更换执行人和姓名快照，记录 TRANSFER 和操作前版本。复核人不变。换人后沿用原状态、历次说明、证据和打回标记，同人仍须按两步完成整改。
-5. 按 canDefer 展示延期入口。仅当前有本店访问权的复核人可延期未闭环整改、行动计划和筹备。POST /api/v1/actions/{id}/defer 提交更晚的 deadline_at，食安红线必填 reason。行动计划从北京时间复盘日起延期必填 review_conclusion 和 reason。首次期限不变，次数递增，记录 DEFER 前后日期与原因。交接后按当前职责重新计算权限。
+1. 仅当详情 `allowed_operations` 包含 `action.transfer` 时显示「转派任务」。四类任务限 TODO 的当前执行人或复核人，同一生效角色具备 `action.read`、`action.transfer` 及完整门店范围。提报 SOP 无论单店或跨店均另验 `sop.read` 和完整来源。仅创建人不可转派。详见 [R6](store-rbac-requirements.md#单条转派执行人)。
+2. `GET /api/v1/actions/{id}/transfer-options` 返回 current_assignee、assignees（人员字段为 membership_id、name）及 version。按任务执行资格筛选，排除当前执行人。允许合格复核人自留或由执行人主动转给合格复核人。无候选时不能提交。再次转派时允许选择仍合格的历史执行人。
+3. 选择接收人，填写非空原因，核对原执行人和新执行人后确认。`POST /api/v1/actions/{id}/transfer` 只提交 `assignee_membership_id`、`content_text` 和原样的十进制字符串 `version`，不转成数字。预览和提交均重新核验资格。任务或人选冲突（409）时刷新后重新预览确认，权限变化先重验身份和范围。
+4. 只更新执行任职、账号及姓名快照，保留复核人、期限、延期次数、状态、进展、证据和打回标记。每次转派独立记 TRANSFER。既有提醒按最新职责复验，无新增转派通知。
+5. 按 canDefer 展示延期入口。仍需独立的 action.defer 权限。仅当前有本店访问权的复核人可延期未闭环整改、行动计划和筹备。POST /api/v1/actions/{id}/defer 提交更晚的 deadline_at，食安红线必填 reason。行动计划从北京时间复盘日起延期必填 review_conclusion 和 reason。首次期限不变，次数递增，记录 DEFER 前后日期与原因。交接后按当前职责重新计算权限。
+
+### 转派提交后的页面行为
+
+| 结果 | 小程序处理 |
+|---|---|
+| 返回完整详情，操作人仍为复核人 | 提示「已转派」，留在详情，刷新执行人、可用操作与日志 |
+| 返回完整详情，转出人仅剩创建人身份 | 保留既有详情读权，提示成功并退出详情，刷新个人待办 |
+| 返回 `{receipt_only:true, committed:true, ids:[id]}` | 确认本次写入已提交，清除旧详情和操作入口，提示成功并退出，刷新列表。失权或写后读取异常均可能触发，无须再读详情 |
+| 超时或响应丢失，结果不明 | 提示核对，刷新有权读取的详情、流转记录或个人列表。回读 403 或列表无此任务均不足以判定成功或失败，不自动重发 |
+
+退出时若没有可返回的页面（如从微信提醒直达），切回「待办」并刷新。新执行人按最新权限在个人待办看到任务。

@@ -1,3 +1,4 @@
+import { DispatchPublisher } from './modules/notifications/notification-queue';
 import { SubscriptionsController } from './modules/notifications/subscriptions.controller';
 import {NotificationsController} from './modules/notifications/notifications.controller';
 import { VoiceAccess } from './modules/voice/voice-gateway';
@@ -148,6 +149,7 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     TagsService,
     TagRelationsService,
     TenantRulesService,
+    DispatchPublisher,
     Confirmations,
     StoreDefaults,
     DeparturesService,

@@ -100,7 +100,7 @@ export class InspectionConfirmation {
       validate: async (check) => {
         await validatePeople(tx, row.storeId, check, targets);
       },
-      write: async (roles) => {
+      write: async (roles, _check, dispatches) => {
         const created = new Map<string, ActionItem>();
         for (const [index, item] of items.entries()) {
           const card = byId.get(item.source_ids[0])!;
@@ -131,7 +131,7 @@ export class InspectionConfirmation {
         });
         await insertActionTags(this.db, actionTags);
         const actions = [...created.values()];
-        await dispatchEvents(tx, actions, this.config);
+        dispatches.push(...(await dispatchEvents(tx, actions, this.config)));
         for (const card of cards) {
           // Use the task's verified identity at dispatch. Later transfers only change the task.
           const action = created.get(card.id);

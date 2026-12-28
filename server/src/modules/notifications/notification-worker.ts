@@ -1,6 +1,18 @@
-import { checkConsent, dueReceipts, expireReceipts } from './consent';
+import {
+  notificationConnection,
+  notificationPublisher,
+  publishBatch,
+  type Message,
+} from './notification-queue';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { NotificationPublisher } from './notification-publish';
+import { WechatRuntime } from './wechat-runtime';
+import { WechatSender } from './wechat-send';
+import { WechatDelivery } from './wechat-delivery';
+import { checkConsent, expireReceipts } from './consent';
 import { WechatIam } from './wechat-iam';
-import { Queue, Worker, DelayedError, type Processor } from 'bullmq';
+import { offerTurn, WechatSendScheduler } from './wechat-scheduler';
+import { Queue, Worker, WaitingError, type Processor } from 'bullmq';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
 import { uuid } from '../organization/inputs';
@@ -15,18 +27,36 @@ import {
 } from './delivery';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import Redis, { type RedisOptions } from 'ioredis';
 import { PrismaService } from '../../infra/prisma/prisma.service';
-import { redisTimeoutMs } from '../../infra/redis/initial-connection';
+import { connectIfIdle, redisTimeoutMs } from '../../infra/redis/initial-connection';
+import { clearSocketTimeoutOnClose } from '../../infra/redis/socket-timeout';
 import { VerifiedPeople } from '../permissions/verified-people';
 import { eachTenant, scanDaily, windowOpen } from './daily';
 
 const candidateFields = { id: true, membershipId: true, accountId: true, scene: true } as const;
 
+// A command timeout alone leaves a silent socket connected. Reconnect without
+// replaying expired rate-limit reservations or daily locks.
+function lockClient(options: RedisOptions) {
+  const client = new Redis({
+    ...options,
+    connectTimeout: redisTimeoutMs,
+    commandTimeout: redisTimeoutMs,
+    socketTimeout: redisTimeoutMs,
+    enableOfflineQueue: false,
+    autoResendUnfulfilledCommands: false,
+    maxRetriesPerRequest: 0,
+  });
+  clearSocketTimeoutOnClose(client);
+  return client;
+}
+
 export async function processInbox(
   db: PrismaService,
   people: VerifiedPeople,
   clock = () => new Date(),
+  beforeVerify?: () => Promise<void>,
 ) {
   let after: string | undefined;
   const pending = { channel: 'IN_APP', sendStatus: 'PENDING' } as const;
@@ -39,7 +69,7 @@ export async function processInbox(
     });
     if (!rows.length) break;
     after = rows.length === 100 ? rows.at(-1)?.id : undefined;
-    await reviewPage(db, people, rows, clock);
+    await reviewPage(db, people, rows, clock, undefined, beforeVerify);
   } while (after);
 }
 
@@ -54,28 +84,43 @@ export function notificationWorker(
     throw new Error('只允许在非生产环境注入模拟器');
   const consumer = notificationQueue(config, db, people, sender, clock);
   const logger = new Logger('NotificationWorker');
-  const redis = new Redis({
+  const redis = lockClient({
     host: config.get<string>('redis.host', '127.0.0.1'),
     port: config.get<number>('redis.port', 6379),
     db: config.get<number>('redis.db', 0),
     password: config.get<string>('redis.password'),
     keyPrefix: config.get<string>('redis.keyPrefix', 'store_copilot:'),
-    connectTimeout: redisTimeoutMs,
-    maxRetriesPerRequest: 1,
-    commandTimeout: redisTimeoutMs,
+    lazyConnect: true,
   });
   redis.on('error', () => logger.warn('通知日锁暂不可用'));
+  let stopping = false;
+  // Reserve C04 capacity for AI and never hold an SQL lock while waiting.
+  const verifyInterval = Math.ceil(1000 / Number(config.get('NOTIFICATION_VERIFY_QPS', 1)));
+  async function beforeVerify() {
+    await connectIfIdle(redis);
+    while (!stopping) {
+      if (await redis.set('notifications:c04', '1', 'PX', verifyInterval, 'NX')) return;
+      await sleep(verifyInterval);
+    }
+    throw new Error('通知已停止');
+  }
+  async function scan() {
+    // Share the cold-start handshake with C04 before the first morning SET.
+    await connectIfIdle(redis);
+    if (!stopping) await scanDaily(db, redis, clock, sender ? undefined : config);
+  }
   let scanning: Promise<void> | undefined, polling: Promise<void> | undefined;
   function tick() {
     if (!scanning && windowOpen(clock()))
-      scanning = scanDaily(db, redis, clock, sender ? undefined : config)
-        .then(() => undefined)
+      scanning = scan()
         .catch(() => logger.warn('每日扫描失败'))
         .finally(() => {
           scanning = undefined;
         });
     if (!polling)
-      polling = eachTenant(db, () => processInbox(db, people, clock))
+      polling = eachTenant(db, async () => {
+        if (!stopping) await processInbox(db, people, clock, beforeVerify);
+      })
         .catch(() => logger.warn('站内提醒待复验'))
         .finally(() => {
           polling = undefined;
@@ -85,6 +130,7 @@ export function notificationWorker(
   tick();
   return {
     async close() {
+      stopping = true;
       clearInterval(timer);
       await Promise.allSettled([scanning, polling, consumer.close()]);
       redis.disconnect();
@@ -93,7 +139,6 @@ export function notificationWorker(
 }
 
 const envelope = z.object({ tenantId: uuid, id: uuid }).strict();
-type Message = z.infer<typeof envelope>;
 const key = (data: Message) => data.tenantId + '-' + data.id;
 
 export async function enqueue(
@@ -164,47 +209,95 @@ function notificationQueue(
   clock = () => new Date(),
 ) {
   const queueName = sender ? 'notifications-simulation' : 'notifications';
-  const iam = new WechatIam(config, {
+  const target = {
     appId: config.get<string>('WECHAT_APP_ID', ''),
     clientId: config.get<string>('IAM_MINI_CLIENT_ID', ''),
-  });
+  };
+  const runtime = new WechatRuntime(target, new WechatIam(config, target));
+  const refill = new NotificationPublisher(db, config, clock);
   const logger = new Logger('NotificationWorker');
   const qps = Number(config.get('WECHAT_SEND_QPS', 5));
   const keyPrefix = config.get<string>('redis.keyPrefix', 'store_copilot:');
-  const connection = {
-    host: config.get<string>('redis.host', '127.0.0.1'),
-    port: config.get<number>('redis.port', 6379),
-    db: config.get<number>('redis.db', 0),
-    password: config.get<string>('redis.password'),
-    connectTimeout: redisTimeoutMs,
-  };
-  const redis = new Redis({
-    ...connection,
-    keyPrefix,
-    maxRetriesPerRequest: 1,
-    commandTimeout: redisTimeoutMs,
-  });
+  const connection = notificationConnection(config);
+  const redis = lockClient({ ...connection, keyPrefix });
   const options = { prefix: keyPrefix + 'bull', connection };
+  const delivery = new WechatDelivery(
+    db,
+    config,
+    redis,
+    runtime,
+    new WechatSender(Number(config.get('WECHAT_SEND_TIMEOUT_MS', 5000))),
+    clock,
+  );
+  // The lock client adds the deployment key prefix to every Redis key.
+  const scheduler = new WechatSendScheduler(
+    redis,
+    sender?.appId ?? target.appId,
+    'bull:' + queueName + ':',
+    () => stopping,
+  );
+  // Consent has a short expiry and goes on BullMQ's ordinary wait list.
+  // After each check, give the first prioritized send (dispatch before
+  // scheduled) one turn at the front, even with a single consumer slot.
+  async function offerSendTurn() {
+    const pair = current;
+    if (!pair || pair.publisher.status !== 'ready') return;
+    const keys = pair.queue.keys;
+    await pair.publisher.eval(
+      offerTurn,
+      6,
+      keys.meta,
+      keys.prioritized,
+      keys.delayed,
+      keys.wait,
+      keys.marker,
+      keys[''],
+    );
+  }
+  // Only jobs already admitted by BullMQ can wait here. Serializing them
+  // avoids repeatedly delaying the same burst of receipts in Redis.
+  let checks = Promise.resolve();
   const processJob: Processor<Message> = async (job, token) => {
     const data = envelope.safeParse(job.data);
-    if (!data.success || job.name !== (sender ? 'send' : 'consent') || job.id !== key(data.data))
+    const consent = !sender && job.name === 'consent';
+    const prefix = sender || consent ? '' : 'send-';
+    if (!data.success || (!consent && job.name !== 'send') || job.id !== prefix + key(data.data))
       throw new Error('无效消息');
     try {
-      if (!sender) {
-        await requestContext.runForTenant(data.data.tenantId, () =>
-          checkConsent(db, config, data.data.id, iam, clock),
-        );
-        return;
-      }
-      const delay = await requestContext.runForTenant(data.data.tenantId, () =>
-        deliver(db, people, redis, data.data.id, qps, sender, clock),
-      );
-      if (delay) {
-        await job.moveToDelayed(Date.now() + delay, token);
-        throw new DelayedError();
+      const { tenantId, id } = data.data;
+      const result = await requestContext.runForTenant(tenantId, async () => {
+        if (stopping) return;
+        if (!consent) {
+          if (!token) throw new Error('通知任务锁缺失');
+          const turn = await scheduler.next(job, token);
+          if (stopping) return;
+          if (!turn) return 'requeue' as const;
+          return sender
+            ? deliver(db, people, redis, id, qps, sender, clock, turn)
+            : delivery.deliver(id, turn);
+        }
+        const check = checks.then(async () => {
+          if (stopping) return;
+          try {
+            await checkConsent(db, config, id, runtime, clock);
+          } finally {
+            await offerSendTurn().catch(warn);
+          }
+        });
+        // Propagate failure to the owning job only.
+        checks = check.catch(() => undefined);
+        return check;
+      });
+      if (result === 'requeue') {
+        // Return the same job to the ready pool. Never put a send on
+        // its own cooldown clock, even after preemption or a token refresh.
+        if (job.priority === 0 && job.opts.priority)
+          await job.changePriority({ priority: job.opts.priority });
+        await job.moveToWait(token);
+        throw new WaitingError();
       }
     } catch (error) {
-      if (error instanceof DelayedError) throw error;
+      if (error instanceof WaitingError) throw error;
       throw new Error('通知处理失败');
     }
   };
@@ -234,23 +327,18 @@ function notificationQueue(
   }
 
   function connect() {
-    const publisher = new Redis({
-      ...connection,
-      enableOfflineQueue: false,
-      maxRetriesPerRequest: 0,
-      commandTimeout: redisTimeoutMs,
-      autoResendUnfulfilledCommands: false,
-    });
+    const publisher = notificationPublisher(connection);
     const queue = new Queue<Message>(queueName, { prefix: options.prefix, connection: publisher });
     const worker = new Worker<Message>(queueName, processJob, {
       ...options,
       autorun: false,
       concurrency: Number(config.get('NOTIFICATION_WORKER_CONCURRENCY', 2)),
-      limiter: sender ? { max: 1, duration: Math.ceil(1000 / qps) } : undefined,
     });
     queue.on('error', warn);
     worker.on('error', warn);
     worker.on('failed', () => logger.warn('通知处理失败'));
+    worker.on('stalled', () => logger.warn('通知任务锁已过期'));
+    worker.on('lockRenewalFailed', () => logger.warn('通知任务锁续期失败'));
     const pair = { queue, worker, publisher, ready: false };
     current = pair;
     // BullMQ caches a rejected initialization. Retire both clients before the
@@ -276,18 +364,9 @@ function notificationQueue(
     // let a later tick retry from the database using the same job IDs.
     const addBulk: Queue<Message>['addBulk'] = async (jobs) => {
       if (!active()) throw new Error('通知发布连接不可用');
-      let timer: NodeJS.Timeout | undefined;
-      const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          if (active()) publisher.disconnect(true);
-          reject(new Error('通知入队超时'));
-        }, redisTimeoutMs);
+      return publishBatch(queue, jobs, () => {
+        if (active()) publisher.disconnect(true);
       });
-      try {
-        return await Promise.race([deadline, queue.addBulk(jobs)]);
-      } finally {
-        clearTimeout(timer);
-      }
     };
     if (sender) {
       await enqueue(
@@ -304,22 +383,7 @@ function notificationQueue(
       );
       return;
     }
-    await eachTenant(db, async () => {
-      if (!active()) return;
-      const rows = await dueReceipts(db, config, clock());
-      if (!rows.length) return;
-      const tenantId = requestContext.requireTenant();
-      await addBulk(
-        rows.map(({ id }) => {
-          const data = { tenantId, id };
-          return {
-            name: 'consent',
-            data,
-            opts: { jobId: key(data), removeOnComplete: true, removeOnFail: true },
-          };
-        }),
-      );
-    });
+    await refill.poll(addBulk, active);
   }
   function poll() {
     if (stopping || polling || !current?.ready || current.publisher.status !== 'ready') return;
@@ -348,6 +412,7 @@ function notificationQueue(
     async close() {
       stopping = true;
       clearInterval(timer);
+      runtime.close();
       const results = await Promise.allSettled([closePair(), polling, cleaning]);
       redis.disconnect();
       for (const result of results) {

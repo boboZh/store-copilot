@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { reserve, type SendTurn } from './wechat-slot';
 import type { NotificationLog, Scene, Prisma } from '@prisma/client';
 import type Redis from 'ioredis';
 import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
-import { redisTimeoutMs } from '../../infra/redis/initial-connection';
 import { shanghaiTime } from '../../common/time/shanghai';
 import { UnknownMemberships } from '../members/member-directory';
 import { VerifiedPeople, receiving } from '../permissions/verified-people';
@@ -38,19 +37,21 @@ function message(row: NotificationLog): Message {
 export const dayOf = (now: Date) => new Date(shanghaiTime(now).slice(0, 10));
 const pending = { channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING' } as const;
 const uncertain = 'DELIVERY_UNKNOWN';
-// Hold the slot through the Redis round trip and database commit. A successful
-// call shortens it to a single interval measured from the actual send.
-const reservationMs = redisTimeoutMs + 5000;
-
 export type Candidate = Pick<NotificationLog, 'id' | 'membershipId' | 'accountId' | 'scene'>;
 
 // Each notification is independent. Retry the known subset once, keeping the
 // ordinary all-or-nothing checks for malformed responses and upstream failures.
-async function checkRecipients(db: PrismaService, people: VerifiedPeople, rows: Candidate[]) {
+async function checkRecipients(
+  db: PrismaService,
+  people: VerifiedPeople,
+  rows: Candidate[],
+  beforeVerify?: () => Promise<void>,
+) {
   const ids = [...new Set(rows.map((row) => row.membershipId))];
   let profiles = await db.businessProfile.findMany({ where: { membershipId: { in: ids } } });
   for (let attempt = 0; attempt < 2 && profiles.length; attempt++) {
     try {
+      await beforeVerify?.();
       return await people.check(profiles);
     } catch (error) {
       if (!(error instanceof UnknownMemberships)) throw error;
@@ -68,8 +69,9 @@ export async function reviewPage(
   rows: Candidate[],
   clock: () => Date,
   sender?: SubscriptionSender,
+  beforeVerify?: () => Promise<void>,
 ) {
-  const check = await checkRecipients(db, people, rows);
+  const check = await checkRecipients(db, people, rows, beforeVerify);
   if (!check?.members.size) return [];
   const initial = new Map(rows.map((row) => [row.id, row]));
   const pendingPage: Prisma.NotificationLogWhereInput = sender
@@ -219,6 +221,7 @@ export async function deliver(
   qps: number,
   sender: SubscriptionSender,
   clock = () => new Date(),
+  turn?: SendTurn,
 ) {
   if (
     sender.mode !== 'SIMULATION' ||
@@ -230,75 +233,59 @@ export async function deliver(
     throw new Error('无效模拟投递配置');
   // Open the eligibility snapshot only after any wait for the shared slot.
   // Throttling and Redis failures leave the durable event pending.
-  const interval = Math.ceil(1000 / qps);
-  const key = 'wechat:rate:' + sender.appId;
-  const owner = randomUUID();
-  const start = performance.now();
-  const slot = await redis.set(key, owner, 'PX', reservationMs + interval, 'NX');
-  if (!slot) return interval;
-  const row = await review(db, people, id, sender, clock, true);
-  if (!row) {
-    await redis
-      .eval(
-        "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",
-        1,
-        key,
-        owner,
-      )
-      .catch(() => undefined);
-    return;
-  }
-  const where = { id, sendStatus: 'FAILED', errorMsg: uncertain } as const;
-  const release = () =>
-    db.notificationLog.updateMany({ where, data: { sendStatus: 'PENDING', errorMsg: null } });
-  if (performance.now() - start >= reservationMs) {
-    await release();
-    return interval;
-  }
-  const now = clock();
-  if (!allowed(row.scene, now) || +dayOf(now) !== +row.bizDate) {
-    await release();
-    return;
-  }
-  if (!sender.subscribed(message(row))) {
+  const slot = await reserve(redis, sender.appId, qps, turn);
+  if (!slot) return 'requeue' as const;
+  let called = false;
+  try {
+    const row = await review(db, people, id, sender, clock, true);
+    if (!row) return;
+    const where = { id, sendStatus: 'FAILED', errorMsg: uncertain } as const;
+    const release = () =>
+      db.notificationLog.updateMany({ where, data: { sendStatus: 'PENDING', errorMsg: null } });
+    if (!(await slot.valid().catch(() => false))) {
+      await release();
+      return 'requeue' as const;
+    }
+    const now = clock();
+    if (!allowed(row.scene, now) || +dayOf(now) !== +row.bizDate) {
+      await release();
+      return;
+    }
+    if (!sender.subscribed(message(row))) {
+      await db.notificationLog.updateMany({
+        where,
+        data: { sendStatus: 'SKIPPED', errorMsg: 'NOT_SUBSCRIBED' },
+      });
+      return;
+    }
+    let outcome: Outcome;
+    try {
+      const receipt = sender.send(message(row));
+      // If shortening the lease fails, the original TTL remains a safe fallback.
+      called = true;
+      void slot.release(true);
+      outcome = await receipt;
+    } catch {
+      // Unknown outcome. Retain the durable failure and the independent in-app row.
+      return;
+    }
+    if (outcome.kind === 'NOT_CALLED') {
+      await release();
+      return 'requeue' as const;
+    }
+    if (outcome.kind !== 'RECEIPT') return;
+    const code = outcome.code;
     await db.notificationLog.updateMany({
       where,
-      data: { sendStatus: 'SKIPPED', errorMsg: 'NOT_SUBSCRIBED' },
+      data:
+        code === 0
+          ? { sendStatus: 'SENT', sentAt: now, errorMsg: null }
+          : {
+              sendStatus: code === 43101 ? 'SKIPPED' : 'FAILED',
+              errorMsg: Number.isSafeInteger(code) ? String(code) : 'INVALID_RECEIPT',
+            },
     });
-    return;
+  } finally {
+    if (!called) await slot.release(false);
   }
-  let outcome: Outcome;
-  try {
-    const receipt = sender.send(message(row));
-    // If shortening the lease fails, the original TTL remains a safe fallback.
-    void redis
-      .eval(
-        "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0",
-        1,
-        key,
-        owner,
-        interval,
-      )
-      .catch(() => undefined);
-    outcome = await receipt;
-  } catch {
-    // Unknown outcome. Retain the durable failure and the independent in-app row.
-    return;
-  }
-  if (outcome.kind === 'NOT_CALLED') {
-    await release();
-    return interval;
-  }
-  if (outcome.kind !== 'RECEIPT') return;
-  const code = outcome.code;
-  await db.notificationLog.updateMany({
-    where,
-    data:
-      code === 0
-        ? { sendStatus: 'SENT', sentAt: now, errorMsg: null }
-        : {
-            sendStatus: code === 43101 ? 'SKIPPED' : 'FAILED',
-            errorMsg: Number.isSafeInteger(code) ? String(code) : 'INVALID_RECEIPT',
-          },
-  });
 }
