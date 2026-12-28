@@ -1,4 +1,6 @@
-import { Queue, Worker, DelayedError } from 'bullmq';
+import { checkConsent, dueReceipts, expireReceipts } from './consent';
+import { WechatIam } from './wechat-iam';
+import { Queue, Worker, DelayedError, type Processor } from 'bullmq';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
 import { uuid } from '../organization/inputs';
@@ -50,7 +52,7 @@ export function notificationWorker(
 ) {
   if (sender && (sender.mode !== 'SIMULATION' || config.get('NODE_ENV') === 'production'))
     throw new Error('只允许在非生产环境注入模拟器');
-  const simulation = sender ? simulationQueue(config, db, people, sender, clock) : undefined;
+  const consumer = notificationQueue(config, db, people, sender, clock);
   const logger = new Logger('NotificationWorker');
   const redis = new Redis({
     host: config.get<string>('redis.host', '127.0.0.1'),
@@ -66,7 +68,7 @@ export function notificationWorker(
   let scanning: Promise<void> | undefined, polling: Promise<void> | undefined;
   function tick() {
     if (!scanning && windowOpen(clock()))
-      scanning = scanDaily(db, redis, clock)
+      scanning = scanDaily(db, redis, clock, sender ? undefined : config)
         .then(() => undefined)
         .catch(() => logger.warn('每日扫描失败'))
         .finally(() => {
@@ -84,7 +86,7 @@ export function notificationWorker(
   return {
     async close() {
       clearInterval(timer);
-      await Promise.allSettled([scanning, polling, simulation?.close()]);
+      await Promise.allSettled([scanning, polling, consumer.close()]);
       redis.disconnect();
     },
   };
@@ -92,7 +94,6 @@ export function notificationWorker(
 
 const envelope = z.object({ tenantId: uuid, id: uuid }).strict();
 type Message = z.infer<typeof envelope>;
-const queueName = 'notifications-simulation';
 const key = (data: Message) => data.tenantId + '-' + data.id;
 
 export async function enqueue(
@@ -114,6 +115,7 @@ export async function enqueue(
         const rows: Candidate[] = await db.notificationLog.findMany({
           where: {
             channel: 'WECHAT_SUBSCRIBE',
+            OR: [{ deliverySource: null }, { deliverySource: 'SIMULATION' }],
             sendStatus: 'PENDING',
             scene: urgent ? dispatch : { in: scheduled },
             bizDate: { lte: dayOf(now) },
@@ -154,13 +156,18 @@ export async function enqueue(
   }
 }
 
-function simulationQueue(
+function notificationQueue(
   config: ConfigService,
   db: PrismaService,
   people: VerifiedPeople,
-  sender: SubscriptionSender,
+  sender: SubscriptionSender | undefined,
   clock = () => new Date(),
 ) {
+  const queueName = sender ? 'notifications-simulation' : 'notifications';
+  const iam = new WechatIam(config, {
+    appId: config.get<string>('WECHAT_APP_ID', ''),
+    clientId: config.get<string>('IAM_MINI_CLIENT_ID', ''),
+  });
   const logger = new Logger('NotificationWorker');
   const qps = Number(config.get('WECHAT_SEND_QPS', 5));
   const keyPrefix = config.get<string>('redis.keyPrefix', 'store_copilot:');
@@ -178,66 +185,170 @@ function simulationQueue(
     commandTimeout: redisTimeoutMs,
   });
   const options = { prefix: keyPrefix + 'bull', connection };
-  const queue = new Queue<Message>(queueName, options);
-  const worker = new Worker<Message>(
-    queueName,
-    async (job, token) => {
-      const data = envelope.safeParse(job.data);
-      if (!data.success || job.name !== 'send' || job.id !== key(data.data))
-        throw new Error('无效消息');
-      try {
-        const delay = await requestContext.runForTenant(data.data.tenantId, () =>
-          deliver(db, people, redis, data.data.id, qps, sender, clock),
+  const processJob: Processor<Message> = async (job, token) => {
+    const data = envelope.safeParse(job.data);
+    if (!data.success || job.name !== (sender ? 'send' : 'consent') || job.id !== key(data.data))
+      throw new Error('无效消息');
+    try {
+      if (!sender) {
+        await requestContext.runForTenant(data.data.tenantId, () =>
+          checkConsent(db, config, data.data.id, iam, clock),
         );
-        if (delay) {
-          await job.moveToDelayed(Date.now() + delay, token);
-          throw new DelayedError();
-        }
-      } catch (error) {
-        if (error instanceof DelayedError) throw error;
-        throw new Error('通知处理失败');
+        return;
       }
-    },
-    { ...options, autorun: false, limiter: { max: 1, duration: Math.ceil(1000 / qps) } },
-  );
+      const delay = await requestContext.runForTenant(data.data.tenantId, () =>
+        deliver(db, people, redis, data.data.id, qps, sender, clock),
+      );
+      if (delay) {
+        await job.moveToDelayed(Date.now() + delay, token);
+        throw new DelayedError();
+      }
+    } catch (error) {
+      if (error instanceof DelayedError) throw error;
+      throw new Error('通知处理失败');
+    }
+  };
   const warn = () => logger.warn('通知队列暂不可用，未发送事件保留在站内');
   redis.on('error', warn);
-  queue.on('error', warn);
-  worker.on('error', warn);
-  worker.on('failed', () => logger.warn('通知处理失败'));
 
+  type Pair = { queue: Queue<Message>; worker: Worker<Message>; publisher: Redis; ready: boolean };
+  let current: Pair | undefined;
+  let closing: Promise<void> | undefined;
   let polling: Promise<void> | undefined;
+  let cleaning: Promise<void> | undefined;
   let stopping = false;
-  let queueReady = false;
+
+  function closePair() {
+    if (!current) return closing;
+    const { queue, worker, publisher } = current;
+    current = undefined;
+    // This client is owned here, so closing BullMQ never needs a Redis QUIT reply.
+    publisher.disconnect();
+    closing = Promise.allSettled([queue.close(), worker.close()]).then((results) => {
+      closing = undefined;
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+      }
+    });
+    return closing;
+  }
+
+  function connect() {
+    const publisher = new Redis({
+      ...connection,
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 0,
+      commandTimeout: redisTimeoutMs,
+      autoResendUnfulfilledCommands: false,
+    });
+    const queue = new Queue<Message>(queueName, { prefix: options.prefix, connection: publisher });
+    const worker = new Worker<Message>(queueName, processJob, {
+      ...options,
+      autorun: false,
+      concurrency: Number(config.get('NOTIFICATION_WORKER_CONCURRENCY', 2)),
+      limiter: sender ? { max: 1, duration: Math.ceil(1000 / qps) } : undefined,
+    });
+    queue.on('error', warn);
+    worker.on('error', warn);
+    worker.on('failed', () => logger.warn('通知处理失败'));
+    const pair = { queue, worker, publisher, ready: false };
+    current = pair;
+    // BullMQ caches a rejected initialization. Retire both clients before the
+    // next tick retries, but leave a pending handshake to Redis reconnects.
+    void Promise.all([queue.waitUntilReady(), worker.waitUntilReady()])
+      .then(() => {
+        if (stopping || current !== pair) return;
+        pair.ready = true;
+        poll();
+        return worker.run();
+      })
+      .catch(() => {
+        if (stopping || current !== pair) return;
+        warn();
+        void closePair()?.catch(warn);
+      });
+  }
+
+  async function publish(pair: Pair) {
+    const { queue, publisher } = pair;
+    const active = () => current === pair && publisher.status === 'ready';
+    // A pipeline may outlive commandTimeout. Drop its socket on timeout and
+    // let a later tick retry from the database using the same job IDs.
+    const addBulk: Queue<Message>['addBulk'] = async (jobs) => {
+      if (!active()) throw new Error('通知发布连接不可用');
+      let timer: NodeJS.Timeout | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          if (active()) publisher.disconnect(true);
+          reject(new Error('通知入队超时'));
+        }, redisTimeoutMs);
+      });
+      try {
+        return await Promise.race([deadline, queue.addBulk(jobs)]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    if (sender) {
+      await enqueue(
+        db,
+        people,
+        sender,
+        {
+          get closing() {
+            return queue.closing;
+          },
+          addBulk,
+        },
+        clock,
+      );
+      return;
+    }
+    await eachTenant(db, async () => {
+      if (!active()) return;
+      const rows = await dueReceipts(db, config, clock());
+      if (!rows.length) return;
+      const tenantId = requestContext.requireTenant();
+      await addBulk(
+        rows.map(({ id }) => {
+          const data = { tenantId, id };
+          return {
+            name: 'consent',
+            data,
+            opts: { jobId: key(data), removeOnComplete: true, removeOnFail: true },
+          };
+        }),
+      );
+    });
+  }
   function poll() {
-    if (stopping || !queueReady || polling) return;
-    polling = enqueue(db, people, sender, queue, clock)
+    if (stopping || polling || !current?.ready || current.publisher.status !== 'ready') return;
+    polling = publish(current)
       .catch(warn)
       .finally(() => {
         polling = undefined;
       });
   }
-  // Closing a reconnecting client may never settle its initial handshake.
-  // Start polling and BullMQ's worker timers only once their own connections are ready.
-  void queue
-    .waitUntilReady()
-    .then(() => {
-      queueReady = true;
-      poll();
-    })
-    .catch(warn);
-  void worker
-    .waitUntilReady()
-    .then(() => {
-      if (!stopping) return worker.run();
-    })
-    .catch(warn);
-  const timer = setInterval(poll, 5000);
+  function tick() {
+    if (stopping) return;
+    if (!sender && !cleaning)
+      cleaning = eachTenant(db, async () => {
+        if (!stopping) await expireReceipts(db, clock());
+      })
+        .catch(() => logger.warn('过期订阅回执清理失败'))
+        .finally(() => {
+          cleaning = undefined;
+        });
+    if (!current && !closing) connect();
+    poll();
+  }
+  const timer = setInterval(tick, 5000);
+  tick();
   return {
     async close() {
       stopping = true;
       clearInterval(timer);
-      const results = await Promise.allSettled([queue.close(), worker.close(), polling]);
+      const results = await Promise.allSettled([closePair(), polling, cleaning]);
       redis.disconnect();
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;

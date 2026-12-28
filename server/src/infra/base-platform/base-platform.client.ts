@@ -92,6 +92,18 @@ export async function internalRequest(
   const cert = config.get<string>('IAM_MEMBERS_CERT');
   const key = config.get<string>('IAM_MEMBERS_KEY');
   const ca = config.get<string>('IAM_MEMBERS_CA');
+  if (path.includes('/wechat/')) {
+    if (
+      config.get('IAM_SERVICE_ID') !== 'store-worker' ||
+      !body ||
+      !base ||
+      !/^https:\/\/[^/?#@\s]+\/?$/.test(base) ||
+      !/^\/internal\/iam\/(wechat\/access-token|tenants\/[0-9a-f-]{36}\/wechat\/recipients\/resolve)$/.test(
+        path,
+      )
+    )
+      throw unavailable();
+  }
   if (!base?.startsWith('https://') || !cert || !key) throw unavailable();
 
   try {

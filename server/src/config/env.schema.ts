@@ -41,6 +41,14 @@ export const envSchema = z.object({
   REDIS_DB: z.coerce.number().int().min(0).max(15).default(0),
   REDIS_KEY_PREFIX: z.string().default('store_copilot:'),
   REDIS_CONNECT_ON_BOOT: booleanFromEnv.default(true),
+  ENABLE_AI_WORKER: booleanFromEnv.default(true),
+  ENABLE_NOTIFICATION_WORKER: booleanFromEnv.default(true),
+  AI_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(3),
+  NOTIFICATION_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  WECHAT_SEND_ENABLED: booleanFromEnv.default(false),
+  WECHAT_APP_ID: z.string().default(''),
+  WECHAT_ENV: z.enum(['developer','trial','formal','']).default(''),
+  WECHAT_SUBSCRIPTION_TEMPLATES: z.string().default('[]'),
   WECHAT_SEND_QPS: z.coerce.number().int().min(1).max(20).default(5),
 
   OSS_BUCKET: z
@@ -58,6 +66,7 @@ export const envSchema = z.object({
   WORK_ADMIN_BINDINGS: z.string().default(''),
   ORG_ADMIN_BINDINGS: z.string().default(''),
   IAM_MEMBER_FIXTURES: z.string().default('[]'),
+  IAM_SERVICE_ID: z.literal('store-api').default('store-api'),
   IAM_MEMBERS_URL: z.union([z.string().url().startsWith('https://'), z.literal('')]).default(''),
   IAM_MEMBERS_CERT: z.string().default(''),
   IAM_MEMBERS_KEY: z.string().default(''),
@@ -172,4 +181,24 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
     }
   }
   return env;
+}
+
+// The executable selects the identity. Never fall back to the API key in a worker.
+export function validateWorkerEnv(raw: Record<string, unknown>) {
+  const env = envSchema.parse({
+    ...raw,
+    IAM_MEMBERS_CERT: raw.IAM_WORKER_CERT ?? '',
+    IAM_MEMBERS_KEY: raw.IAM_WORKER_KEY ?? '',
+  });
+  if (
+    (env.BASE_PLATFORM_MODE === 'http' || env.NODE_ENV === 'production') &&
+    (env.BASE_PLATFORM_MODE !== 'http' ||
+      !env.IAM_MEMBERS_URL ||
+      !env.IAM_MEMBERS_CERT ||
+      !env.IAM_MEMBERS_KEY ||
+      raw.IAM_MEMBERS_CERT === env.IAM_MEMBERS_CERT ||
+      raw.IAM_MEMBERS_KEY === env.IAM_MEMBERS_KEY)
+  )
+    throw new Error('后台必须独立装配 store-worker 证书与私钥');
+  return { ...env, IAM_SERVICE_ID: 'store-worker' as const };
 }

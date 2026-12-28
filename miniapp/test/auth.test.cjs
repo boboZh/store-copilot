@@ -36,7 +36,6 @@ function me(tenant = first, account = id(3)) {
       store_code: 'S' + n,
       lifecycle_stage: 'REGULAR',
       region_id: id(6),
-      subscription_scenes: [],
       status: 'ACTIVE',
     })),
   };
@@ -489,6 +488,7 @@ test('拒绝旧管辖字段、错误的角色绑定和版本或停用门店，�
   const { user, replies, cache } = setup();
   const profile = me();
   for (const change of [
+    { stores: [{ ...profile.stores[0], subscription_scenes: [] }] },
     { supervised_store_ids: undefined },
     { supervised_store_ids: [id(9)] },
     { supervised_store_ids: [id(5), id(5)] },
@@ -1719,4 +1719,18 @@ test('断网只保留本次已核实的本地录入能力，服务暂停、冷�
   replies.push(biz(me()));
   await user.reloadProfile();
   assert.equal(user.canDraft('memo.create'), false);
+});
+
+test('订阅接口限流或不可用不暂停业务，普通请求仍按原规则暂停',async()=>{
+ const {user,replies,http}=setup();
+ replies.push(biz(me()));
+ await user.signIn(session);
+ for(const op of ['prepare','result']){
+  replies.push({statusCode:op==='prepare'?429:503,data:{code:50003,message:'服务繁忙'}});
+  await assert.rejects(http.post('/me/wechat-subscriptions/'+op,{}, {silentError:true}));
+  assert.equal(user.paused,false);
+ }
+ replies.push({statusCode:503,data:{code:50003,message:'服务繁忙'}});
+ await assert.rejects(http.get('/memos'));
+ assert.equal(user.paused,true);
 });

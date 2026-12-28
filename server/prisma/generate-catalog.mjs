@@ -65,11 +65,11 @@ const rows = matrix
       roles: roles.filter((_, i) => flags[i] === '✓'),
     };
   });
-assert.equal(rows.length, 87);
-assert.equal(new Set(rows.map((r) => r.code)).size, 87);
+assert.equal(rows.length, 84);
+assert.equal(new Set(rows.map((r) => r.code)).size, 84);
 assert.deepEqual(
   roles.map((role) => rows.filter((r) => r.roles.includes(role)).length),
-  [38, 17, 17, 26, 43, 26],
+  [38, 17, 17, 24, 41, 26],
 );
 const tsPath = 'src/modules/permissions/catalog.ts';
 const ts = await format(
@@ -104,7 +104,7 @@ const definitions = roles
   .map((r, i) => `    ('${r}', '${names[i]}', '${i === 0 ? 'ADMIN' : 'PRESET'}')`)
   .join(',\n');
 const constraints = '../docs/contracts/constraints.sql';
-const baseline = 'prisma/migrations/202612270001_rbac_baseline/migration.sql';
+const upgrade = 'prisma/migrations/202612280002_catalog_v2/migration.sql';
 const sql = readFileSync(constraints, 'utf8')
   .replace(
     /-- BEGIN MATRIX[^]*?-- END MATRIX/,
@@ -114,13 +114,35 @@ const sql = readFileSync(constraints, 'utf8')
     /-- BEGIN ROLES[^]*?-- END ROLES/,
     `-- BEGIN ROLES (generated)\n${definitions}\n  -- END ROLES`,
   );
-const migration = readFileSync(baseline, 'utf8');
-const start = migration.indexOf('-- PostgreSQL 16 supplement');
+const wechat = 'prisma/migrations/202612280003_personal_receipts/migration.sql';
+const marker = '-- WX-03 personal receipt constraints';
+const increment = readFileSync(wechat, 'utf8');
+const boundary = sql.indexOf('BEGIN;\n-- WX-03 subscription constraints');
+assert(boundary > 0 && increment.includes(marker));
+// Version 1 is immutable. Share the version 2 definitions with the empty-schema path.
+const migration = readFileSync(upgrade, 'utf8');
+const start = migration.indexOf('-- BEGIN GENERATED CATALOG V2');
+const guard = sql.slice(
+  sql.indexOf('CREATE FUNCTION protect_catalog'),
+  sql.indexOf('CREATE TRIGGER protect_control'),
+);
+const functions = sql
+  .slice(sql.indexOf('CREATE FUNCTION public.builtin_matrix_v2'), boundary)
+  .split('COMMIT;')[0];
 assert(start > 0 && sql.includes(values) && sql.includes(definitions));
+const generated =
+  migration.slice(0, start) +
+  `-- BEGIN GENERATED CATALOG V2
+${guard.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION')}
+${functions}
+SELECT public.verify_builtin_v2(tenant_id) FROM public.tenant_authz WHERE seed_version=2;
+COMMIT;
+`;
 for (const [file, content] of [
   [tsPath, ts],
   [constraints, sql],
-  [baseline, migration.slice(0, start) + sql],
+  [upgrade, generated],
+  [wechat, increment.slice(0, increment.indexOf(marker)) + sql.slice(sql.indexOf(marker))],
 ]) {
   if (process.argv.includes('--check'))
     assert.equal(readFileSync(file, 'utf8'), content, file + ' drift');

@@ -31,6 +31,10 @@ function device() {
   const removed = [];
   const sizes = [];
   const manager = {
+    statSync(path) {
+      if (!files.has(path)) throw new Error('missing file');
+      return { size: files.get(path) };
+    },
     getFileInfo({ filePath, success, fail }) {
       if (!files.has(filePath)) return fail();
       success({ size: files.get(filePath) });
@@ -505,7 +509,7 @@ function pages(s, supervisor = true) {
   hooks.launch();
   const editor = page(
     'pages/voice/index',
-    'voice, changeTrack, stream, failure, addImages, removeImage, confirmDiscard, submit, lastReceipt',
+    'voice, changeTrack, stream, failure, addImages, removeImage, confirmDiscard, submit, lastReceipt, subscription',
   );
   return { ...editor, hooks };
 }
@@ -1262,4 +1266,113 @@ test('旧版未绑定授权的记录保留、不补传且占用全机容量', as
     /20 条/,
   );
   assert.equal(s.cache.get('sc_voice_queue_v1').length, 20);
+});
+
+test('在线记事每次有效提交同步申请一次，离线与补传不申请',async()=>{
+  const s=setup();
+  const p=pages(s,false);
+  await p.hooks.open({});
+  p.hooks.show();
+  let count=0;
+  p.subscription.value={request(){count++}};
+  s.uni.navigateTo=()=>{};
+  await p.submit();assert.equal(count,0);
+  p.voice.value.text='离线记录';
+  await p.submit();assert.equal(count,0);
+  s.app.isConnected=true;
+  await s.queue.sync();assert.equal(count,0);
+  for(let i=1;i<=2;i++){
+    p.voice.value.text='在线记录'+i;
+    const result=p.submit();
+    assert.equal(count,i);
+    await result;
+  }
+  assert.equal(s.calls.length,3);
+});
+
+async function onlineMemo(s) {
+  s.app.isConnected = true;
+  s.uni.navigateTo = () => {};
+  const p = pages(s, false);
+  await p.hooks.open({});
+  p.hooks.show();
+  let requests = 0;
+  p.subscription.value = { request: () => requests++ };
+  p.voice.value.text = '在线记事';
+  return { ...p, requests: () => requests };
+}
+
+test('旧队列和其他企业合计占满 20 条时不申请订阅，当前记事保留为草稿', async () => {
+  const s = setup();
+  await s.add('B');
+  s.user.tenantId = id(9);
+  s.cache.set('sc_voice_queue_v1', Array(19).fill({ images: [] }));
+  s.queue = s.restart();
+  const p = await onlineMemo(s);
+  assert.equal(s.queue.pending, 0);
+  await p.submit();
+  assert.equal(p.requests(), 0);
+  assert.match(p.voice.value.message, /20 条/);
+  assert.equal(s.cache.get('sc_voice:' + s.user.partition + ':A:memo.create').text, '在线记事');
+  assert.equal(s.cache.get(KEY).length, 1);
+  assert.equal(s.calls.length, 0);
+});
+
+test('在线记事按本机图片合计校验，超一字节不订阅，恰好 30 MB 在点击时同步申请', async () => {
+  const s = setup();
+  for (let i = 0; i < 4; i++) await s.add('B', Array(9).fill(819200));
+  s.user.tenantId = id(9);
+  s.cache.set('sc_voice_queue_v1', [{ images: [{ size: 819200 }, { size: 819200 }] }]);
+  s.queue = s.restart();
+  const p = await onlineMemo(s);
+  p.voice.value.imagePaths = ['photo'];
+  s.files.set('photo', 327681);
+  await p.submit();
+  assert.equal(p.requests(), 0);
+  assert.match(p.voice.value.message, /30 MB/);
+  assert.deepEqual([...p.voice.value.imagePaths], ['photo']);
+  assert.equal(s.calls.length, 0);
+  s.files.set('photo', 327680);
+  const submitted = p.submit();
+  assert.equal(p.requests(), 1);
+  await submitted;
+  assert.equal(s.calls.length, 1);
+});
+
+test('图片重复、单图超限或缺少指定交接权限时不申请，异步读取后仍复验大小', async () => {
+  const s = setup();
+  const p = await onlineMemo(s);
+  s.files.set('photo', 819201);
+  p.voice.value.imagePaths = ['photo', 'photo'];
+  await p.submit();
+  assert.match(p.voice.value.message, /重复/);
+  p.voice.value.imagePaths = ['photo'];
+  await p.submit();
+  assert.match(p.voice.value.message, /图片大小/);
+  s.files.set('photo', 100);
+  p.voice.value.reportChoice = id(8);
+  s.user.canDraft = (code) => code !== 'memo.handover.assign';
+  await p.submit();
+  assert.match(p.voice.value.message, /门店权限/);
+  assert.equal(p.requests(), 0);
+  p.voice.value.reportChoice = '';
+  s.manager.getFileInfo = ({ success }) => success({ size: 819201 });
+  const submitted = p.submit();
+  assert.equal(p.requests(), 1);
+  await submitted;
+  assert.match(p.voice.value.message, /图片大小/);
+  assert.equal(p.voice.value.text, '在线记事');
+  assert.equal(s.queue.pending, 0);
+  assert.equal(s.calls.length, 0);
+});
+
+test('无法同步获取图片信息时跳过订阅，正常使用原异步校验提交', async () => {
+  const s = setup();
+  const p = await onlineMemo(s);
+  p.voice.value.imagePaths = ['photo'];
+  s.files.set('photo', 100);
+  delete s.manager.statSync;
+  await p.submit();
+  assert.equal(p.requests(), 0);
+  assert.equal(s.calls.length, 1);
 });

@@ -3,8 +3,8 @@ BEGIN;
 INSERT INTO public.tenant_authz(tenant_id) VALUES (:'tenant_id') ON CONFLICT DO NOTHING;
 SELECT seed_version FROM public.tenant_authz WHERE tenant_id=:'tenant_id' FOR UPDATE;
 SELECT CASE seed_version
-  WHEN 0 THEN public.seed_builtin_v1(tenant_id)
-  WHEN 1 THEN public.verify_builtin_v1(tenant_id)
+  WHEN 0 THEN public.seed_builtin_v2(tenant_id)
+  WHEN 2 THEN public.verify_builtin_v2(tenant_id)
   ELSE false END AS initialized
 FROM public.tenant_authz WHERE tenant_id=:'tenant_id' \gset
 \if :initialized

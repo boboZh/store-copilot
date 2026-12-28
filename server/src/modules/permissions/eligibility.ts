@@ -123,7 +123,7 @@ const activeStore = {
 const activeGrant = {
   status: 'ACTIVE',
   profile: { accessStatus: 'ACTIVE', removedAt: null },
-  tenant: { seedVersion: 1 },
+  tenant: { seedVersion: 2 },
   grantScopes: { some: { purpose: 'USE' } },
 } as const;
 const activeRole = { kind: { not: 'ADMIN' }, status: 'ACTIVE', deletedAt: null } as const;

@@ -9,7 +9,6 @@ import { VerifiedPeople } from '../src/modules/permissions/verified-people';
 import { page } from '../src/modules/notifications/daily';
 import { deliver, review, Outcome, Message } from '../src/modules/notifications/delivery';
 import { SimulatedSender } from '../src/modules/notifications/simulation';
-import { memoScenes, inspectionScenes } from '../src/modules/notifications/scenes';
 import { managementApp } from './management-fixture';
 import { tasks } from './action-fixture';
 import {
@@ -52,9 +51,6 @@ async function setup(
     'notification.read',
     'action.rectify.execute',
     'action.rectify.review',
-    'wechat.dispatch.receive',
-    'wechat.verify.receive',
-    'wechat.overdue.receive',
     'memo.create',
   ];
   const f = await tasks(http, ops);
@@ -182,11 +178,11 @@ it('rechecks after scan: consent, membership, authority and actual duties; never
         where: {
           tenantId: f.tenantId,
           roleId: f.selected,
-          permissionCode: 'wechat.dispatch.receive',
+          permissionCode: 'action.rectify.execute',
         },
       });
       await f.hold(
-        await f.custom('独立接收', ['wechat.dispatch.receive']),
+        await f.custom('仅执行', ['action.rectify.execute']),
         [f.west],
         f.actor.membershipId,
       );
@@ -244,35 +240,9 @@ it('shares a slot across two tenants and replicas, handles midnight and one winn
   expect(c.send).toHaveBeenCalledTimes(1);
 }, 15000);
 
-it('rechecks the same grant on the profile, preview, detail and daily scan', async () => {
+it('keeps daily delivery independent of detail response fields', async () => {
   const f = await setup();
-  const a = f.actor;
-  const has = (op: string) => [...f.ops, 'action.read', 'inspection.confirm'].includes(op);
-  const scenes = await requestContext.runForTenant(f.tenantId, () =>
-    db.$transaction((tx) => memoScenes(tx, a.membershipId, [f.shop, f.second], has)),
-  );
-  expect([...scenes.get(f.shop)!]).toEqual(['FOOD_SAFETY_DISPATCH', 'OVERDUE_ALERT']);
-  expect(scenes.has(f.second)).toBe(false);
-  expect((await f.call('/' + f.row.id)).json().data.subscription_scenes).toEqual([
-    'FOOD_SAFETY_DISPATCH',
-    'OVERDUE_ALERT',
-  ]);
-  const task = {
-    action_type: 'COMPLIANCE_FIX' as const,
-    deadline_at: morning,
-    assignee_membership_id: f.other.membershipId,
-    reviewer_membership_id: a.membershipId,
-    source_ids: [],
-    title: '整改',
-    description: '整改',
-  };
-  expect(inspectionScenes([task], a.membershipId, has)).toEqual([
-    'VERIFY_PENDING',
-    'OVERDUE_ALERT',
-  ]);
-  expect(
-    inspectionScenes([task], a.membershipId, (op) => has(op) && op !== 'action.rectify.review'),
-  ).toEqual([]);
+  expect((await f.call('/' + f.row.id)).json().data).not.toHaveProperty('subscription_scenes');
   await requestContext.runForTenant(f.tenantId, () => db.$transaction(() => page(db, morning)));
   expect(
     await raw.notificationLog.count({
@@ -358,9 +328,9 @@ it('isolates only explicit UNKNOWN recipients and publishes known recipients acr
       request.mockResolvedValueOnce({ status: 200, data: { items } });
       verify.mockImplementationOnce(directory.verify.bind(directory));
       await expect(sweep()).rejects.toMatchObject({ status: 503 });
-      expect(
-        await raw.notificationLog.count({ where: { ...where, sendStatus: 'PENDING' } }),
-      ).toBe(101);
+      expect(await raw.notificationLog.count({ where: { ...where, sendStatus: 'PENDING' } })).toBe(
+        101,
+      );
     }
     request.mockResolvedValueOnce({ status: 200, data: { items: [unknown, known] } });
     verify.mockClear().mockImplementationOnce(directory.verify.bind(directory));
@@ -393,10 +363,9 @@ it('enqueues redlines across tenants before paged scheduled jobs and verifies on
   });
   backlog.sender.choose({ ...backlog.message, scene: 'FOOD_SAFETY_DISPATCH' }, true);
   backlog.sender.choose(urgent.message, true);
-  const tenants = jest.spyOn(db, 'aiWatchdogTenants').mockResolvedValue([
-    { tenantId: backlog.tenantId },
-    { tenantId: urgent.tenantId },
-  ]);
+  const tenants = jest
+    .spyOn(db, 'aiWatchdogTenants')
+    .mockResolvedValue([{ tenantId: backlog.tenantId }, { tenantId: urgent.tenantId }]);
   const pages: string[][] = [];
   verify.mockClear();
   try {

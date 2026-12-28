@@ -1,4 +1,3 @@
-import { dispatchesFor, taskScenes } from '../notifications/scenes';
 import { detailFields, unavailable } from '../sop/detail';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ActionItem, Prisma } from '@prisma/client';
@@ -136,10 +135,6 @@ export class ActionReader {
 
   // Call only after checking current store and task access in this snapshot.
   private async present(rows: ActionItem[], thumbnail: boolean, now: Date, scope: TaskScope) {
-    const member = requestContext.requireSubject().membershipId;
-    const dispatched = thumbnail
-      ? new Set<string>()
-      : await dispatchesFor(this.db, rows, member, scope.has);
     const fields = await detailFields(
       this.db,
       scope,
@@ -195,10 +190,6 @@ export class ActionReader {
           images,
           allowed_operations,
           canDefer: allowed_operations.includes('action.defer'),
-          subscription_scenes:
-            !thumbnail && allowed_operations.includes('action.rectify.execute')
-              ? taskScenes(action, member, scope.has, dispatched)
-              : [],
           ...sop,
           created_at: action.createdAt,
           status: action.status,

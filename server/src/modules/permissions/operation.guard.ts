@@ -1,6 +1,7 @@
 import { entry, identity } from './identity-entry';
 import {
   BadRequestException,
+  UnauthorizedException,
   CanActivate,
   ExecutionContext,
   Injectable,
@@ -35,6 +36,8 @@ export const RequireAnyWrite = (...codes: Operation[]): MethodDecorator =>
   SetMetadata(entry, new WriteAlternatives(codes));
 export const RequireContext = (): MethodDecorator => SetMetadata(entry, contextOnly);
 const contextOnly = Symbol('contextOnly');
+const miniSubject = Symbol('miniSubject');
+export const RequireMiniSubject = (): MethodDecorator => SetMetadata(entry, miniSubject);
 type FieldActions = Record<string, Operation>;
 export const RequireFieldOperation = (fields: FieldActions): MethodDecorator =>
   SetMetadata(entry, fields);
@@ -90,6 +93,7 @@ export class OperationGuard implements CanActivate {
       | Operation[]
       | WriteAlternatives
       | typeof contextOnly
+      | typeof miniSubject
       | FieldActions
       | OperationSelector
       | typeof probe
@@ -111,7 +115,11 @@ export class OperationGuard implements CanActivate {
       response.header('X-Context-Version', expected.version);
       return true;
     }
-    if (!requestContext.hasSubject()) await this.web.bind(context);
+    if (!requestContext.hasSubject()) {
+      if (metadata === miniSubject && !request.headers.authorization)
+        throw new UnauthorizedException();
+      await this.web.bind(context);
+    }
     const actor = requestContext.requireSubject();
     const ref = request.headers['x-session-ref'];
     const version = request.headers['x-context-version'];
@@ -126,6 +134,10 @@ export class OperationGuard implements CanActivate {
     response.header('X-Session-Ref', ref);
     response.header('X-Context-Version', version);
 
+    if (metadata === miniSubject) {
+      if (request.method !== 'POST' || actor.clientType !== 'WECHAT_MINI') denied();
+      return true;
+    }
     const declaration = typeof metadata === 'function' ? metadata(request) : metadata;
     if (!declaration) denied();
     if (Array.isArray(declaration) || declaration instanceof WriteAlternatives) {

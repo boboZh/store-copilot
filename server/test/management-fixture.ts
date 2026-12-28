@@ -45,12 +45,11 @@ export async function managementApp() {
   return { app, call };
 }
 
-export async function managementTenant(permissions: string[]) {
+export async function managementTenant(permissions: string[], delegateAccountId?: string) {
   const tenantId = randomUUID();
   await requestContext.runForTenant(tenantId, () => db.ensureTenant(tenantId));
-  async function person() {
-    const membershipId = randomUUID(),
-      accountId = randomUUID();
+  async function person(accountId: string = randomUUID()) {
+    const membershipId = randomUUID();
     await raw.businessProfile.create({
       data: { tenantId, membershipId, accountId, accessStatus: 'ACTIVE', nameSnapshot: '测试甲' },
     });
@@ -95,7 +94,7 @@ export async function managementTenant(permissions: string[]) {
   }
   const selected = await custom('委派管理', permissions);
   async function session(admin: boolean) {
-    const member = await person();
+    const member = await person(admin ? undefined : delegateAccountId);
     const roleId = admin
       ? (await raw.roleDefinition.findFirstOrThrow({ where: { tenantId, kind: 'ADMIN' } })).id
       : selected;

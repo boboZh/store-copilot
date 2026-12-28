@@ -15,7 +15,6 @@ export interface StoreBinding {
   storeCode: string;
   lossFrequencyAlert?: boolean;
   regionId: string;
-  subscriptionScenes: string[];
 }
 
 export interface RoleChoice {

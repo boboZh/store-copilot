@@ -1,3 +1,5 @@
+import type { ConfigService } from '@nestjs/config';
+import { eventOrigins, withFreshConsent } from './scenes';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type Redis from 'ioredis';
@@ -30,7 +32,7 @@ export async function eachTenant(db: PrismaService, work: () => Promise<void>) {
   if (failed) throw new Error('部分租户通知处理失败');
 }
 
-export async function page(db: PrismaService, now: Date, after?: string) {
+export async function page(db: PrismaService, now: Date, after?: string, config?: ConfigService) {
   const day = shanghaiTime(now).slice(0, 10);
   const tomorrow = Date.parse(day + 'T00:00:00+08:00') + 86400000;
   const rows = await db.actionItem.findMany({
@@ -76,14 +78,28 @@ export async function page(db: PrismaService, now: Date, after?: string) {
     if (visible.has(row)) data.push({ ...row, channel: 'IN_APP', sendStatus: 'PENDING' });
   const overdue = candidates.filter((c) => c.scene === 'OVERDUE_ALERT');
   const receivable = await eligible(db, overdue, now, undefined, 'WECHAT_SUBSCRIBE');
+  const recipients = overdue.filter((row) => receivable.has(row)).map((row) => row.membershipId);
+  // Match the profile -> preference -> event order of the request and consent writers.
+  if (config?.get('WECHAT_SEND_ENABLED') === true) await db.lockProfiles(recipients);
+  const origin = await eventOrigins(db, config, 'OVERDUE_ALERT', recipients);
   for (const row of overdue)
     if (receivable.has(row))
-      data.push({ ...row, channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING' });
+      data.push({
+        ...row,
+        channel: 'WECHAT_SUBSCRIBE',
+        sendStatus: 'PENDING',
+        ...origin(row.membershipId),
+      });
   if (data.length) await db.notificationLog.createMany({ data, skipDuplicates: true });
   return rows.length === 50 ? rows.at(-1)?.id : undefined;
 }
 
-export async function scanDaily(db: PrismaService, redis: Redis, clock = () => new Date()) {
+export async function scanDaily(
+  db: PrismaService,
+  redis: Redis,
+  clock = () => new Date(),
+  config?: ConfigService,
+) {
   const now = clock();
   if (!windowOpen(now)) return false;
   const day = shanghaiTime(now).slice(0, 10);
@@ -94,19 +110,18 @@ export async function scanDaily(db: PrismaService, redis: Redis, clock = () => n
     await eachTenant(db, async () => {
       let after: string | undefined;
       do {
-        const stamp = clock();
-        if (!windowOpen(stamp) || shanghaiTime(stamp).slice(0, 10) !== day)
-          throw new Error('扫描窗口已结束');
-        after = await db.$transaction(
-          async () => {
-            await db.lockTenantAuthz('share');
-            return page(db, stamp, after);
-          },
-          {
-            isolationLevel: 'RepeatableRead',
-            timeout: 20000,
-          },
-        );
+        after = await withFreshConsent(async () => {
+          const stamp = clock();
+          if (!windowOpen(stamp) || shanghaiTime(stamp).slice(0, 10) !== day)
+            throw new Error('扫描窗口已结束');
+          return db.$transaction(
+            async () => {
+              await db.lockTenantAuthz('share');
+              return page(db, stamp, after, config);
+            },
+            { isolationLevel: 'RepeatableRead', timeout: 20000 },
+          );
+        });
       } while (after);
     });
     return true;

@@ -106,7 +106,6 @@ export interface TaskPreview {
   confirmation_id: string;
   expires_at: number;
   summary: {
-    subscription_scenes: string[];
     items: {
       title: string;
       description: string;
@@ -127,7 +126,6 @@ export interface MemoConversion extends Pair {
 export interface Action extends RecordBase, SopFields {
   allowed_operations: string[];
   canDefer: boolean;
-  subscription_scenes: string[];
   assignee_membership_id: string;
   reviewer_membership_id: string;
   action_type: ActionItemType;

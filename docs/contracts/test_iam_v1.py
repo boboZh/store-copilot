@@ -1,4 +1,4 @@
-"""Run standalone or next to iam-center for a direct comparison of consumed IAM 2.0.0 operations."""
+"""Run standalone or next to iam-center for a direct comparison of consumed IAM 2.1.0 operations."""
 from pathlib import Path
 import unittest
 import json
@@ -22,14 +22,40 @@ class IamContracts(unittest.TestCase):
     @unittest.skipUnless(PUBLIC.exists(), 'requires adjacent iam-center')
     def test_public_subset(self):
         public = yaml.safe_load(PUBLIC.read_text())
-        self.assertEqual(DOC['info']['version'], '2.0.0')
+        self.assertEqual(DOC['info']['version'], '2.1.0')
         self.assertEqual(DOC['info']['version'], public['info']['version'])
-        self.assertEqual(len(DOC['paths']), 15)
+        self.assertEqual(len(DOC['paths']), 17)
         for path, op in DOC['paths'].items():
             self.assertEqual(op, public['paths'][path], path)
         for group, rows in DOC['components'].items():
             for name, row in rows.items():
                 self.assertEqual(row, public['components'][group][name], name)
+
+    def test_wechat_examples(self):
+        samples = json.loads((ROOT / 'wechat-c07.json').read_text())
+        if PUBLIC.exists():
+            self.assertEqual(samples, json.loads((PUBLIC.parent / 'tests/fixtures/wechat-c07.json').read_text()))
+        for name in ['token', 'consent', 'delivery']:
+            path = ('/internal/iam/wechat/access-token' if name == 'token' else
+                    '/internal/iam/tenants/{tenant_id}/wechat/recipients/resolve')
+            op = DOC['paths'][path]['post']
+            self.assertEqual(op['security'], [{'Service': []}])
+            request = validator(op['requestBody']['content'][JSON]['schema'])
+            response = validator(op['responses']['200']['content'][JSON]['schema'])
+            case = samples[name]
+            request.validate(case['request'])
+            self.assertFalse(request.is_valid(case['invalidRequest']))
+            def matches(data):
+                if not response.is_valid(data):
+                    return False
+                if name == 'token':
+                    return True
+                items = data['items']
+                return (sorted(i['membership_id'] for i in items) == sorted(case['request']['membership_ids'])
+                        and all(('openid' in i) == (name == 'delivery' and i['status'] == 'AVAILABLE')
+                                for i in items))
+            self.assertTrue(matches(case['response']))
+            self.assertFalse(matches(case['invalidResponse']))
 
     def test_mini_and_switch(self):
         for endpoint, valid, old in [

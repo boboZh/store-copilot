@@ -1,15 +1,22 @@
+import type { ConfigService } from '@nestjs/config';
+import { eventOrigins, EventOrigin } from './scenes';
 import { ActionItem } from '@prisma/client';
 import { Models } from '../../infra/prisma/prisma.service';
 import { localCandidates, taskDuties } from '../permissions/eligibility';
 
 // Persist events with the source transaction. Delivery performs its own live checks.
-export async function dispatchEvent(tx: Models, action: ActionItem) {
-  await dispatchEvents(tx, [action]);
+export async function dispatchEvent(tx: Models, action: ActionItem, config?: ConfigService) {
+  await dispatchEvents(tx, [action], config);
 }
 
-export async function dispatchEvents(tx: Models, actions: readonly ActionItem[]) {
+export async function dispatchEvents(
+  tx: Models,
+  actions: readonly ActionItem[],
+  config?: ConfigService,
+) {
   const dispatches = actions.filter(
     (action) =>
+      action.status === 'TODO' &&
       action.riskLevel === 'FOOD_SAFETY_REDLINE' &&
       action.assigneeMembershipId !== action.reviewerMembershipId &&
       action.assigneeMembershipId !== action.creatorMembershipId,
@@ -42,24 +49,34 @@ export async function dispatchEvents(tx: Models, actions: readonly ActionItem[])
     const allowed = new Set(visible.map((p) => p.membershipId));
     for (const action of group)
       if (allowed.has(action.assigneeMembershipId)) inAppActions.add(action);
-    const candidates = await localCandidates(
-      tx,
-      [...execute, 'wechat.dispatch.receive'],
-      [storeId],
-      undefined,
-      [...recipients],
-    );
+    const candidates = await localCandidates(tx, execute, [storeId], undefined, [...recipients]);
     const qualified = new Set(candidates.map((person) => person.membershipId));
     for (const action of group) {
       if (qualified.has(action.assigneeMembershipId)) wechatActions.add(action);
     }
   }
+  const origin = await eventOrigins(
+    tx,
+    config,
+    'FOOD_SAFETY_DISPATCH',
+    [...wechatActions].map((a) => a.assigneeMembershipId),
+  );
   for (const action of dispatches) {
-    await persistDispatch(tx, action, inAppActions.has(action), wechatActions.has(action));
+    await persistDispatch(
+      tx,
+      action,
+      inAppActions.has(action),
+      wechatActions.has(action) ? origin(action.assigneeMembershipId) : undefined,
+    );
   }
 }
 
-async function persistDispatch(tx: Models, action: ActionItem, inApp: boolean, wechat: boolean) {
+async function persistDispatch(
+  tx: Models,
+  action: ActionItem,
+  inApp: boolean,
+  wechat: EventOrigin | undefined,
+) {
   const data = {
     tenantId: action.tenantId,
     membershipId: action.assigneeMembershipId,
@@ -77,6 +94,6 @@ async function persistDispatch(tx: Models, action: ActionItem, inApp: boolean, w
     });
   if (wechat)
     await tx.notificationLog.create({
-      data: { ...data, channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING' },
+      data: { ...data, channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING', ...wechat },
     });
 }

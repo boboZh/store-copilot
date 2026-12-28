@@ -1,5 +1,4 @@
-import { inspectionScenes } from '../notifications/scenes';
-import { currentPermissions } from '../permissions/candidate-source';
+import { writeWithConsent } from '../notifications/scenes';
 import {
   Body,
   Controller,
@@ -213,15 +212,7 @@ export class Confirmations {
         name: roles[i].reviewerNameSnapshot,
       },
     }));
-    const subscription_scenes =
-      input.operation === 'inspection.confirm'
-        ? inspectionScenes(
-            draft.items,
-            requestContext.requireSubject().membershipId,
-            await currentPermissions(tx),
-          )
-        : [];
-    const summary = { items, subscription_scenes };
+    const summary = { items };
     return {
       draft,
       roles,
@@ -291,7 +282,8 @@ export class Confirmations {
         }
       }
       const initial = await this.verify(input, adapter, archive);
-      const result = await this.db.$transaction(
+      const result = await writeWithConsent(
+        this.db,
         async (tx) => {
           await this.db.lockTenantAuthz('share');
           if (

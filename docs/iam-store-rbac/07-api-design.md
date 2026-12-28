@@ -13,7 +13,7 @@ M0 设计与工单 26 增量，已发布范围以[业务契约](../contracts/ope
 
 ## S2　本人和选择
 
-`GET /me`、`GET /bff/session` 返回相同数据，后者仍返回 CSRF 响应头。`PUT /me/role` 接受 Cookie 或本站 Bearer，体仅 `{role_id:U}`，Cookie 同管理页面头。锁行 CAS 后返回相同数据。返回的 `roles` 是可选角色元信息，不附其他角色权限；`permissions` 为当前角色本端的操作能力，`region_ids` 为可用区域根，`tenant_scope` 为本角色的租户范围，`stores` 沿用原 Store 行及适用预警。`current_role_id` 与 `grant_id` 可空，管理员没有本地 grant_id。`access` 取 NONE、BASIC、AUTHORIZED，分别表示无产品资格、仅邀请基础入口、有独立角色或管理员，后者也可能尚未选角。已完成离职返回拒绝。微信模板仅通过适用 receive 能力和实际职责推导。
+`GET /me`、`GET /bff/session` 返回相同数据，后者仍返回 CSRF 响应头。`PUT /me/role` 接受 Cookie 或本站 Bearer，体仅 `{role_id:U}`，Cookie 同管理页面头。锁行 CAS 后返回相同数据。返回的 `roles` 是可选角色元信息，不附其他角色权限；`permissions` 为当前角色本端的操作能力，`region_ids` 为可用区域根，`tenant_scope` 为本角色的租户范围，`stores` 沿用原 Store 行及适用预警。`current_role_id` 与 `grant_id` 可空，管理员没有本地 grant_id。`access` 取 NONE、BASIC、AUTHORIZED，分别表示无产品资格、仅邀请基础入口、有独立角色或管理员，后者也可能尚未选角。已完成离职返回拒绝。统一订阅模板由 S6 的本人预取返回，与本人门店和业务单据无关。
 
 ```json
 {
@@ -95,9 +95,9 @@ M0 设计与工单 26 增量，已发布范围以[业务契约](../contracts/ope
 
 `POST /files/presign` 保留 biz_type、content_type、size_bytes 与原响应，加 store_id U、operation 为矩阵写操作、resource_id U|null（已有资源必传，新录入可空）。服务端按业务类型与写操作白名单绑定签发审计，校验原单、目标店、当前角色与关系。实际绑定再核同一授权及 OSS 属性。`GET /files/{ref}` 中 ref 是随机不可猜测引用，由图片、日志、缩略图或 SOP 文件响应生成，业务 Redis 按租户在原读取 TTL 内保存真实对象键、资源类型和 ID、全部导出项、发起主体和上下文。请求带 S1 认证和版本头；先复验真实资源，再流式返回内容。不得重定向到可绕过撤权的公开链接；过期重读原资源。小程序用带头下载、本地临时显示，切换清理。`POST /sop/export` 保留 TEXT/XLSX/PDF 和 action_ids，TEXT 当场返回，文件 download_url 指向上述代理。
 
-`WS /voice/stream` 在 Bearer、X-Store-Id、X-Workstream 基础上增加 S1 两头、X-Operation，行动计划口述另带 X-Resource-Id。A/B 轨录入分别核 memo.create、inspection.create；计划进展和复盘按真实资源核 action.plan.progress 或 action.plan.review。升级、重连、后续提交均复验，不落原始音频。通知仍用原列表和标读，未读数、memo_id 按同一过滤器。微信订阅请求依据服务端当前资格、所处业务和实际职责选模板，并在投递前按用户意愿再验，后台按 [C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md) 调用 IAM，API 进程不访问这两项能力。
+`WS /voice/stream` 在 Bearer、X-Store-Id、X-Workstream 基础上增加 S1 两头、X-Operation，行动计划口述另带 X-Resource-Id。A/B 轨录入分别核 memo.create、inspection.create；计划进展和复盘按真实资源核 action.plan.progress 或 action.plan.review。升级、重连、后续提交均复验，不落原始音频。通知仍用原列表和标读，未读数、memo_id 按同一过滤器。微信订阅按登记小程序和环境提供模板，投递前独立复验实际职责、原单权限、意愿和绑定，后台按 [C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md) 调用 IAM，API 进程不访问这两项能力。
 
-**微信适配边界。** Scene 限 FOOD_SAFETY_DISPATCH、VERIFY_PENDING、OVERDUE_ALERT。小程序本人档案、确认预览与任务详情提供 `subscription_scenes:Scene[]`，按本次操作的场景、选中角色、作用门店及对应资格裁剪，本人档案按门店给出（stores 项内），另两处在 summary 或详情内。不得跨角色拼接。无场景为空数组，尚未取得可信场景跳过申请。小程序在原主动点击内同步按配置映射去重模板，complete 仅结束本机申请，不视作同意证明。M8-S06 仅注入受控模拟适配器，按任职检查意愿。WX-03、WX-04 按下述增量接入。发送适配器分开返回未调用、明确回执和结果未知，禁止自动重发结果未知的调用。
+**微信适配边界。** Scene 限 FOOD_SAFETY_DISPATCH、VERIFY_PENDING、OVERDUE_ALERT。在线 A 轨记事「提交」、巡查「确认并提交」、合规整改「提交验收」沿用原业务校验，每次有效提交均尝试申请一次，不设每日次数限制。「我的」增加「订阅微信提醒」，手动申请可重复使用，不受引导次数限制。本人档案、巡查预览与任务详情移除 subscription_scenes，申请只使用预取快照。仅在有效预取且本人主动点击时同步调起，微信记住选择后仍须逐次调用并按模板上报。当次返回 accept 表示该模板成功订阅一次。不得以设置状态、是否弹窗、success 或 complete 推断同意。不同独立申请使用不同 request_id，同一申请重复上报不产生新授权。M8-S06 仅注入受控模拟适配器，按任职检查意愿。WX-03、WX-04 按下述增量接入。发送适配器分开返回未调用、明确回执和结果未知，禁止自动重发结果未知的调用。
 
 ### S6 微信意愿回执（WX-03 目标，未发布）
 
@@ -105,10 +105,10 @@ M0 设计与工单 26 增量，已发布范围以[业务契约](../contracts/ope
 
 | POST 路径（相对 /api/v1） | 请求 | 成功 data |
 |---|---|---|
-| `/me/wechat-subscriptions/prepare` | `{store_id:U,entry,resource_id?:U}`，entry 限 MEMO、INSPECTION、RECTIFICATION。后两项分别必传巡查或整改资源 ID，记事不传。核对资源、当前角色、门店与本人资格 | `{request_id:U,expires_at:S,items:[{scene,template_id:S}]}`。短期一次性申请，模板按登记小程序和环境筛选，场景须与 subscription_scenes 取交集。为空跳过 |
+| `/me/wechat-subscriptions/prepare` | 严格空对象 `{}`。不接收门店、单据、预览、模板选择或任务版本 | `{request_id:U,expires_at:S,items:[{scene,template_id:S}]}`。短期一次性申请，统一提供三类模板，按登记小程序和环境过滤未核准、缺失及映射歧义项。为空跳过 |
 | `/me/wechat-subscriptions/result` | `{request_id:U,items:[{template_id:S,result}]}`，result 限 accept、reject、ban、unknown。每个所申请模板一项，缺失或无法识别的微信结果由端归一为 unknown。拒绝重复模板、额外模板与他人申请 | `{recorded:true}` 仅表示回执已记录。异步核对通过后才能投递 |
 
-- 页面有可信场景时在点击前预取申请，按服务端递增序号排序。每个模板只映射一个已确认场景，配置歧义则禁用该项。场景和模板取自服务端快照。过期、预取失败、切企切角或原资源变化均放弃本次申请。主动点击同步调起，业务提交不等待回执。取消、无结果或失败均不能推断同意。
+- 本人具备正常业务访问资格时在点击前预取，预取本身不消耗引导次数。申请仅保存在客户端内存中，按服务端递增序号排序。每个模板只映射一个已确认场景，配置歧义则禁用该项。场景和模板取自服务端快照。过期、预取失败、切企切角或会话变化均放弃本次申请。业务先提交成功、同单多份预览、改选、预览过期或删除均不影响有效回执。主动点击同步调起，业务提交不等待回执。取消、无结果或失败均不能推断同意。
 - 同一主体、同一申请、同一结果幂等，异摘要或过期返回 409/10005 CONFIRMATION_STALE，上下文变化按 S7。写入时以原申请和当前授权双重校验，按模板将新 accept 置 PENDING、reject 或 ban 置 DENIED、unknown 置 UNKNOWN。未收到回执的申请不产生新同意。过时序号不得覆盖更新结果。后台根据当前行调用 C07b 的会话核对模式，再按序号条件更新。只有 ALLOWED 且当前绑定相符时允许投递。无匹配时仅站内。
 - 真发开关关闭时不提供真实模板。已发起的拒绝仍可按有效申请回写。客户端不持久化待上传授权，不把授权结果写入业务离线补传队列。服务端保留最小必要关联和幂等记录，详见[数据增量](02-database-design.md)。
 

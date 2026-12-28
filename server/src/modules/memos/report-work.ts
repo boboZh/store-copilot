@@ -1,3 +1,4 @@
+import { writeWithConsent } from '../notifications/scenes';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/exceptions/error-code.enum';
@@ -100,7 +101,8 @@ export class ReportWork {
   ) {
     const a = requestContext.requireSubject();
     try {
-      return await this.db.$transaction(
+      return await writeWithConsent(
+        this.db,
         async (tx) => {
           await this.db.lockTenantAuthz('share');
           if ((await this.db.lockRoleSession(a.clientId, a.sessionRef)) !== a.membershipId)

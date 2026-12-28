@@ -848,36 +848,6 @@ export const catalog = [
     qualification: false,
     roles: ['PART_TIME', 'STAFF', 'MANAGER', 'SUPERVISOR', 'DIRECTOR'],
   },
-  {
-    code: 'wechat.dispatch.receive',
-    name: '食安红线派单',
-    module: '微信接收资格',
-    clients: ['WECHAT_MINI', 'SERVER'],
-    scopeKind: 'RESOURCE',
-    configurable: true,
-    qualification: true,
-    roles: ['MANAGER'],
-  },
-  {
-    code: 'wechat.verify.receive',
-    name: '整改待验收',
-    module: '微信接收资格',
-    clients: ['WECHAT_MINI', 'SERVER'],
-    scopeKind: 'RESOURCE',
-    configurable: true,
-    qualification: true,
-    roles: ['SUPERVISOR'],
-  },
-  {
-    code: 'wechat.overdue.receive',
-    name: '超期提醒',
-    module: '微信接收资格',
-    clients: ['WECHAT_MINI', 'SERVER'],
-    scopeKind: 'RESOURCE',
-    configurable: true,
-    qualification: true,
-    roles: ['MANAGER', 'SUPERVISOR'],
-  },
 ] as const;
 export type Operation = (typeof catalog)[number]['code'];
 export type OperationDefinition = (typeof catalog)[number];

@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
@@ -16,6 +17,7 @@ type PlanInput = Omit<z.output<typeof confirmedPlan>, 'confirmation_id'>;
 @Injectable()
 export class ActionPlan {
   constructor(
+    private readonly config: ConfigService,
     private readonly work: ReportWork,
     private readonly assignees: Assignees,
     private readonly confirmations: Confirmations,
@@ -130,7 +132,7 @@ export class ActionPlan {
             });
             if (input.tag_item_ids.length)
               await this.tags.attach('ACTION_ITEM', plan.id, input.tag_item_ids);
-            await dispatchEvent(tx, plan);
+            await dispatchEvent(tx, plan, this.config);
             return [plan.id];
           },
         };

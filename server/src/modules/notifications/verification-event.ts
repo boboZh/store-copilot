@@ -1,3 +1,5 @@
+import type { ConfigService } from '@nestjs/config';
+import { eventOrigins } from './scenes';
 import type { ActionItem, Prisma } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
 import { Models } from '../../infra/prisma/prisma.service';
@@ -9,6 +11,7 @@ export async function verificationEvent(
   action: ActionItem,
   operation: 'SUBMIT_VERIFY' | 'REJECT',
   now: Date,
+  config?: ConfigService,
 ) {
   const pending = operation === 'SUBMIT_VERIFY';
   const membershipId = pending ? action.reviewerMembershipId : action.assigneeMembershipId;
@@ -48,6 +51,12 @@ export async function verificationEvent(
   // Reuse today's row only when nothing was delivered. Updating even a pending
   // row fences a worker that is still evaluating the previous decision.
   async function schedule(channel: 'IN_APP' | 'WECHAT_SUBSCRIBE', bizDate: Date) {
+    // Settle locks the preference before filling an existing event's binding.
+    // Follow that order so resubmissions detect a stale consent snapshot first.
+    const origin =
+      channel === 'IN_APP'
+        ? undefined
+        : (await eventOrigins(db, config, 'VERIFY_PENDING', [membershipId]))(membershipId);
     await db.notificationLog.updateMany({
       where: {
         membershipId,
@@ -59,21 +68,10 @@ export async function verificationEvent(
       },
       data: { sendStatus: 'PENDING', errorMsg: null },
     });
-    data.push({ ...reminder, bizDate, channel });
+    data.push({ ...reminder, bizDate, channel, ...origin });
   }
   if (inApp.length) await schedule('IN_APP', new Date(local.slice(0, 10)));
-  if (
-    pending &&
-    (
-      await localCandidates(
-        db,
-        ['action.read', 'action.rectify.review', 'wechat.verify.receive'],
-        [action.storeId],
-        undefined,
-        [membershipId],
-      )
-    ).length
-  ) {
+  if (pending) {
     // A resubmission after today's window belongs to tomorrow's delivery quota.
     const offset = local.slice(11, 16) >= '09:30' ? 86400000 : 0;
     const bizDate = new Date(+reminder.bizDate + offset);

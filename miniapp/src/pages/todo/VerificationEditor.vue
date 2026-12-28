@@ -36,7 +36,6 @@
       v-if="submitting && !prep"
       ref="subscription"
       operation="action.rectify.execute"
-      :scenes="scenes"
     />
     <button v-if="submitting" class="btn primary" :disabled="!ready" @tap="submit">
       {{ prep ? '提交复核' : '提交验收' }}
@@ -67,7 +66,6 @@ import type { Decision } from './verification';
 const subscription = ref<InstanceType<typeof SubscribeHint>>();
 const props = defineProps<{
   taskId: string;
-  scenes: string[];
   storeId: string;
   submitting: boolean;
   disabled: boolean;

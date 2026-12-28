@@ -19,7 +19,6 @@ export interface Profile {
 		region_id: string
 		status: 'ACTIVE'
 		lifecycle_stage: string
-		subscription_scenes: string[]
 		loss_frequency_alert?: boolean
 	}[]
 	permissions: string[]
@@ -70,7 +69,7 @@ export function parseProfile(p: Profile) {
 				s &&
 				exact(
 					s,
-					'id name store_code region_id status lifecycle_stage subscription_scenes' +
+					'id name store_code region_id status lifecycle_stage' +
 						(typeof s.loss_frequency_alert === 'boolean' ? ' loss_frequency_alert' : ''),
 				) &&
 				id(s.id) &&
@@ -78,12 +77,7 @@ export function parseProfile(p: Profile) {
 				text(s.name) &&
 				text(s.store_code) &&
 				s.status === 'ACTIVE' &&
-				['PREPARING', 'RAMP_UP', 'REGULAR'].includes(s.lifecycle_stage) &&
-				Array.isArray(s.subscription_scenes) &&
-				unique(s.subscription_scenes) &&
-				s.subscription_scenes.every(scene =>
-					['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT'].includes(scene),
-				),
+				['PREPARING', 'RAMP_UP', 'REGULAR'].includes(s.lifecycle_stage),
 		) ||
 		!unique(p.stores.map(s => s.id))
 	)

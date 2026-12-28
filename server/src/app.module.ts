@@ -1,3 +1,4 @@
+import { SubscriptionsController } from './modules/notifications/subscriptions.controller';
 import {NotificationsController} from './modules/notifications/notifications.controller';
 import { VoiceAccess } from './modules/voice/voice-gateway';
 import { FilesController } from './modules/files/files.controller';
@@ -99,6 +100,7 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
   ],
   controllers: [
     NotificationsController,
+    SubscriptionsController,
     FilesController,
     SopController,
     DeparturesController,

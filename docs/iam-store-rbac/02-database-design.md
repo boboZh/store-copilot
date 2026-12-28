@@ -79,11 +79,11 @@ erDiagram
 
 ## WX-03 · 微信意愿与投递增量
 
-本节在 M3 空库目标模型之上追加。只对已建立新 RBAC 基线的隔离库使用新增迁移，不覆盖历史脚本，不迁入旧 user_id 授权。同步 Prisma 两份模型、服务端租户隔离、额外约束、迁移检查、SQL 夹具、部署说明和指纹。
+本节在 M3 空库目标模型之上追加。按 [WX-03 裁决](wx-03-adjustment.md) 受控升级权限目录。原种子版本 1 只作升级来源。新目录 84 项、预置关联 163 条，取消三项微信接收权限，同步清理自定义角色和委派引用。核验旧向量后事务内升级，推进授权版本，旧上下文失效。保留其余授权、角色、历史审计、字典和业务数据。新租户直接初始化新版本，运行账号不能改写内置权限或降级版本。只对已建立新 RBAC 基线的隔离库使用新增迁移，不覆盖历史脚本，不迁入旧 user_id 授权。同步 Prisma 两份模型、服务端租户隔离、额外约束、迁移检查、SQL 夹具、部署说明和指纹。
 
 | 对象 | 数据与约束 |
 |---|---|
-| wechat_subscription_receipts | 保存一次申请的幂等 ID、T、M、client_id、app_id、当前 session_ref、上下文版本、服务端签发的申请序号、场景与模板快照、有效期、结果摘要和处理状态。每次申请每模板一行，唯一 (T,M,request_id,template_id)。受理后按租户分页领取待核对行，队列仅传租户与记录 ID。核对完毕或过期后清理会话引用 |
+| wechat_subscription_receipts | 保存一次申请的幂等 ID、T、M、client_id、app_id、当前 session_ref、上下文版本、服务端签发的申请序号、场景与模板快照、有效期、结果摘要和处理状态。按本人申请，不以 store_id、entry、resource_id、resource_hash、业务版本或预览作为必要条件，不填虚构值。业务提交与回执相互独立。每次申请每模板一行，唯一 (T,M,request_id,template_id)。受理后按租户分页领取待核对行，队列仅传租户与记录 ID。核对完毕或过期后清理会话引用 |
 | wechat_subscription_preferences | 当前意愿唯一 (T,M,client_id,app_id,scene,template_id)，用 binding_id 和申请序号限定本次同意。状态 PENDING、ALLOWED、DENIED、UNKNOWN，只有 ALLOWED 且绑定非空并一致才可投递。更新要求序号较新，异步核对只完成同序号待核对行。拒绝先阻断，43101 仅影响本次绑定与意愿版本，重绑必须新授权 |
 | notification_logs | 保留原唯一键及 Delivery 枚举。增量记录实际发送来源、目标小程序及模板配置版本、意愿版本、绑定快照、尝试 ID、暂态重试数、凭证补发次数与 next_attempt_at。按租户、渠道、状态、下次尝试和 ID 分页。未知结果沿用 FAILED + DELIVERY_UNKNOWN，条件回写必须匹配尝试 ID。历史行无真实来源，禁止补发 |
 

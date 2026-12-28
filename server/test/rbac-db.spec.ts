@@ -159,7 +159,7 @@ it('enforces scope shape and NULLS NOT DISTINCT, retaining separate USE and ASSI
 
 it('prevents direct seed writes, including changing the kind of a custom role', async () => {
   await expect(
-    raw.tenantAuthz.update({ where: { tenantId }, data: { seedVersion: 1 } }),
+    raw.tenantAuthz.update({ where: { tenantId }, data: { seedVersion: 2 } }),
   ).rejects.toThrow('Protected tenant control');
   await expect(
     raw.roleDefinition.updateMany({
@@ -312,7 +312,7 @@ it('rejects a stale scoped delegate, invalid tenant IDs and missing member conte
   });
 });
 
-describe('fixed v1 tenant initialization', () => {
+describe('fixed v2 tenant initialization', () => {
   it('serializes two independent connections and matches every matrix column', async () => {
     const t = randomUUID();
     const second = new PrismaService(config, redis);
@@ -324,7 +324,7 @@ describe('fixed v1 tenant initialization', () => {
       await second.onModuleDestroy();
     }
     await requestContext.runForTenant(t, async () => {
-      expect(await db.tenantAuthz.findFirstOrThrow()).toMatchObject({ seedVersion: 1 });
+      expect(await db.tenantAuthz.findFirstOrThrow()).toMatchObject({ seedVersion: 2 });
       const roles = await db.roleDefinition.findMany({ include: { rolePermissions: true } });
       expect(roles).toHaveLength(6);
       for (const [code, name] of Object.entries(builtins)) {
@@ -341,8 +341,13 @@ describe('fixed v1 tenant initialization', () => {
             .sort(),
         );
       }
+      expect(roles.flatMap((role) => role.rolePermissions)).toHaveLength(163);
       const permissions = await db.permissionDefinition.findMany();
-      expect(permissions).toHaveLength(87);
+      expect(permissions.some((p) => p.code.startsWith('wechat.'))).toBe(false);
+      await expect(db.tenantAuthz.updateMany({ data: { seedVersion: 1 } })).rejects.toThrow(
+        'Protected tenant control',
+      );
+      expect(permissions).toHaveLength(84);
       for (const op of catalog) {
         expect(permissions.find((p) => p.code === op.code)).toMatchObject({
           name: op.name,
@@ -390,7 +395,7 @@ describe('fixed v1 tenant initialization', () => {
       await expect(db.tenantAuthz.updateMany({ data: { seedVersion: 0 } })).rejects.toThrow(
         'Protected tenant control',
       );
-      await expect(raw.$queryRaw`SELECT public.seed_builtin_v1(${t})`).rejects.toThrow(
+      await expect(raw.$queryRaw`SELECT public.seed_builtin_v2(${t})`).rejects.toThrow(
         'already initialized',
       );
       const tag = await db.tagItem.findFirstOrThrow({ where: { isDefaultOther: false } });
@@ -435,4 +440,63 @@ describe('fixed v1 tenant initialization', () => {
       expect(await db.tagCategory.count()).toBe(0);
     });
   });
+});
+
+it('isolates identical subscription keys and allocates one sequence per request', async () => {
+  const key = {
+    membershipId,
+    clientId,
+    appId: 'example',
+    templateId: 'example',
+    scene: 'OVERDUE_ALERT' as const,
+  };
+  const requestId = randomUUID();
+  const sequences: bigint[] = [];
+  for (const tenant of [tenantId, other]) {
+    await requestContext.runForTenant(tenant, async () => {
+      const sequence = await db.$transaction(() => db.nextSubscriptionSequence());
+      sequences.push(sequence);
+      const receipt = {
+        ...key,
+        tenantId: tenant,
+        requestId,
+        sequence,
+        sessionRef,
+        contextVersion: 1n,
+        subjectHash: 'a'.repeat(64),
+        expiresAt: new Date(Date.now() + 60000),
+      };
+      await db.wechatSubscriptionReceipt.create({ data: receipt });
+      await expect(db.wechatSubscriptionReceipt.create({ data: receipt })).rejects.toMatchObject({
+        code: 'P2002',
+      });
+      await db.wechatSubscriptionPreference.create({
+        data: { ...key, tenantId: tenant, sequence, status: 'PENDING' },
+      });
+      await expect(
+        db.wechatSubscriptionPreference.create({
+          data: { ...key, tenantId: tenant, sequence, status: 'DENIED' },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+      expect(await db.wechatSubscriptionReceipt.count({ where: { requestId } })).toBe(1);
+      expect(await db.wechatSubscriptionPreference.count({ where: key })).toBe(1);
+      await expect(
+        db.wechatSubscriptionReceipt.deleteMany({
+          where: { tenantId: tenant === other ? tenantId : other },
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  }
+  expect(sequences[1]).toBeGreaterThan(sequences[0]);
+  await asMember(async () => {
+    expect(
+      (await db.wechatSubscriptionPreference.updateMany({ where: key, data: { status: 'DENIED' } }))
+        .count,
+    ).toBe(1);
+    expect((await db.wechatSubscriptionReceipt.deleteMany({ where: { requestId } })).count).toBe(1);
+  });
+  expect(
+    await raw.wechatSubscriptionPreference.findFirst({ where: { ...key, tenantId: other } }),
+  ).toMatchObject({ status: 'PENDING' });
+  expect(await raw.wechatSubscriptionReceipt.count({ where: { requestId } })).toBe(1);
 });

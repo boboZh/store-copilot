@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { NotificationLog, Scene } from '@prisma/client';
+import type { NotificationLog, Scene, Prisma } from '@prisma/client';
 import type Redis from 'ioredis';
 import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -72,7 +72,9 @@ export async function reviewPage(
   const check = await checkRecipients(db, people, rows);
   if (!check?.members.size) return [];
   const initial = new Map(rows.map((row) => [row.id, row]));
-  const pendingPage = { ...pending, channel: sender ? 'WECHAT_SUBSCRIBE' : 'IN_APP' } as const;
+  const pendingPage: Prisma.NotificationLogWhereInput = sender
+    ? { ...pending, OR: [{ deliverySource: null }, { deliverySource: 'SIMULATION' }] }
+    : { channel: 'IN_APP', sendStatus: 'PENDING' };
   return db.$transaction(
     async (tx) => {
       await db.lockTenantAuthz('share');
@@ -94,7 +96,13 @@ export async function reviewPage(
           (!sender || (allowed(event.scene, now) && event.bizDate <= day))
         );
       });
-      const visible = await eligible(tx, confirmed, now, undefined, pendingPage.channel);
+      const visible = await eligible(
+        tx,
+        confirmed,
+        now,
+        undefined,
+        sender ? 'WECHAT_SUBSCRIBE' : 'IN_APP',
+      );
       const ready: NotificationLog[] = [];
       const ineligible: string[] = [];
       const unsubscribed: string[] = [];
@@ -136,7 +144,11 @@ export async function review(
   clock: () => Date,
   claim = false,
 ) {
-  const where = { id, ...pending };
+  const where = {
+    id,
+    ...pending,
+    OR: [{ deliverySource: null }, { deliverySource: 'SIMULATION' }],
+  };
   const initial = await db.notificationLog.findFirst({ where });
   const start = clock();
   if (!initial || !allowed(initial.scene, start) || initial.bizDate > dayOf(start)) return;

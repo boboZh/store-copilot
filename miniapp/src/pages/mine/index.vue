@@ -50,6 +50,7 @@
               ? '暂无产品访问资格，请联系管理员'
               : '已进入工作台，请联系管理员分配角色'
           }}</text>
+          <SubscribeHint v-if="user.currentRole && !checking" manual />
           <text v-if="draftRoles" class="muted">
             本机有其他角色的草稿，请切回「{{ draftRoles }}」并选择原门店。原授权核验通过后才能继续。
           </text>
@@ -119,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import SubscribeHint from '../report/SubscribeHint.vue';
 import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 

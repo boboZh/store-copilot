@@ -70,6 +70,14 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
         throw new Error('登录凭证已变更');
       return data;
     } catch (error) {
+      // Optional subscription failures must not pause the submission or its uploads.
+      if (
+        (options.url === '/me/wechat-subscriptions/prepare' ||
+          options.url === '/me/wechat-subscriptions/result') &&
+        error instanceof RequestError &&
+        [429, 503].includes(error.statusCode)
+      )
+        throw error;
       handleBusinessFailure(error, { scope, token, generation, epoch });
       if (error instanceof RequestError && error.statusCode === 401) {
         if (user.isExpired(error)) {

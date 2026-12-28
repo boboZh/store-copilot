@@ -1,6 +1,5 @@
 import { eligible } from '../src/modules/notifications/access';
 import { verificationEvent } from '../src/modules/notifications/verification-event';
-import { inspectionScenes, memoScenes } from '../src/modules/notifications/scenes';
 import { requestContext } from '../src/common/context/request-context';
 import { MemberDirectory, Membership } from '../src/modules/members/member-directory';
 import { VerifiedPeople } from '../src/modules/permissions/verified-people';
@@ -78,7 +77,11 @@ it('deduplicates both duties, excludes pending, retries uncertainty, counts befo
     await f.add({ deadlineAt: new Date(+morning + offset) });
   await f.sweep();
   await f.sweep();
-  const where = { tenantId: f.tenantId };
+  const where = { tenantId: f.tenantId, channel: 'IN_APP' as const };
+  const subscriptions = await raw.notificationLog.findMany({
+    where: { tenantId: f.tenantId, channel: 'WECHAT_SUBSCRIBE' },
+  });
+  expect(subscriptions.map((row) => row.scene)).toEqual(['OVERDUE_ALERT']);
   expect((await raw.notificationLog.findMany({ where })).map((r) => r.scene).sort()).toEqual([
     'DUE_SOON',
     'OVERDUE_ALERT',
@@ -103,7 +106,27 @@ it('deduplicates both duties, excludes pending, retries uncertainty, counts befo
 it('filters revoked source coverage, disallows combining grants and hides former duties even for creator', async () => {
   const f = await setup();
   const promoted = await f.promoted([f.shop, f.second]);
+  await raw.actionItem.update({
+    where: { id: promoted.id },
+    data: { deadlineAt: new Date(+morning - 1) },
+  });
   const one = await f.sent(promoted.id);
+  const allowed = () =>
+    requestContext.runForTenant(f.tenantId, () =>
+      db.$transaction(
+        async (tx) =>
+          (
+            await eligible(
+              tx,
+              [{ ...one, scene: 'OVERDUE_ALERT' }],
+              morning,
+              undefined,
+              'WECHAT_SUBSCRIBE',
+            )
+          ).size,
+      ),
+    );
+  expect(await allowed()).toBe(1);
   const item = await f.add({
     creatorMembershipId: f.actor.membershipId,
     creatorAccountId: f.actor.accountId,
@@ -123,6 +146,7 @@ it('filters revoked source coverage, disallows combining grants and hides former
     [f.east],
     f.actor.membershipId,
   );
+  expect(await allowed()).toBe(0);
   await raw.actionItem.updateMany({ where: { id: item.id }, data: f.neither });
   expect((await f.get()).json().data).toMatchObject({ items: [], unread_count: 0 });
   for (const id of [one.id, two.id]) expect((await f.mark(id)).statusCode).toBe(404);
@@ -133,7 +157,9 @@ it('skips disabled recipients without forwarding to a second membership or expos
   await f.sweep();
   f.member.membershipStatus = 'DISABLED';
   await f.deliver();
-  expect(await raw.notificationLog.findFirst({ where: { bizId: row.id } })).toMatchObject({
+  expect(
+    await raw.notificationLog.findFirst({ where: { bizId: row.id, channel: 'IN_APP' } }),
+  ).toMatchObject({
     sendStatus: 'SKIPPED',
     membershipId: f.actor.membershipId,
   });
@@ -246,7 +272,7 @@ it.each(['SUBMIT_VERIFY', 'REJECT'] as const)(
 );
 
 it('omits a dispatch prompt for a memo conversion or a successor without the dispatch event', async () => {
-  const f = await setup(['wechat.dispatch.receive', 'memo.create']);
+  const f = await setup(['memo.create']);
   const base = {
     riskLevel: 'FOOD_SAFETY_REDLINE' as const,
     reviewerMembershipId: f.other.membershipId,
@@ -272,16 +298,12 @@ it('omits a dispatch prompt for a memo conversion or a successor without the dis
     },
   });
   for (const action of [memo, transferred]) {
-    expect((await f.call('/' + action.id)).json().data.subscription_scenes).toEqual([]);
+    expect((await f.call('/' + action.id)).json().data).not.toHaveProperty('subscription_scenes');
   }
-  const scenes = await requestContext.runForTenant(f.tenantId, () =>
-    db.$transaction((tx) => memoScenes(tx, f.actor.membershipId, [f.shop], () => true)),
-  );
-  expect([...(scenes.get(f.shop) ?? [])]).toEqual([]);
 });
 
 it('notifies a direct inspection SOP reviewer without pool rights and keeps promoted reviews separate', async () => {
-  const f = await setup(['wechat.overdue.receive', 'memo.create'], []);
+  const f = await setup(['memo.create'], []);
   const assignee = {
     assigneeMembershipId: f.other.membershipId,
     assigneeAccountId: f.other.accountId,
@@ -324,36 +346,6 @@ it('notifies a direct inspection SOP reviewer without pool rights and keeps prom
     where: { ...where, channel: 'WECHAT_SUBSCRIBE' },
   });
   expect(queue.map((n) => [n.bizId, n.scene])).toEqual([[direct[0].id, 'OVERDUE_ALERT']]);
-  // SOP detail is not a consent entry. A memo submission can offer the store's overdue scene.
-  expect((await f.call('/' + direct[0].id)).json().data.subscription_scenes).toEqual([]);
-  const ops = ['memo.create', 'action.read', 'wechat.overdue.receive'];
-  const scenes = await requestContext.runForTenant(f.tenantId, () =>
-    db.$transaction((tx) =>
-      memoScenes(tx, f.actor.membershipId, [f.shop], (op) => ops.includes(op)),
-    ),
-  );
-  expect([...(scenes.get(f.shop) ?? [])]).toEqual(['OVERDUE_ALERT']);
   await raw.actionItem.update({ where: { id: direct[0].id }, data: f.neither });
   expect((await f.get()).json().data.unread_count).toBe(2);
-});
-
-it('offers overdue consent in a direct SOP preview only to a qualified participant', () => {
-  const task = {
-    action_type: 'SOP_SUGGESTION' as const,
-    deadline_at: morning,
-    assignee_membership_id: 'executor',
-    reviewer_membership_id: 'reviewer',
-    source_ids: ['card'],
-    title: '建议',
-    description: '建议',
-  };
-  const ops = ['action.read', 'inspection.confirm', 'wechat.overdue.receive'];
-  const has = (op: string) => ops.includes(op);
-  expect(inspectionScenes([task], 'reviewer', has)).toEqual(['OVERDUE_ALERT']);
-  for (const missing of ops) {
-    expect(inspectionScenes([task], 'reviewer', (op) => op !== missing && has(op))).toEqual([]);
-  }
-  expect(inspectionScenes([task], 'executor', has)).toEqual([]);
-  expect(inspectionScenes([task], 'other', has)).toEqual([]);
-  expect(inspectionScenes([{ ...task, deadline_at: null }], 'reviewer', has)).toEqual([]);
 });

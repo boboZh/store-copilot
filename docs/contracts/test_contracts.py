@@ -18,6 +18,44 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_subscription_receipts(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        for step in ['prepare', 'result']:
+            op = API['paths']['/api/v1/me/wechat-subscriptions/' + step]['post']
+            self.assertEqual(op['security'], [{'Bearer': []}])
+            self.assertEqual({p['$ref'].split('/')[-1] for p in op['parameters']}, {'SessionRef','ContextVersion'})
+            for header in ['X-Session-Ref','X-Context-Version']:
+                self.assertTrue(op['responses']['200']['headers'][header]['required'])
+            self.assertIn('409', op['responses'])
+        prepare = OAS30Validator(SCHEMAS['SubscriptionPrepare'])
+        prepare.validate({})
+        for field in ['store_id','resource_id','entry','confirmation_id','template_id','scene']:
+            self.assertFalse(prepare.is_valid({field:uid}))
+        result = OAS30Validator(SCHEMAS['SubscriptionResult'])
+        item = dict(template_id='example',result='accept')
+        receipt = dict(request_id=uid,items=[item])
+        for status in ['accept','reject','ban','unknown']:
+            result.validate(dict(receipt,items=[dict(item,result=status)]))
+        for items in [[],[item,item],[dict(item,result='success')],[dict(item,openid='other')]]:
+            self.assertFalse(result.is_valid(dict(receipt,items=items)))
+        for key in ['tenant_id','client_id','app_id','membership_id','openid','binding_id']:
+            self.assertFalse(prepare.is_valid({key: uid}))
+            self.assertFalse(result.is_valid(dict(receipt, **{key: uid})))
+        data = dict(request_id=uid,expires_at='2030-01-01T00:00:00Z',items=[])
+        reply = OAS30Validator(SCHEMAS['SubscriptionPrepareData'])
+        reply.validate(data)
+        templates = [dict(scene=scene, template_id='example-' + str(i)) for i, scene in enumerate(
+            ['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT'])]
+        reply.validate(dict(data, items=templates[:1]))
+        reply.validate(dict(data, items=templates))
+        result.validate(dict(receipt, items=[dict(template_id=t['template_id'], result=status)
+                                             for t, status in zip(templates, ['accept','reject','unknown'])]))
+        self.assertFalse(reply.is_valid(dict(data, items=templates, resource_id=uid)))
+        self.assertFalse(reply.is_valid(dict(data,items=[dict(scene='DUE_SOON',template_id='example')])))
+        recorded = OAS30Validator(SCHEMAS['SubscriptionResultData'])
+        recorded.validate(dict(recorded=True))
+        self.assertFalse(recorded.is_valid(dict(recorded=False)))
+
     def test_notification_session_headers(self):
         for path, method in [('/api/v1/notifications', 'get'),
                              ('/api/v1/notifications/{id}/read', 'post')]:
@@ -29,18 +67,15 @@ class ContractTests(unittest.TestCase):
                 self.assertTrue(API['components']['parameters'][key]['required'])
                 self.assertTrue(headers[name]['required'])
 
-    def test_subscription_scenes_at_each_entry(self):
+    def test_only_prepare_selects_subscription_templates(self):
         preview = SCHEMAS['TaskPreview']['properties']['summary']
-        scenes = ['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT']
         for entry in [SCHEMAS['SessionStore'], preview, SCHEMAS['Action']]:
-            self.assertIn('subscription_scenes', entry['required'])
-            schema = entry['properties']['subscription_scenes']
-            check = OAS30Validator(API).evolve(schema=schema)
-            check.validate([])
-            check.validate(scenes)
-            self.assertEqual(set(schema['items']['enum']), set(scenes))
-            self.assertFalse(check.is_valid(['DUE_SOON']))
-            self.assertFalse(check.is_valid(['VERIFY_PENDING', 'VERIFY_PENDING']))
+            self.assertNotIn('subscription_scenes', entry['required'])
+            self.assertNotIn('subscription_scenes', entry['properties'])
+        items = SCHEMAS['SubscriptionPrepareData']['properties']['items']
+        self.assertEqual(items['maxItems'], 3)
+        self.assertEqual(set(items['items']['properties']['scene']['enum']),
+                         {'FOOD_SAFETY_DISPATCH','VERIFY_PENDING','OVERDUE_ALERT'})
 
     def test_private_files_and_voice(self):
         uid = '00000000-0000-4000-8000-000000000001'
@@ -84,8 +119,10 @@ class ContractTests(unittest.TestCase):
         p = dict(membership_id=uid,name='林禾')
         item = dict(assignee=p,reviewer=p,action_type='ACTION_PLAN',title='计划',description='巡店',
                     source_ids=[],deadline_at=when)
-        OAS30Validator(API).evolve(schema=SCHEMAS['TaskPreview']).validate(dict(
-            confirmation_id=uid,expires_at=1900000000,summary=dict(items=[item],subscription_scenes=[])))
+        preview = OAS30Validator(API).evolve(schema=SCHEMAS['TaskPreview'])
+        response = dict(confirmation_id=uid, expires_at=1900000000, summary=dict(items=[item]))
+        preview.validate(response)
+        self.assertFalse(preview.is_valid(dict(response, summary=dict(items=[item], subscription_scenes=[]))))
 
     def test_default_people(self):
         uid = '00000000-0000-4000-8000-000000000001'
@@ -241,7 +278,7 @@ class ContractTests(unittest.TestCase):
 
     def test_task_visibility(self):
         action = SCHEMAS['Action']
-        for key in ('allowed_operations','assignee_membership_id','reviewer_membership_id','subscription_scenes'):
+        for key in ('allowed_operations','assignee_membership_id','reviewer_membership_id'):
             self.assertIn(key,action['required'])
         for key in ('assignee_user_id','reviewer_user_id','assignee_account_id','sop_snapshot'):
             self.assertNotIn(key,action['properties'])

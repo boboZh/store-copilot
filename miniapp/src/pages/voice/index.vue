@@ -120,7 +120,6 @@
           v-if="stream === 'A' && app.isConnected"
           ref="subscription"
           operation="memo.create"
-          :scenes="user.currentStore?.subscriptionScenes ?? []"
         />
         <text v-if="!voice.text.trim() && !voice.busy" class="notice">录入文字后可提交</text>
       </view>
@@ -372,14 +371,18 @@ async function submit() {
   submitting.value = true;
   try {
     const text = editor.text;
-    if (stream.value === 'A' && visible && app.isConnected) subscription.value?.request();
-    lastReceipt.value = await queue.enqueue(
-      stream.value,
-      text,
-      [...editor.imagePaths],
-      () => visible && !editor.invalidated && !editor.hasPendingDraft && editor.text === text,
-      editor.reportChoice,
-    );
+    const paths = [...editor.imagePaths];
+    const choice = editor.reportChoice;
+    const isCurrent = () =>
+      visible && !editor.invalidated && !editor.hasPendingDraft && editor.text === text;
+    if (
+      stream.value === 'A' &&
+      visible &&
+      app.isConnected &&
+      queue.canEnqueueMemo(text, paths, isCurrent, choice)
+    )
+      subscription.value?.request();
+    lastReceipt.value = await queue.enqueue(stream.value, text, paths, isCurrent, choice);
     editor.resetAfterQueue();
   } catch (error) {
     if (!editor.invalidated)

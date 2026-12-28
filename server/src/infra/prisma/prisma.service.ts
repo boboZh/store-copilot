@@ -161,9 +161,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       const { seedVersion } = await this.lockTenantAuthz('update');
       await this.#fixedSql.run(true, async () => {
         if (seedVersion === 0) {
-          await tx.$queryRaw`SELECT public.seed_builtin_v1(${tenantId})`;
-        } else if (seedVersion === 1) {
-          await tx.$queryRaw`SELECT public.verify_builtin_v1(${tenantId})`;
+          await tx.$queryRaw`SELECT public.seed_builtin_v2(${tenantId})`;
+        } else if (seedVersion === 2) {
+          await tx.$queryRaw`SELECT public.verify_builtin_v2(${tenantId})`;
         } else {
           throw new Error('不支持的租户初始化版本');
         }
@@ -380,7 +380,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   // Confirmation must claim the session before inspecting any cards. A transfer
   // locks the store first, so the second lock here must never wait for it.
-  async claimInspection(id: string,revision:bigint) {
+  async claimInspection(id: string, revision: bigint) {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('确认巡查需要交互事务');
     const tenant = requestContext.requireTenant();
@@ -517,6 +517,23 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   }
   get actionItemLog() {
     return this.#models.actionItemLog;
+  }
+  // Allocate once per request, shared by every template in its snapshot.
+  async nextSubscriptionSequence() {
+    const tx = this.#lockTransaction();
+    return this.#fixedSql.run(true, async () => {
+      const [row] = await tx.$queryRaw<
+        { value: bigint }[]
+      >`SELECT nextval('public.wechat_request_sequence') AS value`;
+      return row.value;
+    });
+  }
+
+  get wechatSubscriptionReceipt() {
+    return this.#models.wechatSubscriptionReceipt;
+  }
+  get wechatSubscriptionPreference() {
+    return this.#models.wechatSubscriptionPreference;
   }
   get notificationLog() {
     return this.#models.notificationLog;

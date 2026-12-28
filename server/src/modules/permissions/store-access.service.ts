@@ -66,8 +66,7 @@ export async function rejectStoreAccess(
 
 @Injectable()
 export class AuthorizationService {
-  async scope(tx: Models, actor: Subject, op: Operation): Promise<ScopePlan> {
-    const definition = entryOperation(op, actor.clientType);
+  private async checkedSession(tx: Models, actor: Subject, op?: Operation) {
     const identity = requestContext.requireMember();
     if (
       actor.tenantId !== requestContext.requireTenant() ||
@@ -94,7 +93,7 @@ export class AuthorizationService {
       changed('SESSION_CHANGED');
     const { role, grant, profile, tenant } = session;
     if (
-      tenant.seedVersion !== 1 ||
+      tenant.seedVersion !== 2 ||
       profile.accessStatus === 'DISABLED' ||
       profile.removedAt ||
       profile.accountId !== actor.accountId
@@ -124,6 +123,25 @@ export class AuthorizationService {
       grant.roleId !== role.id
     )
       denied();
+    return { role, grant, admin };
+  }
+
+  // An active business role is required, but no particular operation or store.
+  async miniSubject(tx: Models, actor: Subject) {
+    if (actor.clientType !== 'WECHAT_MINI') denied();
+    const { role, grant } = await this.checkedSession(tx, actor);
+    if (
+      !grant?.grantScopes.length ||
+      !role.rolePermissions.some((edge) =>
+        operations.get(edge.permissionCode)?.clients.some((c) => c === 'WECHAT_MINI'),
+      )
+    )
+      denied();
+  }
+
+  async scope(tx: Models, actor: Subject, op: Operation): Promise<ScopePlan> {
+    const definition = entryOperation(op, actor.clientType);
+    const { role, grant, admin } = await this.checkedSession(tx, actor, op);
     if (!definition.configurable && !admin) denied('NOT_PRODUCT_ADMIN');
     if (!role.rolePermissions.length) denied();
     const structural =

@@ -1,114 +1,156 @@
-import { ActionItem } from '@prisma/client';
-import { Models } from '../../infra/prisma/prisma.service';
-import { verifiedSources } from '../actions/action-sources';
-import type { ProposedTask } from '../actions/responsibility';
-import type { Operation } from '../permissions/catalog';
-import { openStatuses } from '../transfers/transfer-inputs';
-import { duties, notificationDuties } from './access';
+import { Prisma } from '@prisma/client';
+import type { Models, PrismaService } from '../../infra/prisma/prisma.service';
+import type { ConfigService } from '@nestjs/config';
+import { z } from 'zod';
 
-type Has = (op: Operation) => boolean;
-export type SubscriptionScene = 'FOOD_SAFETY_DISPATCH' | 'VERIFY_PENDING' | 'OVERDUE_ALERT';
+const text = z.string().regex(/^\S+$/);
+const template = z
+  .object({
+    client_id: text,
+    app_id: text,
+    environment: z.enum(['developer', 'trial', 'formal']),
+    scene: z.enum(['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT']),
+    template_id: text,
+    version: text,
+    approved: z.literal(true),
+  })
+  .strict();
+export type Template = z.infer<typeof template>;
 
-// A redline risk alone is not a dispatch. Memo conversions and ordinary
-// transfers do not create a subscription event for the new assignee.
-export async function dispatchesFor(tx: Models, tasks: ActionItem[], id: string, has: Has) {
-  if (!has('wechat.dispatch.receive')) return new Set<string>();
-  const ids = tasks
-    .filter((a) => a.status === 'TODO' && duties(a, 'FOOD_SAFETY_DISPATCH', id).length)
-    .map((a) => a.id);
-  if (!ids.length) return new Set<string>();
-  const events = await tx.notificationLog.findMany({
-    where: {
-      membershipId: id,
-      channel: 'WECHAT_SUBSCRIBE',
-      scene: 'FOOD_SAFETY_DISPATCH',
-      bizType: 'ACTION_ITEM',
-      bizId: { in: ids },
-    },
-    select: { bizId: true },
-  });
-  return new Set(events.map((event) => event.bizId));
-}
-
-// An application concerns the acting member only. A future delivery has stricter
-// time/status checks and independently verifies the actual recipient and consent.
-export function taskScenes(a: ActionItem, id: string, has: Has, dispatched: Set<string>) {
-  const scenes: SubscriptionScene[] = [];
-  if (
-    dispatched.has(a.id) &&
-    a.status === 'TODO' &&
-    has('wechat.dispatch.receive') &&
-    duties(a, 'FOOD_SAFETY_DISPATCH', id).some((ops) => ops.every(has))
-  )
-    scenes.push('FOOD_SAFETY_DISPATCH');
-  if (
-    a.assigneeMembershipId !== id &&
-    has('wechat.verify.receive') &&
-    duties(a, 'VERIFY_PENDING', id).some((ops) => ops.every(has))
-  )
-    scenes.push('VERIFY_PENDING');
-  if (
-    a.deadlineAt &&
-    has('wechat.overdue.receive') &&
-    duties(a, 'OVERDUE_ALERT', id).some((ops) => ops.every(has))
-  )
-    scenes.push('OVERDUE_ALERT');
-  return scenes;
-}
-
-export async function memoScenes(tx: Models, id: string, stores: string[], has: Has) {
-  const result = new Map<string, Set<SubscriptionScene>>();
-  if (
-    !stores.length ||
-    !has('memo.create') ||
-    !has('action.read') ||
-    !(
-      has('wechat.dispatch.receive') ||
-      has('wechat.overdue.receive') ||
-      has('wechat.verify.receive')
-    )
-  )
-    return result;
-  const allowed = new Set(stores);
-  const tasks = await tx.actionItem.findMany({
-    where: {
-      storeId: { in: stores },
-      status: { in: openStatuses },
-      OR: [{ assigneeMembershipId: id }, { reviewerMembershipId: id }],
-    },
-  });
-  const verified = await verifiedSources(tx, tasks, { stores: allowed, has });
-  const dispatched = await dispatchesFor(tx, tasks, id, has);
-  for (const task of tasks) {
-    if (!verified.has(task.id)) continue;
-    const set = result.get(task.storeId) ?? new Set<SubscriptionScene>();
-    for (const scene of taskScenes(task, id, has, dispatched)) set.add(scene);
-    result.set(task.storeId, set);
+// A partial or ambiguous configuration must never lead to guessing a template.
+export function templates(config: ConfigService, clientId: string): Template[] {
+  if (config.get('WECHAT_SEND_ENABLED') !== true || config.get('IAM_MINI_CLIENT_ID') !== clientId)
+    return [];
+  let rows: unknown;
+  try {
+    rows = JSON.parse(config.get<string>('WECHAT_SUBSCRIPTION_TEMPLATES', '[]'));
+  } catch {
+    return [];
   }
-  return result;
+  if (!Array.isArray(rows)) return [];
+  const valid = rows.flatMap((row) => {
+    const parsed = template.safeParse(row);
+    if (!parsed.success) return [];
+    const item = parsed.data;
+    return item.client_id === clientId &&
+      item.app_id === config.get('WECHAT_APP_ID') &&
+      item.environment === config.get('WECHAT_ENV')
+      ? [item]
+      : [];
+  });
+  return valid.filter(
+    (item) =>
+      valid.filter((other) => item.scene === other.scene || item.template_id === other.template_id)
+        .length === 1,
+  );
 }
 
-export function inspectionScenes(items: ProposedTask[], id: string, has: Has) {
-  const scenes = new Set<SubscriptionScene>();
-  if (!has('inspection.confirm')) return [];
-  for (const item of items) {
-    const assignee = item.assignee_membership_id === id,
-      reviewer = item.reviewer_membership_id === id;
-    const duty = notificationDuties(item.action_type, 'INSPECTION');
-    if (
-      item.action_type === 'COMPLIANCE_FIX' &&
-      reviewer &&
-      !assignee &&
-      duty.review.every(has) &&
-      has('wechat.verify.receive')
-    )
-      scenes.add('VERIFY_PENDING');
-    if (
-      item.deadline_at &&
-      has('wechat.overdue.receive') &&
-      ((reviewer && duty.review.every(has)) || (assignee && duty.execute.every(has)))
-    )
-      scenes.add('OVERDUE_ALERT');
+export type EventOrigin = Pick<
+  Prisma.NotificationLogCreateManyInput,
+  | 'deliverySource'
+  | 'sendStatus'
+  | 'errorMsg'
+  | 'clientId'
+  | 'appId'
+  | 'templateId'
+  | 'templateVersion'
+  | 'bindingId'
+  | 'preferenceSequence'
+>;
+
+class ConsentSnapshotChanged extends Error {
+  constructor(readonly conflict: Prisma.PrismaClientKnownRequestError) {
+    super('订阅核对时意愿已变化');
   }
-  return [...scenes];
+}
+
+// Only a serialization failure at the preference write qualifies. By the time
+// it reaches this boundary Prisma has rolled back the transaction. Start again
+// with fresh locks and all original business, identity and revision checks.
+// Never replay a commit failure, an ordinary business conflict or external I/O.
+export async function withFreshConsent<T>(transaction: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await transaction();
+    } catch (error) {
+      if (!(error instanceof ConsentSnapshotChanged)) throw error;
+      if (attempt > 0) throw error.conflict;
+    }
+  }
+}
+
+export function writeWithConsent<T>(
+  db: PrismaService,
+  work: (tx: Models) => Promise<T>,
+  options: { isolationLevel: 'Serializable'; timeout?: number },
+) {
+  return withFreshConsent(() => db.$transaction(work, options));
+}
+
+// Capture the consent that already exists in the source transaction. A later grant
+// cannot revive an event created without a matching preference.
+export async function eventOrigins(
+  tx: Models,
+  config: ConfigService | undefined,
+  scene: Template['scene'],
+  memberships: string[],
+): Promise<(membershipId: string) => EventOrigin> {
+  if (!config) return () => ({ deliverySource: 'SIMULATION' });
+  const item = templates(config, config.get<string>('IAM_MINI_CLIENT_ID', '')).find(
+    (t) => t.scene === scene,
+  );
+  if (!item || !memberships.length) return () => ({ deliverySource: 'DISABLED' });
+  const target = {
+    scene,
+    clientId: item.client_id,
+    appId: item.app_id,
+    templateId: item.template_id,
+  };
+  const rows = await tx.wechatSubscriptionPreference.findMany({
+    where: {
+      ...target,
+      membershipId: { in: [...new Set(memberships)] },
+      status: { in: ['ALLOWED', 'PENDING'] },
+    },
+  });
+  const pending = rows.filter((row) => row.status === 'PENDING');
+  if (pending.length) {
+    // Pin just these versions until the events commit. The consent worker must
+    // either see the inserted events or invalidate this transaction's old snapshot.
+    try {
+      const pinned = await tx.wechatSubscriptionPreference.updateMany({
+        where: {
+          ...target,
+          status: 'PENDING',
+          OR: pending.map(({ membershipId, sequence }) => ({
+            membershipId,
+            sequence,
+          })),
+        },
+        data: { status: 'PENDING' },
+      });
+      if (pinned.count !== pending.length) throw new Error('订阅意愿已变化，请重新核对');
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')
+        throw new ConsentSnapshotChanged(error);
+      throw error;
+    }
+  }
+  const byMember = new Map(rows.map((row) => [row.membershipId, row]));
+  return (membershipId: string) => {
+    const preference = byMember.get(membershipId);
+    if (!preference)
+      return {
+        deliverySource: 'DISABLED',
+        sendStatus: 'SKIPPED' as const,
+        errorMsg: 'NOT_SUBSCRIBED',
+      };
+    return {
+      ...target,
+      deliverySource: 'REAL',
+      templateVersion: item.version,
+      preferenceSequence: preference.sequence,
+      bindingId: preference.bindingId,
+    };
+  };
 }

@@ -312,22 +312,23 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     );
   }
 
-  async function enqueue(
-    stream: Stream,
-    text: string,
-    paths: string[],
-    current: () => boolean,
-    reportChoice = '',
-  ) {
+  function checkInput(text: string, paths: string[]) {
     if (storageError.value) throw new Error(storageError.value);
     if (!text.trim()) throw new Error('请先录入文字');
     if (paths.length > MAX_IMAGES || new Set(paths).size !== paths.length)
       throw new Error('图片数量超限或重复');
-    const scope = view.value;
-    const store = user.currentStoreId;
-    const images = await Promise.all(
-      paths.map(async (path) => ({ path, size: await imageSize(path) })),
-    );
+  }
+
+  function checkedEntry(
+    stream: Stream,
+    text: string,
+    images: Photo[],
+    current: () => boolean,
+    reportChoice: string,
+    scope = view.value,
+    store = user.currentStoreId,
+  ) {
+    if (storageError.value) throw new Error(storageError.value);
     user.checkScope(user.draftScope);
     const profile = user.profile;
     if (
@@ -376,6 +377,39 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     if (next.length + legacyCount > MAX_RECORDS)
       throw new Error('本机队列已满 20 条，请同步后再试');
     if (totalBytes(next) + legacyBytes > MAX_BYTES) throw new Error('队列图片合计不能超过 30 MB');
+    return { item, next };
+  }
+
+  // 点击时只读预检，不写队列。无法同步核实图片时跳过订阅，仍由 enqueue 核实并提示。
+  function canEnqueueMemo(text: string, paths: string[], current: () => boolean, choice: string) {
+    try {
+      checkInput(text, paths);
+      const images = paths.map((path) => {
+        const stat = wx.getFileSystemManager().statSync(path);
+        if (Array.isArray(stat)) throw new Error('本机图片不可用，请重新选择');
+        return { path, size: stat.size };
+      });
+      checkedEntry('A', text, images, current, choice);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function enqueue(
+    stream: Stream,
+    text: string,
+    paths: string[],
+    current: () => boolean,
+    reportChoice = '',
+  ) {
+    checkInput(text, paths);
+    const scope = view.value;
+    const store = user.currentStoreId;
+    const images = await Promise.all(
+      paths.map(async (path) => ({ path, size: await imageSize(path) })),
+    );
+    const { item, next } = checkedEntry(stream, text, images, current, reportChoice, scope, store);
     // 首次联网请求前落盘。写失败时，草稿仍可独立恢复。
     try {
       uni.setStorageSync(draftKey(item), {
@@ -647,6 +681,7 @@ export const useVoiceQueue = defineStore('voiceQueue', () => {
     syncing,
     warning,
     storageError,
+    canEnqueueMemo,
     enqueue,
     sync,
     isPending,

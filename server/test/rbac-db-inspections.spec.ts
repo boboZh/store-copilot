@@ -1,3 +1,4 @@
+import { settleDuringWrite, subscriptions } from './subscription-fixture';
 import * as tenantQueries from '../src/infra/prisma/tenant-query';
 import { randomUUID } from 'node:crypto';
 import { managementApp, managementTenant } from './management-fixture';
@@ -63,7 +64,6 @@ async function setup(ops = rights) {
   const worker = await addPerson(await f.person(), '执行人', [
     'action.read',
     'action.rectify.execute',
-    'wechat.dispatch.receive',
     'notification.read',
   ]);
   const call = (url: string, body?: object) => http.call(actor, body ? 'POST' : 'GET', url, body);
@@ -473,7 +473,7 @@ it('reports store scope denial for an explicit out-of-scope inspection filter', 
   expect((await f.call('/inspections?store_id=' + f.store_id)).statusCode).toBe(200);
 });
 
-it('requires one role covering execution and receipt for the dispatch event', async () => {
+it('dispatches WeChat independently when notification.read is on a separate role', async () => {
   const f = await setup();
   await f.failed();
   const id = await f.add();
@@ -484,10 +484,10 @@ it('requires one role covering execution and receipt for the dispatch event', as
     where: {
       tenantId: f.tenantId,
       roleId: grant.roleId,
-      permissionCode: 'wechat.dispatch.receive',
+      permissionCode: 'notification.read',
     },
   });
-  const receiver = await f.custom('仅接收', ['action.read', 'wechat.dispatch.receive']);
+  const receiver = await f.custom('仅接收', ['action.read', 'notification.read']);
   await f.hold(receiver, [f.west], f.worker);
   const choices = [f.decision(id)];
   const preview = await f.preview(choices);
@@ -498,7 +498,7 @@ it('requires one role covering execution and receipt for the dispatch event', as
     where: { tenantId: f.tenantId, scene: 'FOOD_SAFETY_DISPATCH', membershipId: f.worker },
     select: { channel: true },
   });
-  expect(rows).toEqual([{ channel: 'IN_APP' }]);
+  expect(rows).toEqual([{ channel: 'WECHAT_SUBSCRIBE' }]);
 });
 
 it('classifies explicit inspection stores on both list and submission', async () => {
@@ -698,4 +698,39 @@ it('requires all three assignee fields together without a source column', async 
       /23514|check constraint/i,
     );
   }
+});
+
+it('accepts a personal receipt after two different previews and the first confirmation', async () => {
+  const f = await setup();
+  await f.failed();
+  const id = await f.add();
+  const wx = subscriptions(http, f.actor);
+  const first = [f.decision(id)];
+  const preview = await f.preview(first);
+  expect(preview.json().data.summary).not.toHaveProperty('subscription_scenes');
+  const prepared = await wx.prepare();
+  expect((await f.preview([f.decision(id, f.owner)])).statusCode).toBe(200);
+  expect((await f.commit(first, preview.json().data.confirmation_id)).statusCode).toBe(200);
+  expect(
+    (await wx.post('result', wx.receipt(prepared, ['accept', 'reject', 'unknown']))).statusCode,
+  ).toBe(200);
+  expect(await raw.wechatSubscriptionPreference.count({ where: { tenantId: f.tenantId } })).toBe(3);
+});
+
+it('commits a redline inspection once if the assignee consent settles during the write', async () => {
+  const f = await setup();
+  await f.failed();
+  const decisions = [f.decision(await f.add())];
+  const preview = await f.preview(decisions);
+  const id = preview.json().data.confirmation_id;
+  const origin = await settleDuringWrite(http, f.actor, f.worker, 'FOOD_SAFETY_DISPATCH', () =>
+    f.commit(decisions, id),
+  );
+  expect((await f.commit(decisions, id)).statusCode).toBe(200);
+  const where = { tenantId: f.tenantId };
+  expect(await raw.actionItem.count({ where })).toBe(1);
+  expect(await raw.systemAuditLog.count({ where: { ...where, resourceId: id } })).toBe(1);
+  const events = await raw.notificationLog.findMany({ where });
+  expect(events).toHaveLength(2);
+  expect(events.find((e) => e.channel === 'WECHAT_SUBSCRIBE')).toMatchObject(origin);
 });

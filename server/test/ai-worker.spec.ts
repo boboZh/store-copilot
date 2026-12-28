@@ -5,7 +5,8 @@ import { AiProcessor, AiRuntime } from '@/modules/ai/ai-processor';
 import type { Round } from '@/modules/ai/ai-access';
 import * as queue from '@/modules/ai/ai-queue';
 import { AiWatchdog } from '@/modules/ai/ai-watchdog';
-import { startAiWorker } from '@/worker';
+import * as notifications from '@/modules/notifications/notification-worker';
+import { startAiWorker, startWorkers } from '@/worker';
 
 const job: Round = {
   attempt: 1,
@@ -125,6 +126,42 @@ describe('worker startup and shutdown', () => {
       close,
     };
   }
+
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])('initializes and closes AI=%s and notifications=%s independently', async (ai, notify) => {
+    const s = boot(false);
+    Object.assign(process.env, {
+      ENABLE_AI_WORKER: String(ai),
+      ENABLE_NOTIFICATION_WORKER: String(notify),
+      TEXT_API_KEY: '',
+      TEXT_MODEL_MAJOR: '',
+      AI_WORKER_CONCURRENCY: '4',
+      NOTIFICATION_WORKER_CONCURRENCY: '2',
+    });
+    const close = jest.fn().mockResolvedValue(undefined);
+    const start = jest.spyOn(notifications, 'notificationWorker').mockReturnValue({ close });
+    const worker = await startWorkers();
+    try {
+      expect(start).toHaveBeenCalledTimes(Number(notify));
+      expect(s.consumer).toHaveBeenCalledTimes(Number(ai));
+      expect(s.startWatchdog).toHaveBeenCalledTimes(Number(ai));
+      if (ai) expect(s.consumer.mock.calls[0][0].get('AI_WORKER_CONCURRENCY')).toBe(4);
+      if (notify) expect(start.mock.calls[0][0].get('NOTIFICATION_WORKER_CONCURRENCY')).toBe(2);
+      if (ai && notify)
+        expect(start.mock.invocationCallOrder[0]).toBeLessThan(
+          s.consumer.mock.invocationCallOrder[0],
+        );
+    } finally {
+      await Promise.all([worker.close(), worker.close()]);
+    }
+    expect(s.destroyDb).toHaveBeenCalledTimes(Number(ai || notify));
+    expect(s.close).toHaveBeenCalledTimes(Number(ai));
+    expect(close).toHaveBeenCalledTimes(Number(notify));
+  });
 
   it('disconnects the failed Redis client before reporting startup failure', async () => {
     const s = boot();

@@ -1,12 +1,16 @@
 # Store Copilot · 契约基线 0.2.0
 
+## WX-03 契约配对
+
+IAM 2.1.0 提供方 `ae11d06e71f2733e8bb255699eba862f1fdc6ba2`，[指纹](../../../iam-center/docs/tests/fixtures/wechat-c07.sha256)中的 OpenAPI 为 `8fde1357ce6fd668a6d84abda4e27e895e30f605878cee567db2b3f6e01c8998`。消费方保留原 15 项并新增 C07a 和 C07b，[配对样例](wechat-c07.json)和两份规范见[指纹](SHA256SUMS)。单人解析按请求区分是否允许 openid。S6 增加本人意愿预取、逐模板回执，示例与反例见 [test_contracts.py](test_contracts.py)。按 [K](../iam-store-rbac/09-test-plan.md) 运行并在 IAM 根目录执行 `python3 -B docs/tests/test_store_copilot.py ../store-copilot/docs/contracts/base-platform.yaml`。
+
 ## 0.2.0 任职身份与单角色会话
 
-- IAM 2.0.0 消费子集按[接入说明](../iam-integration.md)核对。存储只用[空库基线](../../server/prisma/README.md)。以下 0.1 系列为历史记录，旧授权、账号版接口与增量迁移说明不适用于本次构建。
+- IAM 2.1.0 消费子集按[接入说明](../iam-integration.md)核对。存储只用[空库基线](../../server/prisma/README.md)。以下 0.1 系列为历史记录，旧授权、账号版接口与增量迁移说明不适用于本次构建。
 - [S1、S2](../iam-store-rbac/07-api-design.md) 生效。Bearer GET /me 和同源 Cookie GET /bff/session 返回相同档案。access 为 NONE、BASIC 或 AUTHORIZED，未选角色时无权限、门店与范围。客户端以字符串保留 context_version，按打开表单时的 X-Session-Ref、X-Context-Version 提交。过时返回 409，不重放。
 - PUT /me/role 只接收 role_id，Cookie 另校验页面身份、Origin 和 CSRF。小程序 POST /me/close-context 使用原 Bearer、原会话头、空体。关闭只允许对同一会话幂等确认。Web 切企由 BFF 关闭来源，再轮换 Cookie。
 - [S4 巡查确认](../iam-store-rbac/07-api-design.md)以二次确认的 decisions 为准。任务和对应卡片同事务保存派单时相同的执行人身份及姓名，不记录人选来源，后续转派不改卡片。首次 AI 快照保持只读。
-- [S6 订阅场景](../iam-store-rbac/07-api-design.md)由本人档案的 stores 项、巡查确认预览的 summary 和整改详情分别返回 `subscription_scenes`。当前角色及实际职责不符合时返回空数组。M8-S06 只允许注入受控模拟器，申请完成不代表同意。构建后在 server 运行 `npm run worker` 同时启动 AI 和站内通知，亦可用 `npm run worker:ai` 或 `npm run worker:notifications` 单独启动。以上命令均不调用 C07 或真实微信。
+- [S6 本人订阅](../iam-store-rbac/07-api-design.md)使用空对象预取模板，逐项回执。本人档案、确认预览与任务详情移除 subscription_scenes，服务和严格解析端配套更新。三个业务入口每次有效提交均申请，「我的」可手动订阅。原模拟证据只覆盖旧版。真发默认关闭。
 - 重试沿用两条 POST /memos/{id}/retry、/inspections/{id}/retry。遵循 [S1](../iam-store-rbac/07-api-design.md) 的上下文和最小回执，按[方案 B](../open-questions.md)以服务端读取的失败批号防竞争。迟到请求跨批限制见[网关重发策略](../iam-integration.md#网关重发策略)。队列与回写另核原授权、批号和执行轮次。
 - [S6](../iam-store-rbac/07-api-design.md) 私有图片与导出使用 GET /files/{ref}。引用只对原身份、授权、会话和上下文有效，过期后重读业务资源。生产 PUBLIC_API_BASE_URL 必须指向与小程序 VITE_API_BASE_URL 相同的 HTTPS 业务根地址，包含 /api/v1。配置私有桶及上传下载域名，禁止代理缓存与跳转。WS /voice/stream 使用相同版本头及门店、轨道、操作，计划口述必须带任务 ID。
 - SOP 按 [F7](../iam-store-rbac/06-business-flow-design.md) 和 [S4、S6](../iam-store-rbac/07-api-design.md) 使用当前任职和完整来源。先以 `{"operation":"sop.promote","source_id":null,"payload":{"tag_item_id":"44444444-4444-4444-8444-444444444444","version":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"效期","description":"交班前检查"}}` 预览高频提报。单条改为来源 ID 和互斥的 biz_type、biz_id。明确确认后仅向原 payload 增加 confirmation_id 提交，提报和评审均可返回最小回执。文件导出仅通过授权代理下载，未装配时拒绝交付。
@@ -15,8 +19,8 @@
 
 | 文件 | 使用方式 |
 | --- | --- |
-| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，2.0.0 子集，15 个操作，独立响应格式 |
-| [openapi.yaml](openapi.yaml) | 业务服务根地址，91 个操作，路径含 /api/v1。未在计划中命名的路径、字段及 HTTP 200 成功码为项目约定 |
+| [base-platform.yaml](base-platform.yaml) | IAM 服务根地址，2.1.0 子集，17 个操作，独立响应格式 |
+| [openapi.yaml](openapi.yaml) | 业务服务根地址，93 个操作，路径含 /api/v1。未在计划中命名的路径、字段及 HTTP 200 成功码为项目约定 |
 | [schema.prisma](schema.prisma) | PostgreSQL 数据模型，业务表、建档与邀请记录、租户规则及审计表。仅在已确认的独立空库部署 |
 | [constraints.sql](constraints.sql) | 随初始迁移执行一次，包含部分唯一索引、检查约束和不可变字段触发器 |
 | [seed.sql](seed.sql) | 按租户初始化目录、内置角色、权限边、字典和阈值，零成员授权 |

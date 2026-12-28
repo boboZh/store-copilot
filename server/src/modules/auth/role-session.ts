@@ -1,4 +1,3 @@
-import { memoScenes } from '../notifications/scenes';
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 
@@ -35,9 +34,6 @@ const store = z
     status: z.literal('ACTIVE'),
     lifecycle_stage: z.enum(['PREPARING', 'RAMP_UP', 'REGULAR']),
     loss_frequency_alert: z.boolean().optional(),
-    subscription_scenes: z.array(
-      z.enum(['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT']),
-    ),
   })
   .strict();
 export const profileSchema = z
@@ -277,21 +273,6 @@ export class RoleSessions {
       return [permissionCode];
     });
     const stores = await tx.store.findMany({ where: storeWhere(plan), orderBy: { id: 'asc' } });
-    const codes = new Set(edges.map((x) => x.permissionCode));
-    const scenes =
-      clientType === 'WECHAT_MINI' &&
-      grantId &&
-      codes.has('memo.create') &&
-      (await tx.businessProfile.findFirst({
-        where: { membershipId, accessStatus: 'ACTIVE', removedAt: null },
-      }))
-        ? await memoScenes(
-            tx,
-            membershipId,
-            stores.map((s) => s.id),
-            (op) => codes.has(op),
-          )
-        : undefined;
     const canReadAlerts =
       permissions.includes('loss.alert.read') && permissions.includes('memo.managed.read');
     const alerts = canReadAlerts
@@ -312,7 +293,6 @@ export class RoleSessions {
         lifecycle_stage: s.lifecycleStage,
         status: s.status,
         ...(alerts?.has(s.id) ? { loss_frequency_alert: true } : {}),
-        subscription_scenes: [...(scenes?.get(s.id) ?? [])].sort(),
       })),
     };
   }

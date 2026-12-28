@@ -46,7 +46,7 @@ async function fixture(permissions = ops) {
 it('copies each template exactly with no grants, delegation or built-in code, and revalidates receipts', async () => {
   const { admin, tenantId, refresh } = await fixture();
   const catalog = (await http.call(admin, 'GET', '/permissions')).json().data.items;
-  expect(catalog).toHaveLength(87);
+  expect(catalog).toHaveLength(84);
   expect(catalog.filter((p: { configurable: boolean }) => !p.configurable)).toEqual([
     expect.objectContaining({ code: 'delegation.update' }),
   ]);

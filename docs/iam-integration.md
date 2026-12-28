@@ -1,6 +1,6 @@
-# 智能填报接入 IAM 2.0.0
+# 智能填报接入 IAM 2.1.0
 
-适用范围为 [integration 工单](../../integration/IAM与智能填报跨项目契约差异清单.md) 的智能填报侧。以 [IAM 2.0.0 接入规范](../../iam-center/docs/iam-cross-language-integration-guide.md) 和 [15 个消费接口](contracts/base-platform.yaml) 为依据。原计划保留历史口径，开发与部署按本记录替换多租户二次登录、静态回源凭证和旧微信三态。本次为隔离开发，未完成的业务入口保持关闭。
+适用范围为 [integration 工单](../../integration/IAM与智能填报跨项目契约差异清单.md) 的智能填报侧。以 [IAM 2.1.0 接入规范](../../iam-center/docs/iam-cross-language-integration-guide.md) 和 [17 个消费接口](contracts/base-platform.yaml) 为依据。原计划保留历史口径，开发与部署按本记录替换多租户二次登录、静态回源凭证和旧微信三态。本次为隔离开发，未完成的业务入口保持关闭。
 
 ## 部署与登记 · 01、07、09、12、16、25
 
@@ -54,3 +54,16 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 ## 联验边界 · 16、22–26
 
 使用两个企业、零门店和有门店账号、独立产品、不同 AppID 核验偏好和撤销。确认旧标签写入被拒、跨企业草稿与离线队列不混用、授权变更后权限收回。服务端有流量时约每分钟输出 iam_auth_state，汇总缓存命中、合并数、实际回源次数、限流与回源 P95/P99 毫秒值。结合 IAM Outbox 最老积压，按环境联签时延。IAM 短信、真实微信绑定、证书、Redis ACL、SSO 和传播时间需要部署联验。[OQ-11](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)已选 Store 后台直发。C07 专供 store-worker，store-api 证书无此授权。WX-05 验收前保留站内与受控模拟，测试范围外关闭真发。
+
+## WX-03 服务身份
+
+- API 只挂载 store-api 的 `IAM_MEMBERS_CERT`、`IAM_MEMBERS_KEY`。后台单独挂载 store-worker 的 `IAM_WORKER_CERT`、`IAM_WORKER_KEY`。使用独立密钥和证书指纹，禁止把对方的密钥挂载进本进程。后台的 C04 也使用后台证书。服务身份由启动入口确定。
+- 两端按部署环境设置内网 HTTPS 源 `IAM_MEMBERS_URL`、信任根 `IAM_MEMBERS_CA`、产品 `IAM_PRODUCT_CODE`、`IAM_MINI_CLIENT_ID`。不使用公网代理、查询串或重定向。按 [IAM 登记示例](../../iam-center/deploy/clients/store-copilot/registration.example.json) 分别配置来源与操作。API 不登记微信权限。后台仅为指定小程序登记 WECHAT_RECIPIENT、WECHAT_TOKEN 和各自容量，给 C04 单独留量。共享进程内只有通知模块接入微信客户端，整个后台进程都属于凭据的信任范围。
+- 本阶段 C07a 只校验报文，C07b 仅在意愿核对中使用单人会话模式。真实凭据获取与离线收件解析留 WX-04。严禁记录原始响应、会话引用、openid 及令牌。
+
+### WX-03 运行与发布
+
+1. 保持 `WECHAT_SEND_ENABLED=false`。先按 [Prisma 说明](../server/prisma/README.md)升级隔离库并核对版本 2 目录、历史通知和运行角色权限。API、后台、小程序和管理端配套更新。新档案、任务和巡查预览移除了 `subscription_scenes`，旧的严格解析客户端不能混用。
+2. 在 server 目录执行 `npm run build` 后使用 `npm run worker`。默认 `ENABLE_AI_WORKER=true`、`ENABLE_NOTIFICATION_WORKER=true`，共用一个进程与数据库连接池。两个队列由 `AI_WORKER_CONCURRENCY` 和 `NOTIFICATION_WORKER_CONCURRENCY` 分别限制并发，默认 3 和 2。两项都关闭时直接退出。`npm run worker:ai`、`npm run worker:notifications` 仅缩小启动范围，仍遵守各自开关。单独运行通知无需模型配置。关闭微信真发时保留通知 Worker，继续处理站内提醒和过期回执。
+3. API 与后台的 `IAM_MINI_CLIENT_ID`、`WECHAT_APP_ID` 和 `WECHAT_ENV` 需与登记小程序和目标环境一致。环境仅用 `developer`、`trial`、`formal`。`WECHAT_SUBSCRIPTION_TEMPLATES` 为 JSON 数组，默认 `[]`。每项只含非空字符串 `client_id`、`app_id`、`environment`、`scene`、`template_id`、`version` 和布尔值 `approved`。仅在[审核台账](wechat-review.md)核实后才填入对应版本并标记为 true。场景限 `FOOD_SAFETY_DISPATCH`、`VERIFY_PENDING`、`OVERDUE_ALERT`。同一登记环境下场景或模板 ID 重复时，排除冲突项。
+4. 关闭真发或无有效映射时本人预取返回空列表。受控测试中，申请有效期为 5 分钟，回执成功仅表示已记录。允许项需按原会话核对，拒绝立即生效。排查时核对申请序号和状态，勿将预取数、回执数或模拟投递数当作微信可用次数。WX-03 未接入真实发送，禁止将历史、模拟或停发事件转为真实来源。

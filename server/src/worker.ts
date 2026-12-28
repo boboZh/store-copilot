@@ -3,7 +3,7 @@ import { notificationWorker } from './modules/notifications/notification-worker'
 import { Injectable, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { databaseConfig, redisConfig, validateEnv } from './config';
+import { databaseConfig, redisConfig, validateWorkerEnv } from './config';
 import { PrismaService } from './infra/prisma/prisma.service';
 import { RedisService } from './infra/redis/redis.service';
 import { AiContextService } from './modules/ai/ai-context';
@@ -49,50 +49,65 @@ class WorkerRedis extends RedisService {
   }
 }
 
-@Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      cache: true,
-      expandVariables: true,
-      envFilePath: ['.env.local', '.env'],
-      validate: validateEnv,
-      load: [databaseConfig, redisConfig],
-    }),
-  ],
-  providers: [
-    WorkerPrisma,
-    WorkerRedis,
-    { provide: PrismaService, useExisting: WorkerPrisma },
-    { provide: RedisService, useExisting: WorkerRedis },
-    TagsService,
-    TagRelationsService,
-    MemoWriter,
-    InspectionWriter,
-    AiContextService,
-    AiProcessor,
-    AiQueue,
-    LlmRouterService,
-    AiBatchService,
-    AiWatchdog,
-    AuthorizationService,
-    ProtectedTransactions,
-    TagAdmin,
-    MemberDirectory,
-    ProfileService,
-    VerifiedPeople,
-    AiAccess,
-    AiResultWriter,
-  ],
-})
-class AiWorkerModule {}
+@Module({})
+class WorkerModule {}
 
-// Start in a dedicated process with a transactional business writer. No HTTP controllers,
-// fallback mock model, or result-only acknowledgements in the worker.
-export async function startAiWorker(writer?: AiWriter) {
+const aiProviders = [
+  TagsService,
+  TagRelationsService,
+  MemoWriter,
+  InspectionWriter,
+  AiContextService,
+  AiProcessor,
+  AiQueue,
+  LlmRouterService,
+  AiBatchService,
+  AiWatchdog,
+  AuthorizationService,
+  ProtectedTransactions,
+  TagAdmin,
+  AiAccess,
+  AiResultWriter,
+];
+
+type Options = { only?: 'ai' | 'notifications'; writer?: AiWriter; sender?: SubscriptionSender };
+export async function startWorkers({ only, writer, sender }: Options = {}) {
   if (writer !== undefined && typeof writer?.accept !== 'function')
     throw new Error('AI Worker 需要业务结果处理器');
-  const app = await NestFactory.createApplicationContext(AiWorkerModule, { abortOnError: false });
+  let ai = false,
+    notifications = false;
+  const config = await ConfigModule.forRoot({
+    isGlobal: true,
+    cache: true,
+    expandVariables: true,
+    envFilePath: ['.env.local', '.env'],
+    validate(raw) {
+      const env = validateWorkerEnv(raw);
+      ai = only !== 'notifications' && env.ENABLE_AI_WORKER;
+      notifications = only !== 'ai' && env.ENABLE_NOTIFICATION_WORKER;
+      return env;
+    },
+    load: [databaseConfig, redisConfig],
+  });
+  if (!ai && !notifications) return { close: async () => {} };
+  const app = await NestFactory.createApplicationContext(
+    {
+      module: WorkerModule,
+      imports: [config],
+      providers: [
+        WorkerPrisma,
+        WorkerRedis,
+        { provide: PrismaService, useExisting: WorkerPrisma },
+        { provide: RedisService, useExisting: WorkerRedis },
+        MemberDirectory,
+        ProfileService,
+        VerifiedPeople,
+        ...(ai ? aiProviders : []),
+      ],
+    },
+    { abortOnError: false },
+  );
+  let notifier: ReturnType<typeof notificationWorker> | undefined;
   let watchdog: AiWatchdog | undefined;
 
   let worker: ReturnType<typeof createAiConsumer> | undefined;
@@ -108,8 +123,10 @@ export async function startAiWorker(writer?: AiWriter) {
       process.off('SIGINT', close);
       // A reconnecting BullMQ client may never resolve waitUntilReady().
       stopWaiting();
-      closing = Promise.all([worker?.close(!ready), watchdog?.stop()])
-        .then(() => undefined)
+      closing = Promise.allSettled([worker?.close(!ready), watchdog?.stop(), notifier?.close()])
+        .then((results) => {
+          for (const r of results) if (r.status === 'rejected') throw r.reason;
+        })
         .finally(() => app.close());
     }
     return closing;
@@ -117,14 +134,22 @@ export async function startAiWorker(writer?: AiWriter) {
   try {
     await app.get(WorkerPrisma).connect();
     await app.get(WorkerRedis).connect();
+    process.once('SIGTERM', close);
+    process.once('SIGINT', close);
+    if (notifications)
+      notifier = notificationWorker(
+        app.get(ConfigService),
+        app.get(WorkerPrisma),
+        app.get(VerifiedPeople),
+        sender,
+      );
+    if (!ai) return { close };
     const batches = app.get(AiBatchService);
     watchdog = app.get<AiWatchdog>(AiWatchdog);
     const handler = writer ?? app.get<AiResultWriter>(AiResultWriter);
     worker = createAiConsumer(app.get(ConfigService), async (job) => {
       await batches.run(job, handler);
     });
-    process.once('SIGTERM', close);
-    process.once('SIGINT', close);
     await Promise.race([worker.waitUntilReady(), stopped]);
     if (closing) {
       await closing;
@@ -139,36 +164,17 @@ export async function startAiWorker(writer?: AiWriter) {
   }
 }
 
-export async function startNotificationWorker(sender?: SubscriptionSender) {
-  const app = await NestFactory.createApplicationContext(AiWorkerModule, { abortOnError: false });
-  try {
-    await app.get(WorkerPrisma).connect();
-    await app.get(WorkerRedis).connect();
-    const worker = notificationWorker(
-      app.get(ConfigService),
-      app.get(WorkerPrisma),
-      app.get(VerifiedPeople),
-      sender,
-    );
-    let closing: Promise<void> | undefined;
-    function close() {
-      process.off('SIGINT', close);
-      process.off('SIGTERM', close);
-      closing ??= worker.close().finally(() => app.close());
-      return closing;
-    }
-    process.once('SIGINT', close);
-    process.once('SIGTERM', close);
-    return { close };
-  } catch (error) {
-    await app.close();
-    throw error;
-  }
+export function startAiWorker(writer?: AiWriter) {
+  return startWorkers({ only: 'ai', writer });
 }
-// Independent consumers. The notification scanner must not wait for AI readiness.
+
+export function startNotificationWorker(sender?: SubscriptionSender) {
+  return startWorkers({ only: 'notifications', sender });
+}
+
 if (require.main === module) {
-  const onlyNotifications = process.argv.includes('--notifications');
-  const onlyAi = process.argv.includes('--ai');
-  if (!onlyAi) void startNotificationWorker();
-  if (!onlyNotifications) void startAiWorker();
+  const ai = process.argv.includes('--ai');
+  const notifications = process.argv.includes('--notifications');
+  if (ai && notifications) throw new Error('后台单队列参数不能同时指定');
+  void startWorkers({ only: ai ? 'ai' : notifications ? 'notifications' : undefined });
 }

@@ -17,10 +17,10 @@ DECLARE
   region uuid := gen_random_uuid();
   store uuid := gen_random_uuid();
 BEGIN
-  ASSERT (SELECT count(*) FROM tenant_authz WHERE seed_version=1)=2;
-  ASSERT (SELECT count(*) FROM permission_definitions)=174;
+  ASSERT (SELECT count(*) FROM tenant_authz WHERE seed_version=2)=2;
+  ASSERT (SELECT count(*) FROM permission_definitions)=168;
   ASSERT (SELECT count(*) FROM role_definitions)=12;
-  ASSERT (SELECT count(*) FROM role_permissions)=334;
+  ASSERT (SELECT count(*) FROM role_permissions)=326;
   ASSERT (SELECT count(*) FROM tag_categories) = 26;
   ASSERT (SELECT count(*) FROM tag_items) = 132;
   ASSERT (SELECT count(*) FROM tag_items WHERE is_default_other) = 26;
@@ -574,6 +574,50 @@ BEGIN
     INSERT INTO delegated_roles(tenant_id,source_role_id,target_role_id,kind)
       VALUES (t,custom_role,admin_role,'ASSIGN');
     RAISE EXCEPTION 'delegation to ADMIN accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+ROLLBACK;
+
+-- WX-03: per-template identity, association and consent invariants.
+BEGIN;
+DO $$
+DECLARE
+  t text := '00000000-0000-4000-8000-000000000001';
+  m uuid := '00000000-0000-4000-8000-000000000101';
+  req uuid := gen_random_uuid();
+  seq bigint := nextval('wechat_request_sequence');
+BEGIN
+  INSERT INTO wechat_subscription_receipts(id,tenant_id,membership_id,client_id,app_id,
+    request_id,sequence,session_ref,context_version,subject_hash,scene,template_id,expires_at)
+  VALUES(gen_random_uuid(),t,m,'client','app',req,seq,repeat('a',64),1,repeat('b',64),
+    'OVERDUE_ALERT','example',now()+interval '1 minute');
+  BEGIN
+    UPDATE wechat_subscription_receipts SET scene='REVIEW_DAY' WHERE request_id=req;
+    RAISE EXCEPTION 'non-subscription scene accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE wechat_subscription_receipts SET membership_id='00000000-0000-4000-8000-000000000201' WHERE request_id=req;
+    RAISE EXCEPTION 'foreign membership accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  INSERT INTO wechat_subscription_preferences(tenant_id,membership_id,client_id,app_id,scene,template_id,sequence,status)
+  VALUES(t,m,'client','app','OVERDUE_ALERT','example',seq,'PENDING');
+  BEGIN
+    UPDATE wechat_subscription_preferences SET status='ALLOWED' WHERE tenant_id=t;
+    RAISE EXCEPTION 'unbound approval accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE wechat_subscription_preferences SET scene='DUE_SOON' WHERE tenant_id=t;
+    RAISE EXCEPTION 'inbox preference accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE notification_logs SET delivery_source='REAL',client_id='client',app_id='app',
+      template_id='example',template_version='v1',preference_sequence=seq WHERE channel='WECHAT_SUBSCRIBE';
+    RAISE EXCEPTION 'unsourced event promoted';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 END $$;

@@ -26,7 +26,6 @@ interface MeResponse {
     status: string;
     lifecycle_stage: StoreLifecycleStage;
     loss_frequency_alert?: boolean;
-    subscription_scenes: string[];
   }[];
 }
 function exact(value: object, keys: string) {
@@ -92,7 +91,7 @@ export function mapProfile(me: MeResponse): UserProfile {
       !s ||
       !exact(
         s,
-        'id region_id name store_code status lifecycle_stage subscription_scenes' +
+        'id region_id name store_code status lifecycle_stage' +
           (typeof s.loss_frequency_alert === 'boolean' ? ' loss_frequency_alert' : ''),
       ) ||
       !validId(s.id) ||
@@ -100,12 +99,7 @@ export function mapProfile(me: MeResponse): UserProfile {
       !text(s.name) ||
       !text(s.store_code) ||
       s.status !== 'ACTIVE' ||
-      !Object.prototype.hasOwnProperty.call(STORE_LIFECYCLE_LABEL, s.lifecycle_stage) ||
-      !Array.isArray(s.subscription_scenes) ||
-      !unique(s.subscription_scenes) ||
-      !s.subscription_scenes.every((v) =>
-        ['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT'].includes(v),
-      )
+      !Object.prototype.hasOwnProperty.call(STORE_LIFECYCLE_LABEL, s.lifecycle_stage)
     )
       invalid();
     return {
@@ -114,7 +108,6 @@ export function mapProfile(me: MeResponse): UserProfile {
       storeCode: s.store_code,
       regionId: s.region_id,
       lifecycleStage: s.lifecycle_stage,
-      subscriptionScenes: s.subscription_scenes,
       lossFrequencyAlert:
         me.permissions.includes('loss.alert.read') &&
         me.permissions.includes('memo.managed.read') &&

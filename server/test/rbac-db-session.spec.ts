@@ -280,8 +280,24 @@ it('validates the HTTP client, expected headers and idempotent close, rejecting 
     expect((await close({ ...first, authorization: 'Bearer web' })).statusCode).toBe(403);
     expect((await close(first)).statusCode).toBe(409);
     const current = { ...first, 'x-context-version': '2' };
+    const prepare = (h: Record<string, string>) =>
+      app.inject({
+        method: 'POST',
+        url: '/me/wechat-subscriptions/prepare',
+        headers: h,
+        payload: {},
+      });
+    expect((await prepare({ cookie })).statusCode).toBe(401);
+    expect((await prepare(headers)).statusCode).toBe(409);
+    expect((await prepare(first)).statusCode).toBe(409);
+    const offer = await prepare(current);
+    expect(offer.statusCode).toBe(200);
+    expect(offer.json().data.items).toEqual([]);
+    expect(offer.headers['x-session-ref']).toBe(profile.session_ref);
+    expect(offer.headers['x-context-version']).toBe('2');
     for (let n = 0; n < 2; n++)
       expect((await close(current)).json().data).toEqual({ closed: true });
+    expect((await prepare(current)).statusCode).toBe(409);
     expect((await put(current)).statusCode).toBe(409);
     expect((await app.inject({ url, headers })).statusCode).toBe(409);
   } finally {

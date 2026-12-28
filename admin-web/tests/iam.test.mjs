@@ -264,3 +264,16 @@ test('切企后重读已关闭的来源会话时退出重载循环，业务请�
 	watchIdentity(win, base).reload(conflictTarget('/v1/bff/session', 'SESSION_CHANGED'))
 	assert.equal(win.location.replace.mock.calls[0].arguments[0], base + 'login?error=sso')
 })
+
+test('门店档案不再接受旧的微信场景字段', () => {
+	const store = {
+		id: uid(7),
+		region_id: uid(8),
+		name: '一店',
+		store_code: 'S1',
+		status: 'ACTIVE',
+		lifecycle_stage: 'REGULAR',
+	}
+	assert.equal(parseProfile({ ...profile, stores: [store] }).stores.length, 1)
+	assert.throws(() => parseProfile({ ...profile, stores: [{ ...store, subscription_scenes: [] }] }))
+})

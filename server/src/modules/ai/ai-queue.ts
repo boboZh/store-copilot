@@ -155,6 +155,7 @@ export function createAiConsumer(config: ConfigService, handler: Handler) {
   const logger = new Logger('AiWorker');
   const worker = new Worker<unknown, void>(queueName, (job) => consume(job, handler), {
     ...options(config),
+    concurrency: Number(config.get('AI_WORKER_CONCURRENCY', 3)),
     lockDuration: 30_000,
     lockRenewTime: 15_000,
     stalledInterval: 30_000,

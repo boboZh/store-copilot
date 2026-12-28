@@ -1,3 +1,4 @@
+import { settleDuringWrite, subscriptions } from './subscription-fixture';
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException } from '@nestjs/common';
 import { tasks } from './action-fixture';
@@ -34,6 +35,8 @@ afterAll(async () => {
 const note = { content_text: '完成核对' };
 it('requires own evidence, duplicate click commits once, same person must submit then review without reminders', async () => {
   const f = await tasks(http, rights);
+  const wx = subscriptions(http, f.actor);
+  const prepared = await wx.prepare();
   const original = key(f.tenantId);
   const row = await f.add({ evidenceImageUrls: [original] });
   const url = '/' + row.id;
@@ -45,6 +48,9 @@ it('requires own evidence, duplicate click commits once, same person must submit
   images.set(after, row.id);
   const results = await Promise.all([submit([after]), submit([after])]);
   expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+  expect(
+    (await wx.post('result', wx.receipt(prepared, ['reject', 'accept', 'ban']))).statusCode,
+  ).toBe(200);
   expect((await f.call(url)).json().data).toMatchObject({
     status: 'IN_PROGRESS_OR_VERIFY',
     allowed_operations: ['action.rectify.review'],
@@ -146,4 +152,71 @@ it('write-only direct completion returns only its committed ID without task data
   const result = await f.call('/' + row.id + '/complete', { ...note, image_urls: [] });
   expect(result.json().data).toEqual({ committed: true, receipt_only: true, ids: [row.id] });
   expect((await f.call('/' + row.id)).statusCode).toBe(403);
+});
+
+it('commits a verification once if the reviewer consent settles during the write', async () => {
+  const f = await tasks(http, [...rights, 'notification.read']);
+  await f.hold(f.selected, [f.west], f.other.membershipId);
+  const row = await f.add({
+    reviewerMembershipId: f.other.membershipId,
+    reviewerAccountId: f.other.accountId,
+  });
+  const photo = key(f.tenantId);
+  images.set(photo, row.id);
+  const origin = await settleDuringWrite(
+    http,
+    f.actor,
+    f.other.membershipId,
+    'VERIFY_PENDING',
+    () => f.call('/' + row.id + '/submit-verify', { ...note, image_urls: [photo] }),
+  );
+  expect(await raw.actionItemLog.count({ where: { actionItemId: row.id } })).toBe(1);
+  const events = await raw.notificationLog.findMany({
+    where: { tenantId: f.tenantId, bizId: row.id },
+  });
+  expect(events).toHaveLength(2);
+  expect(events.find((e) => e.channel === 'WECHAT_SUBSCRIBE')).toMatchObject(origin);
+});
+
+it('reuses the original event when consent settles during a same-day resubmission', async () => {
+  const f = await tasks(http, [...rights, 'notification.read']);
+  await f.hold(f.selected, [f.west], f.other.membershipId);
+  const row = await f.add({
+    reviewerMembershipId: f.other.membershipId,
+    reviewerAccountId: f.other.accountId,
+  });
+  const photo = key(f.tenantId);
+  images.set(photo, row.id);
+  const submit = () => f.call('/' + row.id + '/submit-verify', { ...note, image_urls: [photo] });
+  const where = { tenantId: f.tenantId, bizId: row.id, scene: 'VERIFY_PENDING' as const };
+  let eventId: string | undefined;
+  const origin = await settleDuringWrite(
+    http,
+    f.actor,
+    f.other.membershipId,
+    'VERIFY_PENDING',
+    submit,
+    async (reviewer) => {
+      expect((await submit()).statusCode).toBe(200);
+      const event = await raw.notificationLog.findFirstOrThrow({
+        where: { ...where, channel: 'WECHAT_SUBSCRIBE' },
+      });
+      eventId = event.id;
+      expect(event).toMatchObject({
+        deliverySource: 'REAL',
+        bindingId: null,
+        sendStatus: 'PENDING',
+      });
+      const rejected = await http.call(reviewer, 'POST', '/actions/' + row.id + '/reject', note);
+      expect(rejected.statusCode).toBe(200);
+    },
+  );
+  expect(await raw.actionItemLog.count({ where: { actionItemId: row.id } })).toBe(3);
+  const events = await raw.notificationLog.findMany({ where });
+  expect(events).toHaveLength(2);
+  expect(events.find((e) => e.channel === 'WECHAT_SUBSCRIBE')).toMatchObject({
+    ...origin,
+    id: eventId,
+    sendStatus: 'PENDING',
+  });
 });

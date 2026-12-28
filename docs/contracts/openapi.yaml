@@ -8,10 +8,10 @@ x-voice-stream:
   headers: [Authorization, X-Session-Ref, X-Context-Version, X-Store-Id, X-Workstream, X-Operation]
   description: A 对应 memo.create，B 对应 inspection.create。行动计划口述使用 A 和 action.plan.progress 或 action.plan.review，另必传 X-Resource-Id。每次连接、音频批次和结束时核验。原录音不落库。
 x-notification-policy:
-  timing: 每日北京时间 09:00（含）至 09:30（不含）扫描。仅食安红线派给非本人的在职店长允许全天即时微信。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
+  timing: 每日北京时间 09:00（含）至 09:30（不含）扫描。仅食安红线派单给有权执行且非创建者、非复核人的当前执行人可全天即时微信。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
   rate: 同一小程序 AppID 下全部租户及 Worker 副本共享微信发送上限。默认每秒 5 条，服务端环境变量 WECHAT_SEND_QPS 仅允许 1～20 的整数。食安红线优先，超出速率排队，不丢弃，不增加后台配置页。
   recipients: 临期、当日复盘或截止、超期站内提醒发给当前有权执行人和复核人，同人合并。微信按实际投递的北京时间自然日去重，失效事件不补发。
-  channels: 店长收食安红线派单和超期，督导收整改待验收和超期。其他场景仅站内。待验收、打回不提醒本人。拒收 43101 静默记录，微信失败不影响站内及业务。
+  channels: 红线派单核执行人，整改待验收核复核人，超期核实际执行或复核人。微信按原单权限、本人意愿和绑定复验。其他场景仅站内。待验收、打回不提醒本人。拒收 43101 静默记录，微信失败不影响站内及业务。
 x-bff:
   base: /api/v1/bff
   description: 同源浏览器会话，JSON 成功响应使用业务包装。禁止返回 AT、RT 或 ID Token。
@@ -91,6 +91,74 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/getMeResponse'}
         '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/wechat-subscriptions/prepare:
+    post:
+      operationId: prepareWechatSubscription
+      description: 仅 WECHAT_MINI 本人，原会话及上下文。点击前按登记小程序和环境预取三类可用模板，与业务单据无关。空数组跳过申请。
+      security: [{Bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubscriptionPrepare'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/SubscriptionPrepareData'}
+        '400': {$ref: '#/components/responses/Failure'}
+        '401': {$ref: '#/components/responses/Failure'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '404': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/AuthStateUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/wechat-subscriptions/result:
+    post:
+      operationId: resultWechatSubscription
+      description: 仅 WECHAT_MINI 本人，原会话及上下文。提交全部模板结果。相同回执幂等，过期或摘要冲突返回 CONFIRMATION_STALE。记录成功不代表获准投递。
+      security: [{Bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubscriptionResult'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/SubscriptionResultData'}
+        '400': {$ref: '#/components/responses/Failure'}
+        '401': {$ref: '#/components/responses/Failure'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '404': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/AuthStateUnavailable'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/me/close-context:
     post:
@@ -3769,6 +3837,53 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    SubscriptionPrepare:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+    SubscriptionPrepareData:
+      type: object
+      additionalProperties: false
+      required: [request_id, expires_at, items]
+      properties:
+        request_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+        expires_at: {type: string, format: date-time}
+        items:
+          type: array
+          uniqueItems: true
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [scene, template_id]
+            properties:
+              scene: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
+              template_id: {type: string, pattern: '\S'}
+    SubscriptionResult:
+      type: object
+      additionalProperties: false
+      required: [request_id, items]
+      properties:
+        request_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+        items:
+          description: 原申请中的每个模板恰好一项，服务端核对模板集合并按模板去重校验。
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [template_id, result]
+            properties:
+              template_id: {type: string, pattern: '\S'}
+              result: {type: string, enum: [accept, reject, ban, unknown]}
+    SubscriptionResultData:
+      type: object
+      additionalProperties: false
+      required: [recorded]
+      properties:
+        recorded: {type: boolean, enum: [true]}
     TaskPreview:
       type: object
       additionalProperties: false
@@ -3779,12 +3894,8 @@ components:
         summary:
           type: object
           additionalProperties: false
-          required: [items, subscription_scenes]
+          required: [items]
           properties:
-            subscription_scenes:
-              type: array
-              uniqueItems: true
-              items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
             items:
               type: array
               minItems: 1
@@ -4612,10 +4723,6 @@ components:
           description: 仅本人当前角色具备 loss.alert.read 时按可用门店返回。达到报损阈值为 true，其余门店及管理列表省略。
         lifecycle_stage:
           $ref: '#/components/schemas/StoreLifecycleStage'
-        subscription_scenes:
-          type: array
-          uniqueItems: true
-          items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
         status:
           $ref: '#/components/schemas/Active'
       required:
@@ -4625,7 +4732,6 @@ components:
         - region_id
         - lifecycle_stage
         - status
-        - subscription_scenes
     Rule:
       type: object
       additionalProperties: false
@@ -5338,10 +5444,6 @@ components:
             type: string
             minLength: 1
         allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
-        subscription_scenes:
-          type: array
-          uniqueItems: true
-          items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
         canDefer:
           type: boolean
           readOnly: true
@@ -5420,7 +5522,6 @@ components:
         - deadline_at
         - evidence_image_urls
         - allowed_operations
-        - subscription_scenes
         - canDefer
         - canPromoteToSop
         - hitHighFrequency

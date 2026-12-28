@@ -88,7 +88,7 @@ async function events(
     store: { findMany: async () => [{ region: { path: '/west/' } }] },
     memberGrant: {
       findMany: async (q: { where: { role: { AND: unknown[] } } }) =>
-        eligible || JSON.stringify(q.where.role.AND).includes('notification.read')
+        eligible || !JSON.stringify(q.where.role.AND).includes('notification.read')
           ? [
               {
                 membershipId: recipient,
@@ -101,6 +101,7 @@ async function events(
   } as unknown as Models;
   await requestContext.runForTenant(a, () =>
     dispatchEvent(tx, {
+      status: 'TODO',
       actionType: 'COMPLIANCE_FIX',
       createdAt: new Date(),
       storeId: a,
@@ -112,15 +113,16 @@ async function events(
   );
   return create.mock.calls.map(([arg]) => arg.data);
 }
-it.each(['staff', 'part-time', 'other'])(
-  'keeps %s redlines in app without receive qualification',
-  async (id) => {
-    expect(await events(id, false)).toEqual([
-      expect.objectContaining({ membershipId: id, channel: 'IN_APP', sendStatus: 'SENT' }),
-    ]);
-  },
-);
-it('uses receive qualification instead of a manager label for redline events', async () => {
+it.each(['staff', 'part-time', 'other'])('allows %s dispatch without in-app access', async (id) => {
+  expect(await events(id, false)).toEqual([
+    expect.objectContaining({
+      membershipId: id,
+      channel: 'WECHAT_SUBSCRIBE',
+      sendStatus: 'PENDING',
+    }),
+  ]);
+});
+it('uses actual duty instead of a manager label for redline events', async () => {
   expect(await events(a, true)).toEqual([
     expect.objectContaining({ channel: 'IN_APP' }),
     expect.objectContaining({ channel: 'WECHAT_SUBSCRIBE', sendStatus: 'PENDING' }),
@@ -163,6 +165,7 @@ it('checks assignees once per store, duty and channel but dispatches per action'
     memberGrant: { findMany: grants },
   } as unknown as Models;
   const base = {
+    status: 'TODO',
     actionType: 'COMPLIANCE_FIX',
     createdAt: new Date(),
     storeId: 'west',
@@ -197,11 +200,11 @@ it('checks assignees once per store, duty and channel but dispatches per action'
     [a],
     [a],
   ]);
-  const rectify = ['action.read', 'action.rectify.execute', 'wechat.dispatch.receive'];
-  const suggestion = ['action.read', 'sop.task.receive', 'wechat.dispatch.receive'];
+  const rectify = ['action.read', 'action.rectify.execute'];
+  const suggestion = ['action.read', 'sop.task.receive'];
   expect(grants.mock.calls.map(([query]) => query.where.role.AND)).toEqual(
     [rectify, suggestion, rectify]
-      .flatMap((ops) => [['notification.read', ...ops.slice(0, -1)], ops])
+      .flatMap((ops) => [['notification.read', ...ops], ops])
       .map((ops) =>
         ops.map((permissionCode) => ({ rolePermissions: { some: { permissionCode } } })),
       ),

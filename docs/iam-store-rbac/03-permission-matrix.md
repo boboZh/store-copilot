@@ -9,11 +9,11 @@ M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store �
 - 业务前置条件固定，不能用配置取消。写入含多个字段、职责或资源须满足所有适用行，列表与详情复用同一可见性条件。提交、选人、查看、发送互不替代。查询一个业务操作的候选或预览须有该操作的权限，不能直接向它传门店或人员扩大范围。
 - 路径省略 `/api/v1`。+ 表示新增，部分旧路径将更换正文或响应，详见 [接口设计](07-api-design.md)。依据列的文件相对 [server/src/modules](../../server/src/modules)，省略 .ts，同一行第二个源码名沿用前一个目录，*.spec 见 [server/test](../../server/test)。简写 C 指历史契约版本，Q 指裁决段落，SC、R 指工作项和需求。管理列统一以 R2、SC-03/08 为赋值依据，五个业务角色均不预置后台授权。业务列按有效门店绑定和现行流程可实际取得的职责还原，详见文末。
 
-**入库规则。** clients 中 Web 记 WEB，小程序记 WECHAT_MINI，后端资格记 SERVER。下表的“Web 选人”是后台触发的后端接任资格，只记 SERVER，不给候选人 Web 操作或入口。微信接收资格记 WECHAT_MINI 和 SERVER。范围列是实际校验要求。对应 02 的 scope_kind，T 记 TENANT，D 记 DELEGATED，R 和 R/T 记 REGION（顶级创建特殊检查），S+R 及带 M 的记 RESOURCE。纯 S 中，门店管理、memo.create、memo.handover.assign、inspection.create、inspection.target.eligible 和 loss.alert.read 记 STORE，其余需解引用具体对象的操作记 RESOURCE，列表在同样范围内查询。delegation.update 的 configurable=false，其他操作可配置，专属流程边界仍固定。
+**入库规则。** clients 中 Web 记 WEB，小程序记 WECHAT_MINI，后端资格记 SERVER。下表的“Web 选人”是后台触发的后端接任资格，只记 SERVER，不给候选人 Web 操作或入口。微信订阅和微信投递均不新增独立权限。范围列是实际校验要求。对应 02 的 scope_kind，T 记 TENANT，D 记 DELEGATED，R 和 R/T 记 REGION（顶级创建特殊检查），S+R 及带 M 的记 RESOURCE。纯 S 中，门店管理、memo.create、memo.handover.assign、inspection.create、inspection.target.eligible 和 loss.alert.read 记 STORE，其余需解引用具体对象的操作记 RESOURCE，列表在同样范围内查询。delegation.update 的 configurable=false，其他操作可配置，专属流程边界仍固定。
 
 ## 种子表
 
-共 87 项，按表头角色顺序分别配置 38、17、17、26、43、26 项。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
+WX-03 目标共 84 项，按表头角色顺序分别配置 38、17、17、24、41、26 项，共 163 条内置关联。下方原版三项微信接收资格仅供升级核对，随目录迁移移出种子来源。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
 
 ### 组织与区域
 
@@ -189,14 +189,6 @@ M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store �
 | `notification.read` | 查看站内消息与未读数 | AI与提醒 | 小程序 | S/M | 本人接收，按场景、职责、原业务可见性过滤 | — | ✓ | ✓ | ✓ | ✓ | ✓ | `GET /notifications` | notifications/notifications.controller、SC-13 |
 | `notification.mark` | 标为已读 | AI与提醒 | 小程序 | S/M | 仅自己可见消息，重复操作幂等 | — | ✓ | ✓ | ✓ | ✓ | ✓ | `POST /notifications/{id}/read` | notifications/notifications.controller |
 
-### 微信接收资格
-
-| 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `wechat.dispatch.receive` | 食安红线派单 | 微信接收资格 | 小程序、服务端 | S/M | 实际执行人且非本人派单，任务仍待处理，已订阅 | — | — | — | ✓ | — | — | `FOOD_SAFETY_DISPATCH` | notifications/dispatch、delivery、C0.1.20 |
-| `wechat.verify.receive` | 整改待验收 | 微信接收资格 | 小程序、服务端 | S | 实际复核人，最新提交非本人，待验收且已订阅 | — | — | — | — | ✓ | — | `VERIFY_PENDING` | notifications/verification-event、delivery、C0.1.20 |
-| `wechat.overdue.receive` | 超期提醒 | 微信接收资格 | 小程序、服务端 | S/M | 已超期未闭环，本人执行或复核，已订阅 | — | — | — | ✓ | ✓ | — | `OVERDUE_ALERT` | notifications/daily、delivery、C0.1.20 |
-
 ## 不单列权限的入口
 
 下表中的填报字典、首页、语音、附件等不是隐式放行点。写入不等于可读详情，写后只读回有权字段或 07 S1 最小回执。每个具体请求仍须通过身份、产品资格、会话及下表所列条件。依赖型入口不产生独立授权，不可绕过主体操作。对应 [业务流程](06-business-flow-design.md) F1–F9。
@@ -212,7 +204,7 @@ M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store �
 | 语音、AI、离线 | `WS /voice/stream`、重连、队列创建与恢复、首次解析和回写按 memo.create 或 inspection.create，计划语音按 action.plan.progress 或 action.plan.review，重试须原操作与对应 retry | voice/voice-gateway、ai/ai-context、miniapp/src/pages/todo/ProgressEditor.vue。禁止只凭任意门店开通 |
 | 图片上传和引用 | `POST /files/presign`、实际绑定均验目标门店、操作和提交者。记事/巡查创建、记事转单、下一轮计划、整改及筹备提交、允许传图的完成操作分别复用对应写权 | files/files.service、actions/verification、memos/memo-actions。巡查卡片仅能选本单现场图 |
 | 附件、缩略图、日志图、导出读回 | `GET /files/{ref}` 按原资源：本人记事、本人负责巡查或有凭证的接手、参与任务、全部来源可导出建议。下载重验同一范围 | files/files.service、actions/action-reader、sop/export。不能用对象键作为授权 |
-| 通知生成、订阅申请和投递 | 站内依实际职责和原单可见权，交班指定接收、食安客诉管理卡、报损预警各走对应资格。微信另验三类 receive、用户意愿和时段。事件条件见 F9 | notifications/、miniapp/src/api/subscription.ts。M8-S06 模拟，WX-04 接入直发 |
+| 通知生成、订阅申请和投递 | 站内依实际职责和原单可见权，交班指定接收、食安客诉管理卡、报损预警各走对应资格。全员统一申请三模板，申请不依赖任务。微信投递限三类事件，核对同一有效角色的职责权限、原单可见性、全部来源门店、意愿、绑定与时段，独立于站内读权。见 F9 | notifications/、miniapp/src/api/subscription.ts。M8-S06 模拟，WX-04 接入直发 |
 | 标签分页、报损和 SOP 汇总 | 标签按业务可见记录裁剪，巡查计数复用读取条件。报损与高频各自按门店范围验权，授权外数据不能进入分母、分组或红点 | server/src/infra/prisma/prisma.service.ts、sop/frequency。当前没有通用全店报表导出接口 |
 
 ## 赋值取舍和实施校验
@@ -220,5 +212,13 @@ M0 冻结设计稿，尚未创建权限或变更线上行为。这里是 Store �
 1. A 轨 `StoreAccessService.requireStore('A')` 与 `memos.service` 原来允许五类有效门店人员提交，含执行总监和有管辖的督导。作者转单限三类卡。交班可见和确认只保留原三类，所有人可在提交时指定合格接收人，指定并不开放交班卡。兼职与店员原能力相同，保留两个定义。管理类记事与报损统计分开。
 2. 任务执行资格按原巡查候选和单条转派四类，复核资格由原可实际获得职责的路径反推。店长曾可在记事转单时自留复核，故保留整改和筹备复核，未凭通用验收函数放开兼职与店员的复核候选。督导可复核全部类型。执行总监原可接任复核、处理接手巡查和下一轮计划，但无执行资格。R4–R6 取代仅店长或首位督导作为记事默认人，统一同类型资格。转派和批量交接的限制分别保留。通过和打回共享同一复核权，分别校验提交状态、内容和写日志，不能由提交权推导。
 3. `inspection.received.read` 和 `action.received.transfer` 是附接任证明的窄权限。编辑、剔除、确认都必须先满足对应巡查读取条件。若自定义角色只有窄权限，角色重命名、获得编辑权限或曾经提交均不能替代接任证明。
-4. 依据不足的候选能力不进入种子：历史计划的备忘卡编辑与剔除未形成有效路由，执行总监全局看板、月度履职报表和外部系统写入在未来版本范围，不能凭此赋权。巡查直接产生的单店 SOP 可由总监接任复核职责，旧池的评审入口仅管辖督导具备，保留该差异，未给总监增加池可见权或导出权。处置见 F7。OQ-11 已确定后台直发，预置接收资格不能代替用户同意。
+4. 依据不足的候选能力不进入种子：历史计划的备忘卡编辑与剔除未形成有效路由，执行总监全局看板、月度履职报表和外部系统写入在未来版本范围，不能凭此赋权。巡查直接产生的单店 SOP 可由总监接任复核职责，旧池的评审入口仅管辖督导具备，保留该差异，未给总监增加池可见权或导出权。处置见 F7。OQ-11 已确定后台直发，不设独立微信接收权限，业务资格不能代替用户同意。
 5. 目录种子按每行编码、范围、适用端、用途与角色向量逐项快照比对。对每行构造同权限异名副本、同名无权角色、跨店及状态不符四种样本。对必需组合只去掉其中一项，断言拒绝或隐藏相应字段。HTTP 覆盖以 [OpenAPI](../contracts/openapi.yaml) 原 70 个操作逐项登记，再追加上述非 OpenAPI 路由及目标新增端点，核对所有 Controller、直接 Fastify 与 Worker 路径，禁止从前端按钮反推服务端授权。
+
+### 微信接收资格（仅限版本 1 升级对照，WX-03 取消）
+
+| 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `wechat.dispatch.receive` | 食安红线派单 | 微信接收资格 | 小程序、服务端 | S/M | 实际执行人且非本人派单，任务仍待处理，已订阅 | — | — | — | ✓ | — | — | `FOOD_SAFETY_DISPATCH` | notifications/dispatch、delivery、C0.1.20 |
+| `wechat.verify.receive` | 整改待验收 | 微信接收资格 | 小程序、服务端 | S | 实际复核人，最新提交非本人，待验收且已订阅 | — | — | — | — | ✓ | — | `VERIFY_PENDING` | notifications/verification-event、delivery、C0.1.20 |
+| `wechat.overdue.receive` | 超期提醒 | 微信接收资格 | 小程序、服务端 | S/M | 已超期未闭环，本人执行或复核，已订阅 | — | — | — | ✓ | ✓ | — | `OVERDUE_ALERT` | notifications/daily、delivery、C0.1.20 |

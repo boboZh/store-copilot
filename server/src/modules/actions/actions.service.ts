@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { capabilities, open } from './action-access';
 import { denied } from '../permissions/authorization-errors';
 import { currentPermissions } from '../permissions/candidate-source';
@@ -12,6 +13,7 @@ import { verificationEvent } from './verification-event';
 @Injectable()
 export class ActionsService {
   constructor(
+    private readonly config: ConfigService,
     private readonly db: PrismaService,
     private readonly work: ReportWork,
     private readonly files: Evidence,
@@ -79,7 +81,7 @@ export class ActionsService {
           row.actionType === 'COMPLIANCE_FIX' &&
           (input.type === 'SUBMIT_VERIFY' || input.type === 'REJECT')
         )
-          await verificationEvent(tx, row, input.type, log.createdAt);
+          await verificationEvent(tx, row, input.type, log.createdAt, this.config);
       },
     );
     return project([id], () => this.reader.detail(id));

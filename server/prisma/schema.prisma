@@ -573,12 +573,26 @@ model NotificationLog {
   sentAt       DateTime? @map("sent_at") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  deliverySource     String?   @map("delivery_source")
+  clientId           String?   @map("client_id")
+  appId              String?   @map("app_id")
+  templateId         String?   @map("template_id")
+  templateVersion    String?   @map("template_version")
+  preferenceSequence BigInt?   @map("preference_sequence")
+  bindingId          String?   @map("binding_id") @db.Uuid
+  attemptId          String?   @unique @map("attempt_id") @db.Uuid
+  attemptSequence    BigInt?   @map("attempt_sequence")
+  transientRetries   Int       @default(0) @map("transient_retries")
+  tokenRetries       Int       @default(0) @map("token_retries")
+  nextAttemptAt      DateTime? @map("next_attempt_at") @db.Timestamptz(3)
+
   recipient BusinessProfile @relation("NotificationLogRecipient", fields: [tenantId, membershipId, accountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
   @@unique([tenantId, membershipId, channel, scene, bizId, bizDate])
   @@index([tenantId, channel, sendStatus, createdAt])
   @@index([tenantId, membershipId, channel, isRead, createdAt])
+  @@index([tenantId, channel, sendStatus, nextAttemptAt, id], map: "notification_due")
   @@map("notification_logs")
 }
 
@@ -631,31 +645,33 @@ model BusinessProfile {
   lastAdminVersion      BigInt    @default(1) @map("last_admin_version")
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant                        TenantAuthz            @relation("BusinessProfileTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
-  invitationReceipts            InvitationReceipt[]    @relation("InvitationReceiptProfile")
-  memberGrants                  MemberGrant[]          @relation("MemberGrantProfile")
-  roleSessions                  RoleSession[]          @relation("RoleSessionProfile")
-  departure                     Departure?             @relation("DepartureProfile")
-  assigneeDefaults              StoreDefault[]         @relation("StoreDefaultAssignee")
-  reviewerDefaults              StoreDefault[]         @relation("StoreDefaultReviewer")
-  startedDepartures             Departure[]            @relation("DepartureStartedByProfile")
-  completedDepartures           Departure[]            @relation("DepartureCompletedByProfile")
-  operatorSystemAuditLogs       SystemAuditLog[]       @relation("SystemAuditLogOperator")
-  creatorVoiceMemos             VoiceMemo[]            @relation("VoiceMemoCreator")
-  handoverTargetVoiceMemos      VoiceMemo[]            @relation("VoiceMemoHandoverTarget")
-  handoverAckedByMemoCards      MemoCard[]             @relation("MemoCardHandoverAckedBy")
-  supervisorInspectionSessions  InspectionSession[]    @relation("InspectionSessionSupervisor")
-  submittedByInspectionSessions InspectionSession[]    @relation("InspectionSessionSubmittedBy")
-  assigneeInspectionCards       InspectionCard[]       @relation("InspectionCardAssignee")
-  creatorActionItems            ActionItem[]           @relation("ActionItemCreator")
-  assigneeActionItems           ActionItem[]           @relation("ActionItemAssignee")
-  reviewerActionItems           ActionItem[]           @relation("ActionItemReviewer")
-  operatorActionItemLogs        ActionItemLog[]        @relation("ActionItemLogOperator")
-  receivedNotificationLogs      NotificationLog[]      @relation("NotificationLogRecipient")
-  receivedInspectionCardTargets InspectionCardTarget[] @relation("InspectionCardTargetRecipient")
-  aiActorVoiceMemos             VoiceMemo[]            @relation("VoiceMemoAiActor")
-  aiActorInspectionSessions     InspectionSession[]    @relation("InspectionSessionAiActor")
-  targetAuditLogs               SystemAuditLog[]       @relation("SystemAuditLogTarget")
+  tenant                        TenantAuthz                    @relation("BusinessProfileTenant", fields: [tenantId], references: [tenantId], onDelete: Restrict, onUpdate: Restrict)
+  invitationReceipts            InvitationReceipt[]            @relation("InvitationReceiptProfile")
+  memberGrants                  MemberGrant[]                  @relation("MemberGrantProfile")
+  roleSessions                  RoleSession[]                  @relation("RoleSessionProfile")
+  departure                     Departure?                     @relation("DepartureProfile")
+  assigneeDefaults              StoreDefault[]                 @relation("StoreDefaultAssignee")
+  reviewerDefaults              StoreDefault[]                 @relation("StoreDefaultReviewer")
+  startedDepartures             Departure[]                    @relation("DepartureStartedByProfile")
+  completedDepartures           Departure[]                    @relation("DepartureCompletedByProfile")
+  operatorSystemAuditLogs       SystemAuditLog[]               @relation("SystemAuditLogOperator")
+  creatorVoiceMemos             VoiceMemo[]                    @relation("VoiceMemoCreator")
+  handoverTargetVoiceMemos      VoiceMemo[]                    @relation("VoiceMemoHandoverTarget")
+  handoverAckedByMemoCards      MemoCard[]                     @relation("MemoCardHandoverAckedBy")
+  supervisorInspectionSessions  InspectionSession[]            @relation("InspectionSessionSupervisor")
+  submittedByInspectionSessions InspectionSession[]            @relation("InspectionSessionSubmittedBy")
+  assigneeInspectionCards       InspectionCard[]               @relation("InspectionCardAssignee")
+  creatorActionItems            ActionItem[]                   @relation("ActionItemCreator")
+  assigneeActionItems           ActionItem[]                   @relation("ActionItemAssignee")
+  reviewerActionItems           ActionItem[]                   @relation("ActionItemReviewer")
+  operatorActionItemLogs        ActionItemLog[]                @relation("ActionItemLogOperator")
+  subscriptionReceipts          WechatSubscriptionReceipt[]
+  subscriptionPreferences       WechatSubscriptionPreference[]
+  receivedNotificationLogs      NotificationLog[]              @relation("NotificationLogRecipient")
+  receivedInspectionCardTargets InspectionCardTarget[]         @relation("InspectionCardTargetRecipient")
+  aiActorVoiceMemos             VoiceMemo[]                    @relation("VoiceMemoAiActor")
+  aiActorInspectionSessions     InspectionSession[]            @relation("InspectionSessionAiActor")
+  targetAuditLogs               SystemAuditLog[]               @relation("SystemAuditLogTarget")
 
   @@id([tenantId, membershipId])
   @@unique([tenantId, membershipId, accountId])
@@ -880,4 +896,48 @@ model Departure {
   @@unique([tenantId, membershipId])
   @@index([tenantId, status, startedAt])
   @@map("departures")
+}
+
+model WechatSubscriptionReceipt {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.VarChar(64)
+  membershipId   String    @map("membership_id") @db.Uuid
+  clientId       String    @map("client_id")
+  appId          String    @map("app_id")
+  requestId      String    @map("request_id") @db.Uuid
+  sequence       BigInt
+  sessionRef     String?   @map("session_ref") @db.Char(64)
+  contextVersion BigInt    @map("context_version")
+  subjectHash    String    @map("subject_hash") @db.Char(64)
+  scene          Scene
+  templateId     String    @map("template_id")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  resultHash     String?   @map("result_hash") @db.Char(64)
+  status         String    @default("PREPARED")
+  nextCheckAt    DateTime? @map("next_check_at") @db.Timestamptz(3)
+  checkCount     Int       @default(0) @map("check_count")
+
+  profile BusinessProfile @relation(fields: [tenantId, membershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, membershipId, requestId, templateId], map: "subscription_request_template")
+  @@index([tenantId, status, nextCheckAt, id], map: "subscription_checks")
+  @@index([tenantId, expiresAt, id], map: "subscription_expiry")
+  @@map("wechat_subscription_receipts")
+}
+
+model WechatSubscriptionPreference {
+  tenantId     String  @map("tenant_id") @db.VarChar(64)
+  membershipId String  @map("membership_id") @db.Uuid
+  clientId     String  @map("client_id")
+  appId        String  @map("app_id")
+  scene        Scene
+  templateId   String  @map("template_id")
+  sequence     BigInt
+  bindingId    String? @map("binding_id") @db.Uuid
+  status       String
+
+  profile BusinessProfile @relation(fields: [tenantId, membershipId], references: [tenantId, membershipId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([tenantId, membershipId, clientId, appId, scene, templateId])
+  @@map("wechat_subscription_preferences")
 }

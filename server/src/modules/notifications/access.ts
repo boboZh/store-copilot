@@ -97,16 +97,11 @@ export async function eligible<T extends Event>(
   const requirements: Requirement[] = [];
   function add(e: Event, stores: string[], ops: readonly Operation[], memo: string | null = null) {
     if (channel === 'WECHAT_SUBSCRIBE') {
-      const receive =
-        e.scene === 'FOOD_SAFETY_DISPATCH'
-          ? 'wechat.dispatch.receive'
-          : e.scene === 'VERIFY_PENDING'
-            ? 'wechat.verify.receive'
-            : e.scene === 'OVERDUE_ALERT'
-              ? 'wechat.overdue.receive'
-              : null;
-      if (!receive || e.bizType !== 'ACTION_ITEM') return;
-      ops = [receive, ...ops];
+      if (
+        e.bizType !== 'ACTION_ITEM' ||
+        !['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT'].includes(e.scene)
+      )
+        return;
     } else ops = ['notification.read', ...ops];
     requirements.push({ stores, ops, event: e, memo });
   }

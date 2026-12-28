@@ -83,7 +83,7 @@ function setup() {
     const methods =
       kind === 'memos'
         ? 'classify, manual, converting, choices'
-        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError, choose, choices, assigneeLabel, preview, blocked';
+        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError, choose, choices, assigneeLabel, preview, blocked, subscription';
     const page = load(
       'pages/' + kind + '/detail.vue',
       'retry, review, finishReview, reload, row, error, busy, stale, ready, ' + methods,

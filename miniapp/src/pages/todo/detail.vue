@@ -83,7 +83,6 @@
         v-if="canVerify"
         :key="row.id + row.status + (latestReview?.id || '')"
         :prep="isPrep"
-        :scenes="row.subscription_scenes ?? []"
         :store-id="row.store_id"
         :task-id="row.id"
         :submitting="row.status === 'TODO'"

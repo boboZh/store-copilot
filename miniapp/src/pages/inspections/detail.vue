@@ -200,11 +200,7 @@
               {{ item.reviewer.name }} · {{ beijing(item.deadline_at) || '无期限' }}</text
             >
           </view>
-          <SubscribeHint
-            ref="subscription"
-            operation="inspection.confirm"
-            :scenes="preview.summary.subscription_scenes ?? []"
-          />
+          <SubscribeHint ref="subscription" operation="inspection.confirm" />
           <button class="btn" :disabled="busy" @tap="preview = undefined">取消确认</button>
         </view>
         <button
@@ -701,7 +697,13 @@ function confirm() {
       reviewer_membership_id: choices.value[c.id].reviewer.id,
     }));
   const request = optionsRequest;
-  if (preview.value && !busy.value && preview.value.expires_at * 1000 > Date.now())
+  if (
+    decisions.length &&
+    current() &&
+    preview.value &&
+    !busy.value &&
+    preview.value.expires_at * 1000 > Date.now()
+  )
     subscription.value?.request();
   return run(async () => {
     try {

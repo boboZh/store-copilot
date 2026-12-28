@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { ActionItem } from '@prisma/client';
 import { z } from 'zod';
@@ -15,6 +16,7 @@ type Input = z.output<typeof confirmation>;
 @Injectable()
 export class InspectionConfirmation {
   constructor(
+    private readonly config: ConfigService,
     private readonly db: PrismaService,
     private readonly access: InspectionAccess,
     private readonly confirmations: Confirmations,
@@ -129,7 +131,7 @@ export class InspectionConfirmation {
         });
         await insertActionTags(this.db, actionTags);
         const actions = [...created.values()];
-        await dispatchEvents(tx, actions);
+        await dispatchEvents(tx, actions, this.config);
         for (const card of cards) {
           // Use the task's verified identity at dispatch. Later transfers only change the task.
           const action = created.get(card.id);
