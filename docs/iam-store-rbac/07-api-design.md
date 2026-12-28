@@ -43,15 +43,17 @@ M0 冻结稿，目标业务契约建议 0.2.0。仅设计，现行 [0.1.21](../c
 
 `Scope` 为 `{kind:'TENANT'}`、`{kind:'REGION',region_id:U}` 或 `{kind:'STORE',store_id:U}`。`Role` 为 `{id:U,name:S,kind:ADMIN/PRESET/CUSTOM,status:ACTIVE/DISABLED,revision:N}`。`Delegation` 为 `{assignable_role_ids:U[],manageable_role_ids:U[],grantable_permissions:S[]}`。`Grant` 为 `{id:U,membership_id:U,name:S,role_id:U,use_scopes:Scope[],assign_scopes:Scope[],revision:N}`。role_id 使用租户内 ID。受限查看只投影可见信息，跨范围的完整授权不得截断后提交。写入对应委派集合或分配边界仅当前管理员可做。
 
+**2026-12-27 确认的只读补充。** 以下仅 GET 返回，字段必给，无可选项返回空数组。权限目录中的可授予集合用于角色权限增删。授权页顶层是当前选择可新授的角色 ID 与可分配组织边界，行内 assign_scopes 仍是目标授权自己的分配范围。角色行仅可列 role.copy、role.update、role.disable、role.permissions.update、role.delete、delegation.update，授权行仅可列 grant.update、grant.revoke。逐行给出当前可进入的动作，具体输入另验。例如同样只显示 A 店时，完整可改行可给 `["grant.update","grant.revoke"]`，跨界裁剪行必须给 `[]`。不返回隐藏范围、数量、受限原因或他人的委派明细。沿用原读取权限、S1 上下文和写响应，写 DTO 禁止回传这些提示字段。
+
 | 方法和路径 | 请求与响应 | 服务要求 |
 |---|---|---|
-| GET /permissions | 无参数 → `items[{code,name,module,clients:S[],scope_kind,configurable:B}]` | 只返回固定目录及可配置标志，不可修改 |
-| GET /roles，GET /roles/{id} | 列表可按 status、kind 筛选；详情为 Role 加 permissions:S[]、delegation:Delegation 或 null | 受托者能看到内置业务模板、获准管理或分配的定义，委派配置细节限有权人。成员明细走 grants |
+| GET /permissions | 无参数 → `grantable_permissions:S[]` 和 `items[{code,name,module,clients:S[],scope_kind,configurable:B}]` | 固定目录、可配置标志及当前可授予子集，只读 |
+| GET /roles，GET /roles/{id} | 列表可按 status、kind 筛选，每项为 Role 加 allowed_operations:S[]。详情在列表项上加 permissions:S[]、delegation:Delegation 或 null | 受托者能看到内置业务模板、获准管理或分配的定义，委派配置细节限有权人。成员明细走 grants |
 | POST /roles，POST /roles/{id}/copy | `{name:S,permissions:S[]}`，复制时另带来源 If-Match 且全量等于来源权限；返回 Role | 创建 ACTIVE 自定义角色，拒绝管理员、越权集合或复制委派。后续可管与可分配由管理员维护 |
 | PATCH /roles/{id}，DELETE /roles/{id} | PATCH 传 name?、status? 至少一项，返回 Role；DELETE 无体返回 `{id:U}` | 逐字段校验动作与 If-Match，按 04 第 3 节拒绝有阻塞引用的删除，不把受托删除本身所需的唯一 MANAGE 边当阻塞 |
 | PUT /roles/{id}/permissions，PUT /roles/{id}/delegation | 前者 `{permissions:S[]}`，后者 Delegation，返回新 Role | 整集替换，锁内查差异及完整影响，递增同一角色 revision |
 | GET /members | keyword?（姓名、整号、末四位）、cursor?、limit? → 页内 `{membership_id:U,name:S}` | 服务端保存核验的账号映射，客户端不能以账号授权 |
-| GET /grants | membership_id?、role_id?、store_id?、region_id? 与分页 → Grant 页 | 仅当前有效授权，关联人员与组织查询共用，历史从审计取 |
+| GET /grants | membership_id?、role_id?、store_id?、region_id? 与分页 → 页附 assignable_role_ids:U[]、assign_scopes:Scope[]，每项为 Grant 加 allowed_operations:S[] | 仅当前有效授权，关联人员与组织查询共用，历史从审计取 |
 | POST /grants，PUT /grants/{id} | POST 传 membership_id、role_id、use_scopes、assign_scopes?；PUT 只传 use_scopes 与 assign_scopes?，返回 Grant | USE 非空，ASSIGN 未给时新建为空、更新保持。受托人不得提交 ASSIGN。复验有效个人、授权范围、角色、版本与旧值 |
 | DELETE /grants/{id} | 无体，返回 `{id:U}` | 锁内撤回，保留责任和审计，失效上下文。不能撤 IAM 身份 |
 | 原 /regions、/stores 与各自子路径 | 沿用 0.1.21 字段与方法，照旧独立 status 和 region 子路径 | 按矩阵各动作与范围过滤。普通 PATCH 仍只处理普通字段，区域不移树，启停和调区使范围失效 |

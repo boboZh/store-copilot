@@ -1,3 +1,5 @@
+import { parse, decodeCursor, encodeCursor, memberQuery } from '../organization/inputs';
+export { parse } from '../organization/inputs';
 import { createHash } from 'node:crypto';
 import {
   internalRequest,
@@ -14,51 +16,6 @@ import { unconfirmed } from '../permissions/authorization-errors';
 import type { VerifiedMember } from '../permissions/eligibility';
 
 const text = z.string().trim().min(1);
-export function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new BadRequestException('参数无效或含未允许的字段');
-  return result.data;
-}
-
-const query = z
-  .object({
-    cursor: z
-      .string()
-      .min(1)
-      .max(2048)
-      .regex(/^[\w-]+$/)
-      .optional(),
-    limit: z
-      .string()
-      .regex(/^[1-9]\d*$/)
-      .transform(Number)
-      .pipe(z.number().int().max(100))
-      .default('20'),
-  })
-  .strict();
-const memberQuery = query.extend({ keyword: text.optional() });
-
-function encodeCursor(resource: string, value: unknown) {
-  return Buffer.from(JSON.stringify([requestContext.requireTenant(), resource, value])).toString(
-    'base64url',
-  );
-}
-
-function decodeCursor(resource: string, cursor: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString());
-    if (
-      Array.isArray(parsed) &&
-      parsed[0] === requestContext.requireTenant() &&
-      parsed[1] === resource
-    )
-      return parsed[2];
-  } catch {
-    /* Invalid cursor. */
-  }
-  throw new BadRequestException('分页游标无效');
-}
-
 const member = z.object({
   membership_id: uuid,
   account_id: uuid,
@@ -166,7 +123,10 @@ export class MemberDirectory {
     throw internalFailure(result, search);
   }
 
-  async search(input: unknown) {
+  async search(
+    input: unknown,
+    remember?: (members: { membership_id: string; account_id: string }[]) => Promise<void>,
+  ) {
     const { keyword: raw, limit, cursor } = parse(memberQuery, input);
     const compact = raw?.replace(/\s+/g, '');
     const numeric = compact && /^\+?\d+$/.test(compact);
@@ -210,9 +170,14 @@ export class MemberDirectory {
         throw unavailable();
       ({ items, total } = result.data);
     }
+    if (new Set(items.map((row) => row.membership_id)).size !== items.length) throw unavailable();
+    await remember?.(items.map(({ membership_id, account_id }) => ({ membership_id, account_id })));
     return {
       items: items.map((item) => ({ membership_id: item.membership_id, name: item.display_name })),
-      next_cursor: page * limit < total ? encodeCursor(resource, page + 1) : null,
+      next_cursor:
+        page * limit < total && requestContext.hasSubject()
+          ? encodeCursor(resource, page + 1)
+          : null,
     };
   }
 

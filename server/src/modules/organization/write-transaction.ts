@@ -1,3 +1,4 @@
+import type { ScopePlan } from '../../infra/prisma/store-scope';
 import { beginManagementAudit } from './management-audit';
 import { createHash } from 'node:crypto';
 import {
@@ -58,9 +59,12 @@ const exclusive = new Set<Operation>([
 type ProtectedTarget = { op: Operation; target: Target; resolve?: ResourceResolver };
 export type WriteCommand = ProtectedTarget & {
   relatedMembershipIds?: readonly string[];
+  // Run any remote target checks before opening the transaction, but keep
+  // permission failures inside the same denial audit boundary.
+  prepare?: () => Promise<void>;
   ifMatch?: string;
-  // For tenant-wide delegation and departure commands, target identifies
-  // the tenant; the role or departure is resolved separately under that lock.
+  // For tenant-wide commands, target identifies
+  // the tenant; the role, departure or dictionary resource is resolved separately under that lock.
   tenantResourceId?: string;
   loadRevision?: (tx: Models, checked: CheckedResource) => Promise<bigint>;
   idempotencyKey?: string;
@@ -155,7 +159,7 @@ export class ProtectedTransactions {
   ) {}
 
   // Guard checks admission only. Resource reads and writes must check again in their own snapshot.
-  async checkEntry(op: Operation, method: string, id?: string) {
+  async checkEntry(op: Operation, method: string, id?: string, membershipId?: string) {
     const actor = requestContext.requireSubject();
     try {
       await this.db.$transaction((tx) => this.auth.scope(tx, actor, op), {
@@ -163,9 +167,17 @@ export class ProtectedTransactions {
       });
     } catch (error) {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
-        await this.recordDenial(error, actor, op, id);
+        await this.recordDenial(error, actor, op, id, membershipId);
       throw error;
     }
+  }
+
+  // Collection predicates apply the same plan before pagination.
+  readScope<T>(op: Operation, work: (tx: Models, plan: ScopePlan) => Promise<T>) {
+    const actor = requestContext.requireSubject();
+    return this.db.$transaction(async (tx) => work(tx, await this.auth.scope(tx, actor, op)), {
+      isolationLevel: 'RepeatableRead',
+    });
   }
 
   read<T>(
@@ -182,7 +194,13 @@ export class ProtectedTransactions {
     );
   }
 
-  private async recordDenial(error: unknown, actor: Subject, op: Operation, id?: string) {
+  private async recordDenial(
+    error: unknown,
+    actor: Subject,
+    op: Operation,
+    id?: string,
+    membershipId?: string,
+  ) {
     if (
       !(error instanceof HttpException) ||
       error.getStatus() !== 403 ||
@@ -191,13 +209,28 @@ export class ProtectedTransactions {
       return;
     // This transaction starts only after rollback. No raw DTO, exception text or key is copied.
     await this.db.$transaction(async (tx) => {
+      // A rejected first grant may precede local profile creation. Only link a
+      // known tenant profile, but retain the requested UUID for investigation.
+      const requested =
+        op === 'grant.create' && membershipId && uuid.test(membershipId) ? membershipId : null;
+      const target = requested
+        ? await tx.businessProfile.findFirst({
+            where: { membershipId: requested },
+            select: { membershipId: true },
+          })
+        : null;
       await tx.systemAuditLog.create({
         data: {
           ...(await operator(tx, actor)),
           action: op,
           resourceType: op.split('.')[0].toUpperCase(),
-          resourceId: id && uuid.test(id) ? id : null,
-          metadata: { result: 'DENIED', reason: denialReason(error) },
+          resourceId: typeof id === 'string' && uuid.test(id) ? id : null,
+          targetMembershipId: target?.membershipId,
+          metadata: {
+            result: 'DENIED',
+            reason: denialReason(error),
+            ...(requested && { requested_membership_id: requested }),
+          },
         },
       });
     });
@@ -218,6 +251,7 @@ export class ProtectedTransactions {
         throw new BadRequestException('缺少有效的幂等请求信息');
       if (compareRevision.has(op) && (!ifMatch || !/^"[0-9]+"$/.test(ifMatch)))
         throw new BadRequestException('需要带引号的 If-Match 版本');
+      await command.prepare?.();
       const hash = keyed.has(op) ? fingerprint(command, actor) : null;
       return await this.db.$transaction(
         async (tx) => {
@@ -246,7 +280,10 @@ export class ProtectedTransactions {
             if (revision === undefined || revision !== BigInt(ifMatch!.slice(1, -1)))
               changed('REVISION_CONFLICT');
           }
-          const resourceId = tenantResource ? command.tenantResourceId : checked.id;
+          const resourceId =
+            tenantResource || op === 'tag.update' || op === 'tag.status' || op === 'keyword.promote'
+              ? command.tenantResourceId
+              : checked.id;
           if (!resourceId || (tenantResource && !uuid.test(resourceId)))
             throw new BadRequestException('需要有效的管理目标');
           const management = await beginManagementAudit(tx, op, resourceId);
@@ -304,8 +341,8 @@ export class ProtectedTransactions {
         if (isTransactionConflict(error)) changed('REVISION_CONFLICT');
         if (error.code === 'P2003') throw new ConflictException('数据仍被引用或关联已变更');
       }
-      const deniedId = tenantResource ? command.tenantResourceId : target.id;
-      await this.recordDenial(error, actor, op, deniedId);
+      const deniedId = command.tenantResourceId ?? target.id;
+      await this.recordDenial(error, actor, op, deniedId, command.relatedMembershipIds?.[0]);
       throw error;
     }
   }

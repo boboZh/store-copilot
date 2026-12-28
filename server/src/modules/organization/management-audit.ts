@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { Models } from '../../infra/prisma/prisma.service';
 import type { Operation } from '../permissions/catalog';
@@ -13,14 +14,57 @@ type RecordState = {
 // profile data, or credentials as a substitute for a committed resource snapshot.
 async function readState(tx: Models, op: Operation, id: string): Promise<RecordState> {
   const where = { id };
+  if (op === 'rule.update') {
+    const values = await tx.tenantRule.findFirstOrThrow({
+      where,
+      select: {
+        lossDays: true,
+        lossCount: true,
+        sopDays: true,
+        sopCount: true,
+        sopStores: true,
+        tagLimit: true,
+      },
+    });
+    return { values, affectedMembers: 0 };
+  }
+  if (op === 'keyword.promote') {
+    const values = await tx.tagFreeKeyword.findFirstOrThrow({
+      where,
+      select: { id: true, categoryId: true, status: true, promotedTagId: true },
+    });
+    return { values, affectedMembers: 0 };
+  }
+  if (op.startsWith('tag.')) {
+    const { promptHint, ...item } = await tx.tagItem.findFirstOrThrow({
+      where,
+      select: {
+        categoryId: true,
+        name: true,
+        status: true,
+        sortOrder: true,
+        countsAsLoss: true,
+        promptHint: true,
+      },
+    });
+    return {
+      values: {
+        ...item,
+        promptDigest:
+          promptHint === null ? null : createHash('sha256').update(promptHint).digest('hex'),
+      },
+      affectedMembers: 0,
+    };
+  }
   if (op.startsWith('grant.')) {
-    const { revision, grantScopes, ...grant } = await tx.memberGrant.findFirstOrThrow({
+    const { revision, grantScopes, profile, ...grant } = await tx.memberGrant.findFirstOrThrow({
       where,
       select: {
         membershipId: true,
         roleId: true,
         status: true,
         revision: true,
+        profile: { select: { lastMembershipVersion: true, lastAdminVersion: true } },
         grantScopes: {
           select: { purpose: true, kind: true, regionId: true, storeId: true },
           orderBy: [{ purpose: 'asc' }, { kind: 'asc' }, { regionId: 'asc' }, { storeId: 'asc' }],
@@ -28,7 +72,13 @@ async function readState(tx: Models, op: Operation, id: string): Promise<RecordS
       },
     });
     return {
-      values: { ...grant, revision: revision.toString(), scopes: grantScopes },
+      values: {
+        ...grant,
+        revision: revision.toString(),
+        scopes: grantScopes,
+        membershipVersion: profile.lastMembershipVersion.toString(),
+        adminVersion: profile.lastAdminVersion.toString(),
+      },
       membershipId: grant.membershipId,
       affectedMembers: 1,
     };
@@ -120,6 +170,7 @@ async function readState(tx: Models, op: Operation, id: string): Promise<RecordS
 }
 
 const creates = new Set<Operation>([
+  'tag.create',
   'region.create',
   'store.create',
   'role.create',
@@ -131,10 +182,28 @@ const creates = new Set<Operation>([
 // Capture the old ranges before revocation deletes them. For creation the request
 // target is the parent or copy source, so only the result identifies the new row.
 export async function beginManagementAudit(tx: Models, op: Operation, targetId: string) {
-  if (!/^(region|store|grant|role|delegation|departure)\./.test(op)) return;
+  if (!/^(region|store|grant|role|delegation|departure|tag|keyword|rule)\./.test(op)) return;
+  if (op === 'rule.update') {
+    const rule = await tx.tenantRule.findUniqueOrThrow({
+      where: { tenantId: targetId },
+      select: { id: true },
+    });
+    targetId = rule.id;
+  }
   const creating = creates.has(op);
   const before = creating ? null : await readState(tx, op, targetId);
   const finish = async (resultId: string) => {
+    if (op === 'keyword.promote') {
+      const after = await readState(tx, op, targetId);
+      if (after.values.promotedTagId !== resultId) throw new Error('转正后的标签与审计目标不一致');
+      const tag = await readState(tx, 'tag.create', resultId);
+      return {
+        before: before!.values,
+        after: { ...after.values, createdTag: tag.values },
+        affectedMembers: 0,
+        membershipId: undefined,
+      };
+    }
     if (!creating && resultId !== targetId) throw new Error('管理审计目标不一致');
     const after = op === 'region.delete' ? null : await readState(tx, op, resultId);
     return {

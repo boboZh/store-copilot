@@ -1,0 +1,31 @@
+.access-page {
+	background: #fff;
+	border: 1px solid #e5ece9;
+	border-radius: 12px;
+	--el-color-primary: #096d5d;
+}
+main {
+	min-height: 0;
+	overflow: auto;
+	flex: 1;
+}
+.tools {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 16px 0;
+	flex-wrap: wrap;
+}
+.tools .el-input {
+	max-width: 320px;
+}
+.el-alert {
+	margin-bottom: 12px;
+}
+.el-table {
+	--el-table-header-bg-color: #f3f8f6;
+	--el-table-header-text-color: #3d5951;
+}
+:deep(.el-table__cell) {
+	padding: 13px 0;
+}

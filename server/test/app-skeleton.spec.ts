@@ -114,13 +114,28 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
     await app.close();
   });
 
-  it.each(['/stores', '/actions', '/voice/stream', '/health/unregistered'])(
-    'keeps unconverted entry %s closed',
+  it.each(['/stores', '/regions', '/roles', '/grants', '/tags', '/free-keywords', '/rules'])(
+    'requires a verified management identity for %s',
     async (path) => {
-      const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
-      expect(response.statusCode).toBe(404);
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1' + path,
+        headers: { authorization: 'Bearer' },
+      });
+      expect(response.statusCode).toBe(401);
     },
   );
+
+  it.each([
+    '/user-store-roles',
+    '/supervisor-scopes',
+    '/actions',
+    '/voice/stream',
+    '/health/unregistered',
+  ])('keeps unconverted entry %s closed', async (path) => {
+    const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
+    expect(response.statusCode).toBe(404);
+  });
 
   it('checks Origin and session-bound CSRF before logout', async () => {
     const origin = 'https://admin.example.test';

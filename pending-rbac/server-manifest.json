@@ -791,7 +791,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/organization/organization-admin.ts"
     ],
-    "restore": "M5-S02"
+    "restored": "M5-S02"
   },
   {
     "path": "server/src/modules/members/members.service.ts",
@@ -803,7 +803,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/organization/write-transaction.ts"
     ],
-    "restore": "M5-S02"
+    "restored": "M5-S02"
   },
   {
     "path": "server/src/modules/memos/memo-actions.ts",
@@ -1000,7 +1000,7 @@
     "imports": [
       "server/src/common/context/request-context.ts"
     ],
-    "restore": "M5-S02"
+    "restored": "M5-S02"
   },
   {
     "path": "server/src/modules/organization/organization-admin.ts",
@@ -1027,7 +1027,7 @@
       "server/src/modules/organization/organization-admin.ts",
       "server/src/modules/organization/organization.service.ts"
     ],
-    "restore": "M5-S03"
+    "restored": "M5-S03"
   },
   {
     "path": "server/src/modules/organization/organization.service.ts",
@@ -1038,7 +1038,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/organization/write-transaction.ts"
     ],
-    "restore": "M5-S03"
+    "restored": "M5-S03"
   },
   {
     "path": "server/src/modules/organization/write-transaction.ts",
@@ -1183,7 +1183,7 @@
       "server/src/modules/permissions/store-access.service.ts",
       "server/src/modules/tags/tag-policy.ts"
     ],
-    "restore": "M5-S06"
+    "restored": "M5-S06"
   },
   {
     "path": "server/src/modules/tags/tag-history.ts",
@@ -1206,7 +1206,7 @@
       "server/src/modules/tags/tag-history.ts",
       "server/src/modules/tags/tags.service.ts"
     ],
-    "restore": "M5-S06"
+    "restored": "M5-S06"
   },
   {
     "path": "server/src/modules/tags/tags.controller.ts",
@@ -1216,7 +1216,7 @@
       "server/src/modules/tags/tag-admin.ts",
       "server/src/modules/tags/tags.service.ts"
     ],
-    "restore": "M5-S06"
+    "restored": "M5-S06"
   },
   {
     "path": "server/src/modules/tags/tags.service.ts",
@@ -1227,7 +1227,7 @@
       "server/src/infra/redis/redis.service.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M5-S06"
+    "restored": "M5-S06"
   },
   {
     "path": "server/src/modules/tenant-rules/rules.ts",
@@ -1238,7 +1238,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/tags/tag-admin.ts"
     ],
-    "restore": "M5-S06"
+    "restored": "M5-S06"
   },
   {
     "path": "server/src/modules/transfers/transfer-admin.ts",
@@ -1432,7 +1432,7 @@
       "store access snapshot reads direct memberships and included stores together without Redis",
       "store access snapshot reuses an existing transaction and bypasses both cache operations"
     ],
-    "restore": "M5-S02"
+    "restored": "M5-S02"
   },
   {
     "path": "server/test/ai-batch.spec.ts",
@@ -1994,7 +1994,7 @@
       "organization profile and explicit actions strips stale fields even on a complete store form",
       "organization profile and explicit actions dedicated actions only allow their own field"
     ],
-    "restore": "M5-S03"
+    "restored": "M5-S03"
   },
   {
     "path": "server/test/redis-socket.spec.ts",

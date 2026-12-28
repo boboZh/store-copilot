@@ -20,7 +20,7 @@ x-bff:
     POST /switch-tenant: 接收 tenant_id，成功后轮换会话 Cookie。
     POST /logout: 空请求，返回 revoked、portal_logout_url，清本站 Cookie。
 x-admin-cookie-identity:
-  description: 管理端组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
+  description: 管理端角色、组织、人员、交接、标签与规则使用 Cookie 时两个请求头均必填，仅用于核对会话。BFF 会话接口和 Bearer 调用除外。冲突时整页重载，禁止重发。
   requiredHeaders: [X-Expected-Tenant-Id, X-Expected-User-Id]
   cookieWrites:
     description: 另须校验同源 Origin 与当前 BFF 会话绑定的 CSRF 令牌，含切租户和退出。Bearer 调用不使用此机制。
@@ -116,11 +116,329 @@ paths:
                           closed: {type: boolean, enum: [true]}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/permissions:
+    get:
+      operationId: getPermissions
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/PermissionCatalog'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/roles:
+    get:
+      operationId: getRoles
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - name: kind
+        schema:
+          type: string
+          enum: [ADMIN, PRESET, CUSTOM]
+        in: query
+      - name: status
+        schema:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        in: query
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/RoleView'}
+                      uniqueItems: true
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createRole
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRole'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/ManagedRole'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/roles/{id}:
+    get:
+      operationId: getRole
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/RoleDetail'}
+        default: {$ref: '#/components/responses/Failure'}
+    patch:
+      operationId: updateRole
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      description: 名称与启停分别检查操作权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateRole'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/ManagedRole'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: deleteRole
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ManagementId'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/roles/{id}/copy:
+    post:
+      operationId: copyRole
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagementKey'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      description: 权限与来源完整一致，不复制成员、范围或委派。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRole'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/ManagedRole'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/roles/{id}/permissions:
+    put:
+      operationId: setRolePermissions
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RolePermissions'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/ManagedRole'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/roles/{id}/delegation:
+    put:
+      operationId: setRoleDelegation
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      description: 仅当前产品管理员可整集更新。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Delegation'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ManagedRole'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/regions:
     get:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: getRegions
       summary: 区域列表
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: cursor
           schema:
@@ -135,7 +453,10 @@ paths:
             default: 20
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -145,9 +466,13 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
     post:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: postRegions
       summary: 新增区域
       description: 创建时指定上级区域，顶级区域传 null。服务端生成路径，创建后上级与路径不可变。同级重名自动追加序号，响应 name 为实际名称。
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -176,7 +501,10 @@ paths:
                 - status
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -187,10 +515,13 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/regions/{id}:
     patch:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: patchRegionsId
       summary: 更新区域名称或同级排序
       description: 忽略 status。改名与同级区域重名时自动追加序号，响应 name 为实际名称。不支持移动区域或子树。提交 parent_id 或 path 时返回 400，即使与原值相同也拒绝整次更新。
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -218,7 +549,10 @@ paths:
                 - required: [sort_order]
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -230,9 +564,12 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
     delete:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: deleteRegionsId
       summary: 删除空区域
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -242,7 +579,10 @@ paths:
             format: uuid
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -253,9 +593,12 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/stores:
     get:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: getStores
       summary: 门店列表
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: cursor
           schema:
@@ -270,7 +613,10 @@ paths:
             default: 20
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -280,8 +626,12 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
     post:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: postStores
       summary: 新增门店
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -312,7 +662,10 @@ paths:
                 - status
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -323,10 +676,13 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/stores/{id}:
     patch:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: patchStoresId
       summary: 更新门店资料
       description: 全量表单中的 id、status、region_id 将被忽略。其他可编辑字段按提交内容覆盖。
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -359,7 +715,10 @@ paths:
                 - required: [lifecycle_stage]
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -370,9 +729,12 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/regions/{id}/status:
     patch:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: patchRegionsIdStatus
       summary: 启停区域
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -389,7 +751,10 @@ paths:
                 status: {$ref: '#/components/schemas/Active'}
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -402,9 +767,12 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/stores/{id}/status:
     patch:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: patchStoresIdStatus
       summary: 启停门店
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -421,7 +789,10 @@ paths:
                 status: {$ref: '#/components/schemas/Active'}
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -434,9 +805,12 @@ paths:
           $ref: '#/components/responses/Failure'
   /api/v1/stores/{id}/region:
     patch:
+      security: [{Bearer: []}, {SessionCookie: []}]
       operationId: patchStoresIdRegion
       summary: 调整门店所属区域
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -453,7 +827,10 @@ paths:
                 region_id: {type: string, format: uuid}
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           content:
             application/json:
               schema:
@@ -464,229 +841,197 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
-  /api/v1/user-store-roles:
-    get:
-      operationId: getUserStoreRoles
-      summary: 成员绑定列表
-      parameters:
-        - in: query
-          name: cursor
-          schema:
-            type: string
-            minLength: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/getUserStoreRolesResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
-    post:
-      operationId: postUserStoreRoles
-      summary: 新增成员绑定
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                user_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                store_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                role_code:
-                  $ref: '#/components/schemas/Role'
-                status:
-                  $ref: '#/components/schemas/Active'
-              required:
-                - user_id
-                - store_id
-                - role_code
-                - status
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/postUserStoreRolesResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/user-store-roles/{id}:
-    patch:
-      operationId: patchUserStoreRolesId
-      summary: 仅启停已有成员绑定
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [status]
-              properties:
-                status:
-                  $ref: '#/components/schemas/Active'
-              minProperties: 1
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/patchUserStoreRolesIdResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/supervisor-scopes:
-    get:
-      operationId: getSupervisorScopes
-      summary: 督导范围列表
-      parameters:
-        - in: query
-          name: cursor
-          schema:
-            type: string
-            minLength: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/getSupervisorScopesResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
-    post:
-      operationId: postSupervisorScopes
-      summary: 新增督导范围
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                user_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-                scope_type:
-                  $ref: '#/components/schemas/Scope'
-                scope_id:
-                  type: string
-                  minLength: 1
-                  format: uuid
-              required:
-                - user_id
-                - scope_type
-                - scope_id
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/postSupervisorScopesResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/supervisor-scopes/{id}:
-    delete:
-      operationId: deleteSupervisorScopesId
-      summary: 解除管辖
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            format: uuid
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deleteSupervisorScopesIdResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
   /api/v1/members:
     get:
       operationId: getMembers
-      summary: 搜索底座成员
-      description: 仅有效账号和在职成员，姓名按称呼或展示名检索，数字限末四位或完整 11 位手机号，允许空格和 +86。
+      security:
+      - Bearer: []
+      - SessionCookie: []
       parameters:
-        - in: query
-          name: keyword
-          schema:
-            type: string
-            minLength: 1
-        - in: query
-          name: cursor
-          schema:
-            type: string
-            minLength: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - name: keyword
+        schema: {type: string, minLength: 1, pattern: \S}
+        in: query
+      - name: cursor
+        schema: {type: string, minLength: 1, pattern: \S}
+        in: query
+      - name: limit
+        schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        in: query
+      description: 仅当前企业的有效个人成员，按姓名、完整手机号或末四位查询。
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/getMembersResponse'
-        '503':
-          $ref: '#/components/responses/AuthStateUnavailable'
-        default:
-          $ref: '#/components/responses/Failure'
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MemberPage'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/grants:
+    get:
+      operationId: getGrants
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - name: membership_id
+        schema: {$ref: '#/components/schemas/ManagedUuid'}
+        in: query
+      - name: role_id
+        schema: {$ref: '#/components/schemas/ManagedUuid'}
+        in: query
+      - name: store_id
+        schema: {$ref: '#/components/schemas/ManagedUuid'}
+        in: query
+      - name: region_id
+        schema: {$ref: '#/components/schemas/ManagedUuid'}
+        in: query
+      - name: cursor
+        schema: {type: string, minLength: 1, pattern: \S}
+        in: query
+      - name: limit
+        schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        in: query
+      description: 仅当前未撤销授权，按本角色可见范围裁剪，写入时校验原有全部范围。
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/GrantPage'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createGrant
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementKey'}
+      description: 非空使用范围，只有当前产品管理员可填写分配边界。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateGrant'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/Grant'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/grants/{id}:
+    put:
+      operationId: updateGrant
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      description: 省略分配边界保持原值，禁止更换成员或角色。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateGrant'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/Grant'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: revokeGrant
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      description: 撤回本地授权，保留任务与审计。
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ManagementId'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/transfers:
     get:
       operationId: previewTransfers
@@ -786,14 +1131,26 @@ paths:
     get:
       operationId: getTags
       summary: 租户标签树，包含停用项
+      security:
+        - Bearer: []
+        - SessionCookie: []
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: workstream
           schema:
             $ref: '#/components/schemas/Stream'
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -806,6 +1163,12 @@ paths:
     post:
       operationId: postTagItems
       summary: 新增标签
+      security:
+        - Bearer: []
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -841,7 +1204,14 @@ paths:
                 - status
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -854,7 +1224,12 @@ paths:
     patch:
       operationId: patchTagItemsId
       summary: 更新或启停标签，禁止禁用兜底项
+      security:
+        - Bearer: []
+        - SessionCookie: []
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -888,7 +1263,14 @@ paths:
               minProperties: 1
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -901,7 +1283,12 @@ paths:
     get:
       operationId: getFreeKeywords
       summary: 高频自由词
+      security:
+        - Bearer: []
+        - SessionCookie: []
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: category_id
           schema:
@@ -922,7 +1309,14 @@ paths:
             default: 20
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -935,7 +1329,12 @@ paths:
     post:
       operationId: postFreeKeywordsIdPromote
       summary: 同类转正
+      security:
+        - Bearer: []
+        - SessionCookie: []
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -970,7 +1369,14 @@ paths:
                 - status
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -983,9 +1389,22 @@ paths:
     get:
       operationId: getRules
       summary: 预警阈值
+      security:
+        - Bearer: []
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -997,6 +1416,12 @@ paths:
     put:
       operationId: putRules
       summary: 更新阈值
+      security:
+        - Bearer: []
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1005,7 +1430,14 @@ paths:
               $ref: '#/components/schemas/Rule'
       responses:
         '200':
-          description: 成功
+          description: 成功，no-store
+          headers:
+            X-Session-Ref:
+              required: true
+              schema: {type: string}
+            X-Context-Version:
+              required: true
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -2672,6 +3104,21 @@ paths:
           $ref: '#/components/responses/Failure'
 components:
   parameters:
+    ManagedId:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ManagedUuid'}
+    ManagementKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {$ref: '#/components/schemas/ManagedUuid'}
+    ManagementRevision:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: string, pattern: '^"[0-9]+"$'}
     SessionRef:
       name: X-Session-Ref
       in: header
@@ -2692,6 +3139,307 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    Scope:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [kind]
+        properties:
+          kind:
+            type: string
+            enum: [TENANT]
+      - type: object
+        additionalProperties: false
+        required: [kind, region_id]
+        properties:
+          kind:
+            type: string
+            enum: [REGION]
+          region_id: {$ref: '#/components/schemas/ManagedUuid'}
+      - type: object
+        additionalProperties: false
+        required: [kind, store_id]
+        properties:
+          kind:
+            type: string
+            enum: [STORE]
+          store_id: {$ref: '#/components/schemas/ManagedUuid'}
+    Grant:
+      type: object
+      additionalProperties: false
+      required: [id, role_id, membership_id, name, revision, use_scopes, assign_scopes]
+      properties:
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+        role_id: {$ref: '#/components/schemas/ManagedUuid'}
+        membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: \S}
+        revision: {type: string, pattern: '^[0-9]+$'}
+        use_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+          minItems: 1
+        assign_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+    GrantView:
+      type: object
+      additionalProperties: false
+      required: [id, role_id, membership_id, name, revision, use_scopes, assign_scopes, allowed_operations]
+      properties:
+        allowed_operations:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [grant.update, grant.revoke]}
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+        role_id: {$ref: '#/components/schemas/ManagedUuid'}
+        membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: \S}
+        revision: {type: string, pattern: '^[0-9]+$'}
+        use_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+          minItems: 1
+        assign_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+    CreateGrant:
+      type: object
+      additionalProperties: false
+      required: [membership_id, role_id, use_scopes]
+      properties:
+        membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        role_id: {$ref: '#/components/schemas/ManagedUuid'}
+        use_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+          minItems: 1
+        assign_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+    UpdateGrant:
+      type: object
+      additionalProperties: false
+      required: [use_scopes]
+      properties:
+        use_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+          minItems: 1
+        assign_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/Scope'}
+          uniqueItems: true
+    GrantPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor, assignable_role_ids, assign_scopes]
+      properties:
+        assignable_role_ids:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ManagedUuid'}
+        assign_scopes:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Scope'}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/GrantView'}
+          uniqueItems: true
+        next_cursor: {type: string, minLength: 1, pattern: \S, nullable: true}
+    MemberPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [membership_id, name]
+            properties:
+              membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+              name: {type: string, minLength: 1, pattern: \S}
+          uniqueItems: true
+        next_cursor: {type: string, minLength: 1, pattern: \S, nullable: true}
+    ManagedUuid: {type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+    ManagementId:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+    CommittedReceipt:
+      type: object
+      additionalProperties: false
+      required: [receipt_only, ids, committed]
+      properties:
+        receipt_only:
+          type: boolean
+          enum: [true]
+        ids:
+          type: array
+          items: {$ref: '#/components/schemas/ManagedUuid'}
+          uniqueItems: true
+          minItems: 1
+        committed:
+          type: boolean
+          enum: [true]
+    ManagedRole:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, status, revision]
+      properties:
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: \S}
+        kind:
+          type: string
+          enum: [ADMIN, PRESET, CUSTOM]
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        revision: {type: string, pattern: '^[0-9]+$'}
+    RoleView:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, status, revision, allowed_operations]
+      properties:
+        allowed_operations:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [role.copy, role.update, role.disable, role.permissions.update, role.delete, delegation.update]}
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: \S}
+        kind:
+          type: string
+          enum: [ADMIN, PRESET, CUSTOM]
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        revision: {type: string, pattern: '^[0-9]+$'}
+    PermissionCatalog:
+      type: object
+      additionalProperties: false
+      required: [items, grantable_permissions]
+      properties:
+        grantable_permissions:
+          type: array
+          uniqueItems: true
+          items: {type: string, minLength: 1}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, module, clients, scope_kind, configurable]
+            properties:
+              code: {type: string, minLength: 1, pattern: \S}
+              name: {type: string, minLength: 1, pattern: \S}
+              module: {type: string, minLength: 1, pattern: \S}
+              clients:
+                type: array
+                items:
+                  type: string
+                  enum: [WEB, WECHAT_MINI, SERVER]
+                uniqueItems: true
+              scope_kind:
+                type: string
+                enum: [SELF, TENANT, REGION, STORE, RESOURCE, DELEGATED]
+              configurable: {type: boolean}
+          uniqueItems: true
+    Delegation:
+      type: object
+      additionalProperties: false
+      required: [assignable_role_ids, manageable_role_ids, grantable_permissions]
+      properties:
+        assignable_role_ids:
+          type: array
+          items: {$ref: '#/components/schemas/ManagedUuid'}
+          uniqueItems: true
+        manageable_role_ids:
+          type: array
+          items: {$ref: '#/components/schemas/ManagedUuid'}
+          uniqueItems: true
+        grantable_permissions:
+          type: array
+          items: {type: string, minLength: 1, pattern: \S}
+          uniqueItems: true
+    RoleDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, status, revision, permissions, delegation, allowed_operations]
+      properties:
+        allowed_operations:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [role.copy, role.update, role.disable, role.permissions.update, role.delete, delegation.update]}
+        id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: \S}
+        kind:
+          type: string
+          enum: [ADMIN, PRESET, CUSTOM]
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        revision: {type: string, pattern: '^[0-9]+$'}
+        permissions:
+          type: array
+          items: {type: string, minLength: 1, pattern: \S}
+          uniqueItems: true
+        delegation:
+          type: object
+          additionalProperties: false
+          required: [assignable_role_ids, manageable_role_ids, grantable_permissions]
+          properties:
+            assignable_role_ids:
+              type: array
+              items: {$ref: '#/components/schemas/ManagedUuid'}
+              uniqueItems: true
+            manageable_role_ids:
+              type: array
+              items: {$ref: '#/components/schemas/ManagedUuid'}
+              uniqueItems: true
+            grantable_permissions:
+              type: array
+              items: {type: string, minLength: 1, pattern: \S}
+              uniqueItems: true
+          nullable: true
+    CreateRole:
+      type: object
+      additionalProperties: false
+      required: [name, permissions]
+      properties:
+        name: {type: string, minLength: 1, pattern: \S}
+        permissions:
+          type: array
+          items: {type: string, minLength: 1, pattern: \S}
+          uniqueItems: true
+    UpdateRole:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, pattern: \S}
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+      minProperties: 1
+    RolePermissions:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          items: {type: string, minLength: 1, pattern: \S}
+          uniqueItems: true
     RiskLevel:
       type: string
       enum:
@@ -2713,14 +3461,6 @@ components:
         - ACTION_PLAN
         - SOP_SUGGESTION
         - NEW_STORE_PREP
-    Role:
-      type: string
-      enum:
-        - PART_TIME
-        - STAFF
-        - MANAGER
-        - SUPERVISOR
-        - DIRECTOR
     StoreLifecycleStage:
       type: string
       enum:
@@ -2784,11 +3524,6 @@ components:
       enum:
         - ACTIVE
         - DISABLED
-    Scope:
-      type: string
-      enum:
-        - REGION
-        - STORE
     Source:
       type: string
       enum:
@@ -2984,59 +3719,6 @@ components:
         - lifecycle_stage
         - status
         - subscription_scenes
-    RoleBinding:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          minLength: 1
-          format: uuid
-        user_id:
-          type: string
-          minLength: 1
-          format: uuid
-        store_id:
-          type: string
-          minLength: 1
-          format: uuid
-        role_code:
-          $ref: '#/components/schemas/Role'
-        status:
-          $ref: '#/components/schemas/Active'
-        user_name_snapshot:
-          type: string
-          minLength: 1
-      required:
-        - id
-        - user_id
-        - store_id
-        - role_code
-        - status
-        - user_name_snapshot
-    SupervisorScope:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          minLength: 1
-          format: uuid
-        user_id:
-          type: string
-          minLength: 1
-          format: uuid
-        scope_type:
-          $ref: '#/components/schemas/Scope'
-        scope_id:
-          type: string
-          minLength: 1
-          format: uuid
-      required:
-        - id
-        - user_id
-        - scope_type
-        - scope_id
     Rule:
       type: object
       additionalProperties: false
@@ -3989,14 +4671,18 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Region'
+              oneOf:
+                - {$ref: '#/components/schemas/Region'}
+                - {$ref: '#/components/schemas/CommittedReceipt'}
     patchRegionsIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Region'
+              oneOf:
+                - {$ref: '#/components/schemas/Region'}
+                - {$ref: '#/components/schemas/CommittedReceipt'}
     getStoresResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4023,75 +4709,18 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Store'
+              oneOf:
+                - {$ref: '#/components/schemas/Store'}
+                - {$ref: '#/components/schemas/CommittedReceipt'}
     patchStoresIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Store'
-    getUserStoreRolesResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              type: object
-              additionalProperties: false
-              properties:
-                items:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/RoleBinding'
-                next_cursor:
-                  type: string
-                  minLength: 1
-                  nullable: true
-              required:
-                - items
-                - next_cursor
-    postUserStoreRolesResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              $ref: '#/components/schemas/RoleBinding'
-    patchUserStoreRolesIdResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              $ref: '#/components/schemas/RoleBinding'
-    getSupervisorScopesResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              type: object
-              additionalProperties: false
-              properties:
-                items:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/SupervisorScope'
-                next_cursor:
-                  type: string
-                  minLength: 1
-                  nullable: true
-              required:
-                - items
-                - next_cursor
-    postSupervisorScopesResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              $ref: '#/components/schemas/SupervisorScope'
+              oneOf:
+                - {$ref: '#/components/schemas/Store'}
+                - {$ref: '#/components/schemas/CommittedReceipt'}
     deleteRegionsIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4099,45 +4728,6 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/Id'
-    deleteSupervisorScopesIdResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              $ref: '#/components/schemas/Id'
-    getMembersResponse:
-      allOf:
-        - $ref: '#/components/schemas/Envelope'
-        - type: object
-          properties:
-            data:
-              type: object
-              additionalProperties: false
-              properties:
-                items:
-                  type: array
-                  items:
-                    type: object
-                    additionalProperties: false
-                    properties:
-                      user_id:
-                        type: string
-                        minLength: 1
-                        format: uuid
-                      name:
-                        type: string
-                        minLength: 1
-                    required:
-                      - user_id
-                      - name
-                next_cursor:
-                  type: string
-                  minLength: 1
-                  nullable: true
-              required:
-                - items
-                - next_cursor
     postTransfersResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4191,14 +4781,18 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Tag'
+              oneOf:
+                - $ref: '#/components/schemas/Tag'
+                - $ref: '#/components/schemas/CommittedReceipt'
     patchTagItemsIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Tag'
+              oneOf:
+                - $ref: '#/components/schemas/Tag'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getFreeKeywordsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4246,7 +4840,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Tag'
+              oneOf:
+                - $ref: '#/components/schemas/Tag'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getRulesResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4260,7 +4856,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Rule'
+              oneOf:
+                - $ref: '#/components/schemas/Rule'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postFilesPresignResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'

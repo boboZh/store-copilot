@@ -18,6 +18,53 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_role_management(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        for tail, verbs in [('permissions', ['get']), ('roles', ['get', 'post']),
+                            ('roles/{id}', ['get', 'patch', 'delete']),
+                            ('roles/{id}/copy', ['post']), ('roles/{id}/permissions', ['put']),
+                            ('roles/{id}/delegation', ['put'])]:
+            entry = API['paths']['/api/v1/' + tail]
+            self.assertEqual(set(entry), set(verbs))
+            for verb in verbs:
+                refs = {p.get('$ref', '').split('/')[-1] for p in entry[verb]['parameters']}
+                self.assertTrue({'SessionRef', 'ContextVersion'} <= refs)
+                self.assertEqual('ManagementKey' in refs, verb == 'post')
+                self.assertEqual('ManagementRevision' in refs, verb != 'get' and '{id}' in tail)
+        validate = lambda name: OAS30Validator(API).evolve(schema=SCHEMAS[name])
+        new = dict(name='巡查副本', permissions=['inspection.create'])
+        validate('CreateRole').validate(new)
+        for extra in (dict(permissions=['a','a']), dict(kind='ADMIN'), dict(delegation={}), dict(name=' ')):
+            self.assertFalse(validate('CreateRole').is_valid({**new, **extra}))
+        validate('UpdateRole').validate(dict(status='DISABLED'))
+        self.assertFalse(validate('UpdateRole').is_valid({}))
+        role = dict(**new, id=uid, revision='9007199254740993', kind='CUSTOM', status='ACTIVE')
+        grant = dict(assignable_role_ids=[uid], manageable_role_ids=[], grantable_permissions=[])
+        for delegation in (None, grant):
+            validate('RoleDetail').validate(dict(**role, delegation=delegation, allowed_operations=[]))
+        self.assertFalse(validate('Delegation').is_valid(dict(**grant, assign_scopes=[])))
+        self.assertFalse(validate('Delegation').is_valid({**grant, 'assignable_role_ids':[uid, uid]}))
+
+    def test_s3_read_projections(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        validate = lambda name: OAS30Validator(API).evolve(schema=SCHEMAS[name])
+        role = dict(id=uid, name='只读', kind='PRESET', status='ACTIVE', revision='1')
+        grant = dict(id=uid, role_id=uid, membership_id=uid, name='成员', revision='2',
+                     use_scopes=[dict(kind='TENANT')], assign_scopes=[])
+        page = dict(items=[dict(**grant, allowed_operations=[])], next_cursor=None,
+                    assignable_role_ids=[uid], assign_scopes=[dict(kind='TENANT')])
+        validate('GrantPage').validate(page)
+        validate('PermissionCatalog').validate(dict(items=[], grantable_permissions=['role.read']))
+        validate('RoleView').validate(dict(**role, allowed_operations=['role.copy']))
+        for schema, data in [('RoleView', role), ('GrantView', grant)]:
+            self.assertFalse(validate(schema).is_valid(data))
+            self.assertFalse(validate(schema).is_valid(dict(**data, allowed_operations=['grant.create'])))
+        for schema, data in [('ManagedRole', role), ('Grant', grant),
+                             ('UpdateGrant', dict(use_scopes=grant['use_scopes'])),
+                             ('UpdateRole', dict(name='角色'))]:
+            self.assertFalse(validate(schema).is_valid(dict(**data, allowed_operations=[])))
+        self.assertFalse(validate('GrantPage').is_valid(dict(**page, hidden_scopes=[])))
+
     def test_contract_version(self):
         self.assertEqual(API["info"]["version"], "0.2.0")
 
@@ -399,16 +446,48 @@ class ContractTests(unittest.TestCase):
 
     def test_scope_identity_is_fixed(self):
         paths = API["paths"]
-        self.assertIn("post", paths["/api/v1/supervisor-scopes"])
-        self.assertEqual(set(paths["/api/v1/supervisor-scopes/{id}"]), {"delete"})
+        for old in ['supervisor-scopes', 'user-store-roles']:
+            self.assertFalse(any(k.startswith('/api/v1/' + old) for k in paths))
+        for legacy in ['RoleBinding', 'SupervisorScope', 'Role']:
+            self.assertNotIn(legacy, SCHEMAS)
+        self.assertEqual(set(paths['/api/v1/grants/{id}']), {'put', 'delete'})
+        uid = '00000000-0000-4000-8000-000000000001'
+        directory = OAS30Validator(API).evolve(schema=SCHEMAS['MemberPage'])
+        member = dict(membership_id=uid, name='测试甲')
+        directory.validate(dict(items=[member], next_cursor=None))
+        for field in ['account_id', 'user_id', 'phone_masked']:
+            self.assertFalse(directory.is_valid(dict(items=[{**member, field: uid}], next_cursor=None)))
 
     def test_binding_status_only(self):
-        operation = API["paths"]["/api/v1/user-store-roles/{id}"]["patch"]
-        validator = OAS30Validator(API).evolve(schema=body(operation))
-        validator.validate({"status": "ACTIVE"})
-        self.assertFalse(validator.is_valid({}))
-        for field in ("user_id", "store_id", "role_code"):
-            self.assertFalse(validator.is_valid({"status": "ACTIVE", field: "MANAGER"}))
+        uid = '00000000-0000-4000-8000-000000000001'
+        scopes = [dict(kind='TENANT'), dict(kind='REGION', region_id=uid), dict(kind='STORE', store_id=uid)]
+        create = OAS30Validator(API).evolve(schema=body(API['paths']['/api/v1/grants']['post']))
+        update = OAS30Validator(API).evolve(schema=body(API['paths']['/api/v1/grants/{id}']['put']))
+        create.validate(dict(role_id=uid, membership_id=uid, use_scopes=scopes))
+        update.validate(dict(use_scopes=scopes, assign_scopes=[]))
+        for field in ['status', 'user_id', 'membership_id', 'role_id', 'role_code', 'name']:
+            self.assertFalse(update.is_valid({'use_scopes': scopes, field: uid}))
+        for invalid in [[], scopes * 2, [dict(kind='STORE')], [dict(kind='REGION', store_id=uid)]]:
+            self.assertFalse(update.is_valid(dict(use_scopes=invalid)))
+
+    def test_organization_context(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        for path, entry in API['paths'].items():
+            if not re.fullmatch(r'/api/v1/(stores|regions)(/\{id\}(/(region|status))?)?', path):
+                continue
+            for method, op in entry.items():
+                self.assertEqual(op['security'], [{'Bearer': []}, {'SessionCookie': []}])
+                self.assertEqual(set(op['responses']['200']['headers']), {'X-Session-Ref','X-Context-Version'})
+                refs = {p.get('$ref', '').split('/')[-1] for p in op['parameters']}
+                self.assertTrue({'SessionRef', 'ContextVersion'} <= refs)
+                if method in ['post', 'patch']:
+                    response = op['responses']['200']['content']['application/json']['schema']
+                    validator = OAS30Validator(API).evolve(schema=response)
+                    example = dict(code=0, message='OK', requestId='r', timestamp='2026-12-27T08:00:00Z',
+                                   data=dict(receipt_only=True, ids=[uid], committed=True))
+                    validator.validate(example)
+                    example['data']['name'] = '不可读'
+                    self.assertFalse(validator.is_valid(example))
 
     def test_region_hierarchy_is_fixed_after_creation(self):
         paths = API["paths"]
@@ -460,6 +539,19 @@ class ContractTests(unittest.TestCase):
             validator.validate(None)
             validator.validate(valid)
             self.assertFalse(validator.is_valid("UNKNOWN"))
+
+    def test_tag_and_rule_context_and_receipts(self):
+        receipt = dict(receipt_only=True, committed=True, ids=['00000000-0000-4000-8000-000000000001'])
+        for path in ['tags', 'tag-items', 'tag-items/{id}', 'free-keywords',
+                     'free-keywords/{id}/promote', 'rules']:
+            for verb, op in API['paths']['/api/v1/'+path].items():
+                refs = {p.get('$ref', '').split('/')[-1] for p in op['parameters']}
+                self.assertTrue({'SessionRef', 'ContextVersion'} <= refs)
+                self.assertEqual(set(op['responses']['200']['headers']), {'X-Session-Ref', 'X-Context-Version'})
+                response = SCHEMAS[op['operationId']+'Response']['allOf'][1]['properties']['data']
+                validator = OAS30Validator(API).evolve(schema=response)
+                self.assertEqual(validator.is_valid(receipt), verb != 'get')
+                self.assertFalse(validator.is_valid(dict(**receipt, name='隐藏标签')))
 
     def test_transfer_and_rules(self):
         transfers = API["paths"]["/api/v1/transfers"]

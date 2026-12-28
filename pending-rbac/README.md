@@ -17,3 +17,13 @@ M4-S03 迁回 BFF、企业切换、Web 身份、app-skeleton 与 bff 三套测�
 M4-S04 按 [Web 清单](admin-web-manifest.json)原样隔离 17 份文件，含 scope.test.mjs 两例。旧表单路由不注册，入口权限在 utils/entries.ts，恢复时替换对应未开放提示。organization.ts 按首个使用方 M5-S04 拆分，组织、普通交接部分分别按 M5-S05、M7-S01 恢复，禁用旧绑定和管辖接口。首页独立使用当前任职与读权。
 
 M4-S05 按[小程序清单](miniapp-manifest.json)保存 41 份原文件，待迁 70 项测试。标有 `split` 的文件已有在编部分，只按用例名和职责合并，不能整份覆盖。共用页面、路由与测试从首个恢复任务开始拆分，记事和巡查分别在 M6-S03、M6-S04 恢复，任务在 M6-S05 恢复。业务语音、离线队列、通知分别在 M8-S03、M8-S04、M8-S05 核对。原 auth.test.cjs 中 App 自动同步队列的断言留给 M8-S04，在编 App 测试检查前台与重连时复验本人。恢复队列时将同分区受理回执接入进度，保留现有视角失效检查。
+
+M5-S02 迁回 members.controller、members.service、organization/inputs 和 admin-access，原清单保留 10 个测试 ID。admin-access 的 4 项独立管理能力改验 Web 操作与端隔离，原范围快照 6 项由 admin-access 的直接/区域过滤、游标隔离及 rbac-db-scope 的单授权、停用与撤权断言覆盖。旧名单、跨角色并集和 Redis 正结果不再作为期望。授权读写、并发预分配及登录见 rbac-db-grants。组织输入由 M5-S03 接入。剩余 91 份，含 18 套 192 项原测试。
+
+M5-S03 迁回 organization.controller、organization.service 和 organization-boundaries。19 个原用例中，身份、区域不可移树、表单与独立操作保留在原套件，同级命名移至 rbac-db-organization 实库回归。旧绑定身份、重复、并发改动由 admin-access 与 rbac-db-grants 的严格输入、CAS、重复分配覆盖，撤后再授采用新 ID，同店多名店长合法，不恢复旧禁用行或唯一店长假设。剩余 88 份，含 17 套 173 项原测试。
+
+M5-S04 迁回人员路由、页面和 organization.ts，使用 S3 的成员、角色和授权。已拆出组织写操作与普通交接片段，后续分别在 M5-S05、M7-S01 合并，交接路由随 M7 恢复。旧绑定与固定角色不再注册。Web 待迁 16 份（含拆分片段）。
+
+M5-S05 迁回 org 的 6 份界面、样式及逻辑文件、scope.test.mjs 和 organization.ts 的组织操作片段。原本人先增后删、他人先删后增两例改验单次整条授权替换的本人边界和逐行权限，实库并发见 rbac-db-grants。ScopeDialog 使用可见门店授权，移除固定督导与单店长限制。Web 待迁 8 份。
+
+M5-S06 迁回 tags 的 4 个实现和 tenant-rules/rules，Web 迁回标签页面、对话框、路由与 API 共 6 份。旧 TagAdmin 改用租户级动作与受保护事务，未注册旧名单策略。新增 rbac-db-tags 与 Web tag-dict.test，探针套件核对 3 条已开放读取路径。服务端待迁 83 份（17 套 173 项原测试），Web 2 份，均为普通交接相关。

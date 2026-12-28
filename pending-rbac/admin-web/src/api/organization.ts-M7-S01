@@ -1,0 +1,24 @@
+export interface Person {
+	userId: string
+	name: string
+}
+export interface WorkRow extends Person {
+	storeId: string
+	storeName: string
+	roles: Binding['role_code'][]
+	assigneeCount: number
+	reviewerCount: number
+	pendingInspectionCount: number
+}
+export interface Preview {
+	count: number
+	options: Person[]
+	version: string
+}
+export type Kind = 'ASSIGNEE' | 'REVIEWER' | 'PENDING_INSPECTION'
+export const pending = (row: WorkRow) => row.assigneeCount + row.reviewerCount + row.pendingInspectionCount
+export const unbound = (row: WorkRow) => !row.roles.length && pending(row) > 0
+work: async (pendingOnly = false) => (await get<{ items: WorkRow[] }>('work/members', { pendingOnly })).items,
+	preview: (storeId: string, source: string, kind: Kind) => get<Preview>('work/handover', { storeId, source, kind }),
+	transfer: async (data: { storeId: string; source: string; kind: Kind; target: string; version: string }) =>
+		(await request.post<{ data: { transferred: number } }>('/v1/work/handover', data)).data.data,

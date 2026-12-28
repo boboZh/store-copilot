@@ -1,3 +1,14 @@
+import { TagAdmin } from './modules/tags/tag-admin';
+import { TagsController } from './modules/tags/tags.controller';
+import { TagsService } from './modules/tags/tags.service';
+import { TagRelationsService } from './modules/tags/tag-relations.service';
+import { RulesController, TenantRulesService } from './modules/tenant-rules/rules';
+import { OrganizationController } from './modules/organization/organization.controller';
+import { OrganizationService } from './modules/organization/organization.service';
+import { MembersController } from './modules/members/members.controller';
+import { MembersService } from './modules/members/members.service';
+import { RolesController } from './modules/roles/roles.controller';
+import { RolesService } from './modules/roles/roles.service';
 import { BffClient } from './modules/auth/bff-client';
 import { BffController, BrowserGuard } from './modules/auth/bff.controller';
 import { BffSession } from './modules/auth/bff-session';
@@ -49,11 +60,23 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     HealthModule,
   ],
   controllers: [
+    TagsController,
+    RulesController,
+    OrganizationController,
+    MembersController,
+    RolesController,
     BffController,
     MeController,
     ...(process.env.NODE_ENV === 'production' ? [] : [TestPhoneController]),
   ],
   providers: [
+    TagAdmin,
+    TagsService,
+    TagRelationsService,
+    TenantRulesService,
+    OrganizationService,
+    MembersService,
+    RolesService,
     IamCache,
     IamService,
     MemberDirectory,
