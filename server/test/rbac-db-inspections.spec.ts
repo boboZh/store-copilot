@@ -76,9 +76,10 @@ async function setup(ops = rights) {
   expect(submitted.statusCode).toBe(200);
   const id = submitted.json().data.id ?? submitted.json().data.ids[0];
   const base = '/inspections/' + id;
+  // The snapshot test renames this tag. The reserved “其他” tag cannot be renamed.
   const category = await raw.tagCategory.findFirstOrThrow({
-    where: { tenantId, workstream: 'B' },
-    include: { items: true },
+    where: { tenantId, workstream: 'B', items: { some: { isDefaultOther: false } } },
+    include: { items: { where: { isDefaultOther: false } } },
   });
   const tag = category.items[0].id;
   const card = {

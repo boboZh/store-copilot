@@ -6,6 +6,6 @@ export const managementEntries = [
 	{ path: '/member/handover', title: '工作交接', any: ['handover.preview'] },
 	{ path: '/tag-dict', title: '标签字典与规则', any: ['tag.read', 'keyword.read', 'rule.read'] },
 ]
-export function available(entry: (typeof managementEntries)[number], permissions: string[]) {
-	return entry.any.some(code => permissions.includes(code))
+export function available(entry: (typeof managementEntries)[number], permissions: string[], tenantScope = false) {
+	return entry.any.some(code => permissions.includes(code) && (code !== 'departure.preview' || tenantScope))
 }

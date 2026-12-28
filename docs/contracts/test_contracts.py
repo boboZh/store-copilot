@@ -619,6 +619,60 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(validator.is_valid(receipt), verb != 'get')
                 self.assertFalse(validator.is_valid(dict(**receipt, name='隐藏标签')))
 
+    def test_departures(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        start = API['paths']['/api/v1/departures']['post']
+        complete = API['paths']['/api/v1/departures/{id}/complete']['post']
+        self.assertIn('ManagementRevision', [p.get('$ref', '').split('/')[-1] for p in complete['parameters']])
+        self.assertNotIn('requestBody', complete)
+        request = OAS30Validator(API).evolve(schema=body(start))
+        request.validate(dict(membership_id=uid))
+        for extra in [dict(mode='NORMAL'), dict(user_id=uid), dict(status='DONE')]:
+            self.assertFalse(request.is_valid(dict(membership_id=uid, **extra)))
+        store = dict(store_id=uid,assignee_count=1,reviewer_count=1,pending_inspection_count=0,
+                     default_assignee=True,default_reviewer=False,blockers=['执行任务尚未交接'])
+        data = dict(membership_id=uid,name='林禾',departure_id=None,status='NONE',
+                    revision='0',grants=[],stores=[store])
+        preview = OAS30Validator(API).evolve(schema=SCHEMAS['DeparturePreview'])
+        preview.validate(data)
+        for extra in [dict(revision=1), dict(stores=[dict(store, assignee_count=-1)]),
+                      dict(stores=[dict(store, title='正文')])]:
+            self.assertFalse(preview.is_valid({**data, **extra}))
+        receipt = OAS30Validator(API).evolve(schema=SCHEMAS['DepartureReceipt'])
+        receipt.validate(dict(id=uid,mode='NORMAL',status='DONE',revision='2'))
+        receipt.validate(dict(id=uid,mode='EMERGENCY',status='OPEN',revision='1'))
+
+    def test_departure_history(self):
+        search = API['paths']['/api/v1/departures']['get']
+        self.assertEqual({p['name'] for p in search['parameters'] if p.get('in') == 'query'},
+                         {'keyword', 'cursor', 'limit', 'membership_id'})
+        schema = search['responses']['200']['content']['application/json']['schema']
+        validator = OAS30Validator(API).evolve(schema=schema['allOf'][1]['properties']['data'])
+        row = dict(membership_id='00000000-0000-4000-8000-000000000001',
+                   name='林禾',access_status='DISABLED',removed_at='2026-01-01T00:00:00Z')
+        validator.validate(dict(items=[row, dict(row,removed_at=None)],next_cursor=None))
+        for patch in [dict(account_id=row['membership_id']),dict(access_status='REMOVED')]:
+            self.assertFalse(validator.is_valid(dict(items=[{**row, **patch}],next_cursor=None)))
+
+    def test_work_handover(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        for path in ['transfers', 'work/members', 'work/handover']:
+            for op in API['paths']['/api/v1/'+path].values():
+                refs = {p.get('$ref', '').split('/')[-1] for p in op['parameters']}
+                self.assertTrue({'SessionRef', 'ContextVersion'} <= refs)
+        generic = dict(ids=[uid], kind='ASSIGNEE', version='a'*43, target_membership_id=uid)
+        page = dict(storeId=uid, sourceMembershipId=uid, targetMembershipId=uid,
+                    kind='REVIEWER', version='b'*43)
+        for path, sample in [('transfers', generic), ('work/handover', page)]:
+            validator = OAS30Validator(API).evolve(schema=body(API['paths']['/api/v1/'+path]['post']))
+            validator.validate(sample)
+            for extra in [dict(version='a'*42), dict(target_user_id=uid), dict(source=uid), dict(ids=[uid, uid])]:
+                self.assertFalse(validator.is_valid({**sample, **extra}))
+        options = OAS30Validator(API).evolve(schema=SCHEMAS['HandoverPreview'])
+        person = dict(membershipId=uid, name='林禾')
+        options.validate(dict(count=2, version='b'*43, options=[person]))
+        self.assertFalse(options.is_valid(dict(count=2, version='b'*43, options=[dict(**person, accountId=uid)])))
+
     def test_transfer_and_rules(self):
         transfers = API["paths"]["/api/v1/transfers"]
         preview = transfers["get"]["responses"]["200"]["content"]["application/json"]["schema"]

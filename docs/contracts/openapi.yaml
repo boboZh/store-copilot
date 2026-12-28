@@ -1135,19 +1135,119 @@ paths:
                   properties:
                     data: {$ref: '#/components/schemas/ManagementId'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/departures:
+    get:
+      operationId: previewDeparture
+      summary: 仅传 membership_id 核对全租户余量与拟撤授权，或以姓名快照分页检索历史任职
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {"name": "membership_id", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}
+        - {"name": "keyword", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        - {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}
+        - {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^[A-Za-z0-9_-]+$"}}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"oneOf": [{"$ref": "#/components/schemas/DeparturePreview"}, {"type": "object", "additionalProperties": false, "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["membership_id", "name", "access_status", "removed_at"], "properties": {"membership_id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "name": {"type": "string", "minLength": 1}, "access_status": {"type": "string", "enum": ["ACTIVE", "LEAVING", "DISABLED"]}, "removed_at": {"type": "string", "format": "date-time", "nullable": true}}}}, "next_cursor": {"type": "string", "minLength": 1, "nullable": true}}}]}
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: startDeparture
+      summary: 服务端按原任职决定正常离职或补办，停止新派入，重复请求返回同一办理单
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["membership_id"], "properties": {"membership_id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"$ref": "#/components/schemas/DepartureReceipt"}
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/departures/{id}/complete:
+    post:
+      operationId: completeDeparture
+      summary: 空体。完成前重查余量，409 DEPARTURE_BLOCKED 的 details.stores 与预览相同。已完成按当前版本重读
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}
+        - {$ref: '#/components/parameters/ManagementRevision'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"$ref": "#/components/schemas/DepartureReceipt"}
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/transfers:
     get:
       operationId: previewTransfers
-      summary: 企业管理员预览原人员在指定门店和职责下的全部未结事项
+      summary: 按任职预览原人员在指定门店和职责下的全部未结事项
+      security: [{Bearer: []}, {SessionCookie: []}]
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
-          name: source_user_id
+          name: source_membership_id
           required: true
-          schema: {type: string, format: uuid}
+          schema: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
         - in: query
           name: store_id
           required: true
-          schema: {type: string, format: uuid}
+          schema: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
         - in: query
           name: kind
           required: true
@@ -1156,8 +1256,9 @@ paths:
         '200':
           description: 预览成功，空集合不可提交
           headers:
-            Cache-Control:
-              schema: {type: string, enum: [no-store]}
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
           content:
             application/json:
               schema:
@@ -1173,7 +1274,7 @@ paths:
                             type: array
                             uniqueItems: true
                             items: {type: string, format: uuid}
-                          version: {type: string, minLength: 1}
+                          version: {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}
                         required: [ids, version]
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
@@ -1181,7 +1282,11 @@ paths:
           $ref: '#/components/responses/Failure'
     post:
       operationId: postTransfers
-      summary: 批量交接，复核和待确认巡查仅转督导或总监
+      summary: 批量交接，按全批接任资格和来源范围复验
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1192,8 +1297,8 @@ paths:
               properties:
                 version:
                   type: string
-                  minLength: 1
-                  description: 预览返回的不透明版本，绑定租户、管理员、原人员、门店、职责和完整事项快照。失效或范围变化返回 409。
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                  description: 预览返回的不透明版本，五分钟一次性，绑定租户、操作者任职、会话、角色和上下文版本、原任职、门店、职责和完整事项快照。失效或范围变化返回 409。
                 kind:
                   type: string
                   enum:
@@ -1208,22 +1313,123 @@ paths:
                     format: uuid
                   uniqueItems: true
                   minItems: 1
-                target_user_id:
+                target_membership_id:
                   type: string
-                  minLength: 1
                   format: uuid
+                  pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
               required:
                 - version
                 - kind
                 - ids
-                - target_user_id
+                - target_membership_id
       responses:
         '200':
           description: 成功
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/postTransfersResponse'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/work/members:
+    get:
+      operationId: getWorkMembers
+      summary: 按任职和有效门店列出三类未结职责
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {"name": "keyword", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        - {"name": "storeId", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}
+        - {"name": "pendingOnly", "in": "query", "required": false, "schema": {"type": "boolean"}}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"type": "object", "additionalProperties": false, "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/WorkMember"}}}}
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/work/handover:
+    get:
+      operationId: previewHandover
+      summary: 预览整批和接任候选
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {"name": "storeId", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}
+        - {"name": "sourceMembershipId", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}
+        - {"name": "kind", "in": "query", "required": true, "schema": {"type": "string", "enum": ["ASSIGNEE", "REVIEWER", "PENDING_INSPECTION"]}}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"$ref": "#/components/schemas/HandoverPreview"}
+        '409':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: submitHandover
+      summary: 以五分钟一次性版本整批交接
+      security: [{Bearer: []}, {SessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["storeId", "sourceMembershipId", "kind", "targetMembershipId", "version"], "properties": {"storeId": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "sourceMembershipId": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "kind": {"type": "string", "enum": ["ASSIGNEE", "REVIEWER", "PENDING_INSPECTION"]}, "targetMembershipId": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "version": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}}}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {"type": "object", "additionalProperties": false, "required": ["transferred"], "properties": {"transferred": {"type": "integer", "minimum": 0}}}
         '409':
           $ref: '#/components/responses/Failure'
         '503':
@@ -5318,6 +5524,60 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/Id'
+    DepartureStore:
+      type: object
+      additionalProperties: false
+      required: [store_id, assignee_count, reviewer_count, pending_inspection_count, default_assignee, default_reviewer, blockers]
+      properties:
+        store_id: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+        assignee_count: {"type": "integer", "minimum": 0}
+        reviewer_count: {"type": "integer", "minimum": 0}
+        pending_inspection_count: {"type": "integer", "minimum": 0}
+        default_assignee: {"type": "boolean"}
+        default_reviewer: {"type": "boolean"}
+        blockers: {"type": "array", "items": {"type": "string", "minLength": 1}}
+    DeparturePreview:
+      type: object
+      additionalProperties: false
+      required: [membership_id, name, departure_id, status, revision, grants, stores]
+      properties:
+        membership_id: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+        name: {"type": "string", "minLength": 1}
+        departure_id: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "nullable": true}
+        status: {"type": "string", "enum": ["NONE", "OPEN", "DONE"]}
+        revision: {"type": "string", "pattern": "^[0-9]+$"}
+        grants: {"type": "array", "items": {"$ref": "#/components/schemas/Grant"}}
+        stores: {"type": "array", "items": {"$ref": "#/components/schemas/DepartureStore"}}
+    DepartureReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, mode, status, revision]
+      properties:
+        id: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+        mode: {"type": "string", "enum": ["NORMAL", "EMERGENCY"]}
+        status: {"type": "string", "enum": ["OPEN", "DONE"]}
+        revision: {"type": "string", "pattern": "^[0-9]+$"}
+    WorkMember:
+      type: object
+      additionalProperties: false
+      required: [membershipId, name, storeId, storeName, roles, assigneeCount, reviewerCount, pendingInspectionCount]
+      properties:
+        membershipId: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+        name: {"type": "string", "minLength": 1}
+        storeId: {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+        storeName: {"type": "string", "minLength": 1}
+        roles: {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "name"], "properties": {"id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "name": {"type": "string", "minLength": 1}}}}
+        assigneeCount: {"type": "integer", "minimum": 0}
+        reviewerCount: {"type": "integer", "minimum": 0}
+        pendingInspectionCount: {"type": "integer", "minimum": 0}
+    HandoverPreview:
+      type: object
+      additionalProperties: false
+      required: [count, options, version]
+      properties:
+        count: {"type": "integer", "minimum": 0}
+        options: {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["membershipId", "name"], "properties": {"membershipId": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}, "name": {"type": "string", "minLength": 1}}}}
+        version: {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}
     postTransfersResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'

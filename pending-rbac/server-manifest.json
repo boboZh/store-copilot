@@ -1254,7 +1254,7 @@
       "server/src/modules/permissions/store-access.service.ts",
       "server/src/modules/transfers/transfer-policy.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/transfers/transfer-inputs.ts",
@@ -1262,7 +1262,7 @@
     "imports": [
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/transfers/transfer-people.service.ts",
@@ -1271,7 +1271,7 @@
       "server/src/infra/prisma/prisma.service.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/transfers/transfer-policy.ts",
@@ -1288,7 +1288,7 @@
       "server/src/modules/transfers/transfer-people.service.ts",
       "server/src/modules/transfers/transfers.service.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/transfers/transfers.service.ts",
@@ -1304,7 +1304,7 @@
       "server/src/modules/transfers/transfer-people.service.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/transfers/work-store-lock.ts",
@@ -1313,7 +1313,7 @@
       "server/src/infra/prisma/prisma.service.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/src/modules/voice/dashscope-stream.ts",
@@ -2145,7 +2145,7 @@
       "TransfersService batch writes rejects a stale preview before moving any work",
       "TransfersService batch writes aborts on partial matches without logging or consuming the preview"
     ],
-    "restore": "M7-S01"
+    "restored": "M7-S01"
   },
   {
     "path": "server/test/voice-gateway.spec.ts",

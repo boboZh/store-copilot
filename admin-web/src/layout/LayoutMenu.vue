@@ -24,7 +24,7 @@ const route = useRoute()
 const menuList = computed(() => [
 	...buildMenu(routes, user.permissions),
 	...managementEntries
-		.filter(entry => available(entry, user.permissions))
+		.filter(entry => available(entry, user.permissions, user.profile?.tenant_scope))
 		.map(({ path, title }) => ({ path, title, children: [] })),
 ])
 const activeMenu = computed(() => route.meta.activeMenu || route.path)

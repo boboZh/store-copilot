@@ -1,3 +1,7 @@
+import type { WorkRow } from '@/pages/home/dashboard'
+export type Kind = 'ASSIGNEE' | 'REVIEWER' | 'PENDING_INSPECTION'
+export type Preview = { count: number; options: { membershipId: string; name: string }[]; version: string }
+type Handover = { sourceMembershipId: string; storeId: string; kind: Kind; targetMembershipId: string; version: string }
 import axios from 'axios'
 import { ref, onMounted, shallowRef } from 'vue'
 import request from '@/utils/request'
@@ -68,6 +72,11 @@ export function organization(profile: Profile) {
 		return rows
 	}
 	return {
+		work: async (keyword?: string) => (await get<{ items: WorkRow[] }>('work/members', { keyword })).items,
+		preview: (storeId: string, sourceMembershipId: string, kind: Kind) =>
+			get<Preview>('work/handover', { storeId, sourceMembershipId, kind }),
+		transfer: async (data: Handover) =>
+			(await request.post<{ data: { transferred: number } }>('/v1/work/handover', data, { headers })).data.data,
 		get,
 		all,
 		save: (resource: 'regions' | 'stores', data: object, id?: string) =>

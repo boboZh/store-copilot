@@ -50,6 +50,10 @@ export class InspectionsService {
       try {
         await this.files.verify('INSPECTION', imageUrls, storeId, 'inspection.create', null);
         id = await this.work.write('inspection.create', storeId, [], async (tx, store, name) => {
+          const owner = await tx.businessProfile.findFirst({
+            where: { membershipId: a.membershipId, accessStatus: 'ACTIVE', removedAt: null },
+          });
+          if (!owner) denied('BUSINESS_CONDITION_DENIED');
           const row = await tx.inspectionSession.create({
             data: {
               tenantId: a.tenantId,

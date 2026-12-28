@@ -39,3 +39,5 @@ M6-S05 恢复 action-page、action-reader、GET 路由和输入、小程序任�
 M6-S06 恢复 verification、控制器及服务的整改和筹备分支、小程序 VerificationEditor 和核对流程，读日志沿用 S05 的 todo/read.ts。混合操作留原件至 S07。verification-event 的站内及微信事件在本卡同事务写入，未知接收资格保持 PENDING，M8-S05 合并投递时勿重复建事件。独立表单标识工具按清单恢复，本卡流转不新增 submission_id。回归见 rbac-db-verification 与 tasks.test。
 
 M6-S07 恢复独立计划、进展、转派、延期及小程序下一轮表单和变更组件。责任快照留在 responsibility，转派与延期在 responsibility-changes，避免与确认服务循环依赖。原 action-plan-options 不再返回默认值。ProgressEditor 合入文本进展和复盘，语音段原件留 M8-S03。S02 故障注入使用单独的确认服务实例，生产接入与完整 HTTP 流程由 rbac-db-plans 覆盖。M6 清单无待迁项。
+
+M7-S01 核销服务端 7 份、Web 2 份。transfer-admin 由全局 OperationGuard 与 ProtectedTransactions 接管，候选和完整批次见 transfer-batch。原 transfers 六例保留分批、逐单日志、版本冲突和部分命中回滚，姓名按目标库无长度上限的 operator_name_snapshot 保留全文。实际锁等待与 Redis 消费见 rbac-db-transfers。Web 交接合并进 organization.ts 并复用首页 WorkRow。剩余服务端 45 份、Web 0 份、小程序 24 份。

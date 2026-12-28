@@ -1,3 +1,8 @@
+import { DeparturesController } from './modules/departures/departures.controller';
+import { DeparturesService } from './modules/departures/departures.service';
+import { TransfersController } from './modules/transfers/transfers.controller';
+import { TransfersService } from './modules/transfers/transfers.service';
+import { TransferPeople } from './modules/transfers/transfer-people.service';
 import { ActionPlan } from './modules/actions/action-plan';
 import { Assignees } from './modules/actions/assignees';
 import { ResponsibilityChanges } from './modules/actions/responsibility-changes';
@@ -83,6 +88,8 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     HealthModule,
   ],
   controllers: [
+    DeparturesController,
+    TransfersController,
     InspectionsController,
     ActionsController,
     MemosController,
@@ -122,6 +129,9 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     TenantRulesService,
     Confirmations,
     StoreDefaults,
+    DeparturesService,
+    TransfersService,
+    TransferPeople,
     VerifiedPeople,
     OrganizationService,
     MembersService,

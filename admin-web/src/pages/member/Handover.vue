@@ -1,10 +1,22 @@
 <template>
 	<GcPage class="management" title="工作交接" subheading="按门店和职责交接未结事项" v-loading="loading">
-		<template #suffix><el-button @click="reload">刷新</el-button></template>
+		<template #suffix>
+			<el-button v-if="back" @click="$router.push({ path: '/member', query: { departure: back } })">
+				返回离职办理
+			</el-button>
+			<el-button @click="reload">刷新</el-button>
+		</template>
 		<template #toolbar>
 			<div class="tools">
 				<el-alert v-if="error" type="error" :title="error" :closable="false" />
-				<el-input v-model="keyword" placeholder="搜索姓名、店名或门店 ID" clearable :prefix-icon="Search" />
+				<el-input
+					v-model="keyword"
+					@keyup.enter="reload"
+					@clear="reload"
+					placeholder="搜索历史姓名或店名，按回车查询"
+					clearable
+					:prefix-icon="Search"
+				/>
 				<el-radio-group v-model="filter">
 					<el-radio-button value="all">全部人员</el-radio-button>
 					<el-radio-button value="pending">有未结事项</el-radio-button>
@@ -17,7 +29,7 @@
 			<el-table-column label="原负责人" min-width="130">
 				<template #default="{ row }">
 					<strong>{{ row.name }}</strong>
-					<div class="muted">账号尾号 {{ row.userId.slice(-6) }}</div>
+					<div class="muted">任职 ID {{ row.membershipId }}</div>
 				</template>
 			</el-table-column>
 			<el-table-column label="门店" min-width="190">
@@ -29,7 +41,7 @@
 			<el-table-column label="本店角色" min-width="145">
 				<template #default="{ row }">
 					<span v-if="row.roles.length">
-						{{ (row as WorkRow).roles.map(role => roles[role]).join('、') }}
+						{{ (row as WorkRow).roles.map(role => role.name).join('、') }}
 					</span>
 					<el-tag v-else type="warning">无有效绑定</el-tag>
 				</template>
@@ -45,16 +57,17 @@
 			<el-table-column label="操作" width="115" fixed="right">
 				<template #default="{ row }">
 					<el-button link type="primary" :disabled="!pending(row as WorkRow)" @click="open(row as WorkRow)">
-						工作交接
+						{{ canSubmit ? '工作交接' : '查看预览' }}
 					</el-button>
 				</template>
 			</el-table-column>
 		</RecordsTable>
 		<GcDialog
 			v-model="visible"
-			:title="kind === 'ASSIGNEE' ? '执行任务交接' : '复核与巡查交接'"
+			:title="canSubmit ? '工作交接' : '交接预览'"
 			width="540px"
 			:loading="busy"
+			:show-footer="canSubmit"
 			:disabled="!target || !preview?.count || fetching"
 			submit-text="确认交接"
 			@ok="submit"
@@ -63,7 +76,7 @@
 			<template v-if="person">
 				<div class="identity">
 					<strong>{{ person.name }}</strong>
-					· {{ person.storeName }} · 账号尾号 {{ person.userId.slice(-6) }}
+					· {{ person.storeName }} · 任职 ID {{ person.membershipId }}
 					<div>门店 ID {{ person.storeId }}</div>
 				</div>
 				<el-form label-position="top" :disabled="busy">
@@ -83,6 +96,7 @@
 					<div v-loading="fetching">
 						<el-form-item label="接收人">
 							<el-select
+								v-if="canSubmit"
 								v-model="target"
 								filterable
 								placeholder="选择具备接收资格的成员"
@@ -90,17 +104,28 @@
 							>
 								<el-option
 									v-for="p in preview?.options"
-									:key="p.userId"
-									:value="p.userId"
-									:label="p.name + ' · ' + p.userId.slice(-6)"
+									:key="p.membershipId"
+									:value="p.membershipId"
+									:label="p.name + ' · ' + p.membershipId"
 								/>
 							</el-select>
+							<ul
+								v-else-if="preview?.options.length"
+								class="candidates"
+								aria-label="接收人候选"
+								tabindex="0"
+							>
+								<li v-for="p in preview.options" :key="p.membershipId">
+									{{ p.name }} · {{ p.membershipId }}
+								</li>
+							</ul>
+							<span v-else-if="preview && !preview.count">暂无候选人</span>
 						</el-form-item>
 						<p v-if="preview?.count && !preview.options.length">
-							本店暂无符合该职责的接收人，请先核对角色和督导管辖。
+							本店暂无符合该职责的接收人，请先核对接任权限和门店范围。
 						</p>
 						<p v-if="preview">
-							本次将交接
+							本批共
 							<strong>{{ preview.count }}</strong>
 							项{{ duties.find(d => d.kind === kind)?.name }}，其他职责保持不变。
 						</p>
@@ -121,17 +146,14 @@ import { Search } from '@element-plus/icons-vue'
 import GcPage from '@/components/custom-page/index.vue'
 import GcDialog from '@/components/custom-dialog/index.vue'
 import RecordsTable from '../org/RecordsTable.vue'
-import {
-	api,
-	reason,
-	useList,
-	roles,
-	pending,
-	unbound,
-	type WorkRow,
-	type Preview,
-	type Kind,
-} from '@/api/organization'
+import { organization, reason, useList, type Preview, type Kind } from '@/api/organization'
+import type { WorkRow } from '../home/dashboard'
+import userModule from '@/store/user.module'
+import { departureAccess, membership } from './departure'
+import { pending, matchRow } from './handover'
+const profile = userModule().profile!
+const api = organization(profile)
+const canSubmit = profile.permissions.includes('handover.submit')
 import '../org/management.scss'
 const duties = [
 	{ kind: 'ASSIGNEE', name: '执行任务', field: 'assigneeCount' },
@@ -142,19 +164,16 @@ const route = useRoute(),
 	router = useRouter()
 const keyword = ref(''),
 	filter = ref(route.query.filter === 'unbound' ? 'unbound' : 'all')
-const specific = computed(() => route.query.user || route.query.store)
+const back = computed(
+	() => route.query.departure === '1' && departureAccess(profile).preview && membership(route.query.membership),
+)
+const specific = computed(() => route.query.membership || route.query.store)
 function clear() {
 	void router.replace('/member/handover')
 }
-const { data, reload, loading, error } = useList(() => api.work(), [] as WorkRow[])
+const { data, reload, loading, error } = useList(() => api.work(keyword.value.trim() || undefined), [] as WorkRow[])
 const filtered = computed(() =>
-	data.value.filter(
-		p =>
-			(!route.query.user || p.userId === route.query.user) &&
-			(!route.query.store || p.storeId === route.query.store) &&
-			(filter.value === 'all' || (filter.value === 'pending' ? pending(p) : unbound(p))) &&
-			[p.name, p.storeName, p.storeId].some(v => v.includes(keyword.value.trim())),
-	),
+	data.value.filter(p => matchRow(p, route.query.membership, route.query.store, filter.value)),
 )
 const person = ref<WorkRow>(),
 	visible = ref(false),
@@ -169,7 +188,7 @@ let sequence = 0
 watch(
 	data,
 	() => {
-		if (!route.query.user || !route.query.store) return
+		if (!route.query.membership || !route.query.store) return
 		const row = filtered.value[0]
 		if (row && pending(row)) open(row)
 		else if (!error.value) ElMessage.info('该成员在此门店暂无未结事项')
@@ -191,7 +210,7 @@ async function loadPreview() {
 	preview.value = undefined
 	fetching.value = true
 	try {
-		const result = await api.preview(row.storeId, row.userId, kind.value)
+		const result = await api.preview(row.storeId, row.membershipId, kind.value)
 		if (request === sequence) preview.value = result
 	} catch (e) {
 		if (request === sequence) message.value = reason(e)
@@ -201,14 +220,14 @@ async function loadPreview() {
 }
 async function submit() {
 	const row = person.value
-	if (!row || !target.value || !preview.value?.count || busy.value) return
+	if (!canSubmit || !row || !target.value || !preview.value?.count || busy.value) return
 	busy.value = true
 	try {
 		const result = await api.transfer({
-			source: row.userId,
+			sourceMembershipId: row.membershipId,
 			storeId: row.storeId,
 			kind: kind.value,
-			target: target.value,
+			targetMembershipId: target.value,
 			version: preview.value.version,
 		})
 		ElMessage.success('已交接 ' + result.transferred + ' 项')
@@ -227,10 +246,19 @@ async function submit() {
 .identity {
 	overflow-wrap: anywhere;
 	line-height: 1.6;
-	background: #f2f6ff;
+	background: #f3f8f6;
 	padding: 14px 16px;
 	margin-bottom: 20px;
 	border-radius: 8px;
+}
+.candidates {
+	width: 100%;
+	max-height: 192px;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	margin: 0;
+	padding: 0;
+	list-style: none;
 }
 p {
 	line-height: 1.8;

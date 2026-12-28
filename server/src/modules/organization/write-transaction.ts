@@ -59,6 +59,7 @@ const exclusive = new Set<Operation>([
 type ProtectedTarget = { op: Operation; target: Target; resolve?: ResourceResolver };
 export type WriteCommand = ProtectedTarget & {
   relatedMembershipIds?: readonly string[];
+  requestedMembershipId?: string;
   // Run any remote target checks before opening the transaction, but keep
   // permission failures inside the same denial audit boundary.
   prepare?: () => Promise<void>;
@@ -80,7 +81,17 @@ type Snapshot = {
   scopeIds?: readonly string[];
   membershipId?: string;
 };
+type IamVersions = Pick<Subject, 'membershipVersion' | 'adminVersion'>;
+
+function versions(person: IamVersions) {
+  return {
+    membership_version: person.membershipVersion.toString(),
+    admin_version: person.adminVersion.toString(),
+  };
+}
+
 type Mutation = {
+  verifiedTarget?: IamVersions & { source: 'IAM' | 'LOCAL_REMOVED' };
   id: string;
   count: number;
   before?: Snapshot;
@@ -136,7 +147,13 @@ async function operator(tx: Models, actor: Subject) {
 }
 
 function denialReason(error: HttpException) {
-  const details = error instanceof BusinessException ? error.details : undefined;
+  const response = error.getResponse();
+  const details =
+    error instanceof BusinessException
+      ? error.details
+      : typeof response === 'object' && 'details' in response
+        ? response.details
+        : undefined;
   if (details && typeof details === 'object' && 'reason' in details) {
     switch (details.reason) {
       case 'NOT_PRODUCT_ADMIN':
@@ -209,10 +226,14 @@ export class ProtectedTransactions {
       return;
     // This transaction starts only after rollback. No raw DTO, exception text or key is copied.
     await this.db.$transaction(async (tx) => {
-      // A rejected first grant may precede local profile creation. Only link a
+      // A requested membership may not have a local profile. Only link a
       // known tenant profile, but retain the requested UUID for investigation.
       const requested =
-        op === 'grant.create' && membershipId && uuid.test(membershipId) ? membershipId : null;
+        ['grant.create', 'departure.start', 'departure.complete', 'handover.submit'].includes(op) &&
+        membershipId &&
+        uuid.test(membershipId)
+          ? membershipId
+          : null;
       const target = requested
         ? await tx.businessProfile.findFirst({
             where: { membershipId: requested },
@@ -258,6 +279,9 @@ export class ProtectedTransactions {
           const control = await this.db.lockTenantAuthz(changesScope ? 'update' : 'share');
           const member = await this.db.lockRoleSession(actor.clientId, actor.sessionRef);
           if (member !== actor.membershipId) changed('SESSION_CHANGED');
+          if (op === 'departure.complete' && command.relatedMembershipIds?.length) {
+            await this.db.lockOpenRoleSessions(command.relatedMembershipIds);
+          }
           await this.db.lockProfiles([actor.membershipId, ...(command.relatedMembershipIds ?? [])]);
           let checked = await this.auth.require(tx, actor, op, target, resolve);
           // A matching receipt is a read after reauthorization. Only a new copy
@@ -323,6 +347,15 @@ export class ProtectedTransactions {
               idempotencyKey: hash ? key : null,
               metadata: {
                 result: 'SUCCESS',
+                ...(result.verifiedTarget && {
+                  iam_versions: {
+                    operator: versions(actor),
+                    target: {
+                      ...versions(result.verifiedTarget),
+                      source: result.verifiedTarget.source,
+                    },
+                  },
+                }),
                 request_hash: hash,
                 before: audit ? audit.before : snapshot(result.before),
                 after: audit ? audit.after : snapshot(result.after),
@@ -342,7 +375,11 @@ export class ProtectedTransactions {
         if (error.code === 'P2003') throw new ConflictException('数据仍被引用或关联已变更');
       }
       const deniedId = command.tenantResourceId ?? target.id;
-      await this.recordDenial(error, actor, op, deniedId, command.relatedMembershipIds?.[0]);
+      const requested =
+        op === 'handover.submit'
+          ? command.requestedMembershipId
+          : command.relatedMembershipIds?.[0];
+      await this.recordDenial(error, actor, op, deniedId, requested);
       throw error;
     }
   }

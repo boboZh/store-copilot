@@ -199,6 +199,20 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // Called under the exclusive tenant lock before locking the departing profiles.
+  // Expiry does not close a session. Include every row that completion will close.
+  async lockOpenRoleSessions(membershipIds: readonly string[]) {
+    const tx = this.#lockTransaction();
+    const tenant = requestContext.requireTenant();
+    if (!membershipIds.length) return;
+    await this.#fixedSql.run(true, async () => {
+      await tx.$queryRaw`SELECT 1 FROM role_sessions
+        WHERE tenant_id = ${tenant} AND membership_id = ANY(${[...membershipIds]}::uuid[])
+          AND closed_at IS NULL
+        ORDER BY client_id, session_ref FOR UPDATE`;
+    });
+  }
+
   async lockProfiles(membershipIds: string[]) {
     const tx = this.#lockTransaction();
     const tenant = requestContext.requireTenant();

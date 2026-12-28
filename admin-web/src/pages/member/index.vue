@@ -1,7 +1,8 @@
 <template>
 	<GcPage title="人员与角色" class="access-page" v-loading="loading || searching">
 		<template #suffix>
-			<el-button @click="reset">刷新</el-button>
+			<el-button v-if="rights.handover" @click="$router.push('/member/handover')">工作交接</el-button>
+			<el-button v-if="tab !== 'departures'" @click="reset">刷新</el-button>
 			<el-button v-if="has('role.read')" @click="$router.push('/roles')">角色权限管理</el-button>
 		</template>
 		<template #pageContainer>
@@ -90,8 +91,15 @@
 						</el-table>
 						<el-button v-if="next" @click="search(next)">加载更多成员</el-button>
 					</el-tab-pane>
+					<el-tab-pane v-if="rights.preview" label="办理离职" name="departures">
+						<Departures
+							v-if="tab === 'departures'"
+							:role-label="grantRoleLabel"
+							:scope-label="labels"
+							:stores="data.stores"
+						/>
+					</el-tab-pane>
 				</el-tabs>
-				<el-empty v-if="!has('member.read') && !has('grant.read')" description="暂无可查看的成员或授权" />
 			</main>
 			<el-dialog v-model="visible" width="560px" :title="editing ? '调整范围' : '分配角色'" destroy-on-close>
 				<el-alert v-if="failure" :title="failure" type="error" :closable="false" />
@@ -126,7 +134,10 @@
 	</GcPage>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import Departures from './Departures.vue'
+import { departureAccess } from './departure'
 import GcPage from '@/components/custom-page/index.vue'
 import userModule from '@/store/user.module'
 import { identity } from '@/utils/identity'
@@ -149,7 +160,21 @@ const admin = profile.grant_id === null
 const api = management(profile)
 const has = (op: string) => profile.permissions.includes(op)
 const can = (row: Grant, op: string) => permitted(profile.permissions, row, op)
-const tab = ref(has('grant.read') ? 'grants' : 'members')
+const rights = departureAccess(profile)
+const route = useRoute(),
+	router = useRouter()
+const tab = ref(
+	rights.preview && 'departure' in route.query
+		? 'departures'
+		: has('grant.read')
+			? 'grants'
+			: has('member.read')
+				? 'members'
+				: 'departures',
+)
+watch(tab, value => {
+	if (value !== 'departures' && 'departure' in route.query) void router.replace('/member')
+})
 const grants = ref<Grant[]>([]),
 	members = ref<Member[]>([])
 const cursor = ref<string | null>(null),

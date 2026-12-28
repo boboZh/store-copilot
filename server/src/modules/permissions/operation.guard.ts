@@ -40,9 +40,21 @@ export const RequireFieldOperation = (fields: FieldActions): MethodDecorator =>
   SetMetadata(entry, fields);
 
 // Before DTO validation these IDs describe the attempted operation only.
-function entryTarget(action: Operation, pathId: string | undefined, body: unknown) {
+function entryTarget(action: Operation, pathId: string | undefined, body: unknown, route: string) {
   if (pathId || !body || typeof body !== 'object') return { id: pathId };
   const fields = body as Record<string, unknown>;
+  if (action === 'departure.start') {
+    return { membershipId: iamId.safeParse(fields.membership_id).data };
+  }
+  if (action === 'handover.submit') {
+    if (route.endsWith('/work/handover')) {
+      return {
+        id: iamId.safeParse(fields.storeId).data,
+        membershipId: iamId.safeParse(fields.targetMembershipId).data,
+      };
+    }
+    return { membershipId: iamId.safeParse(fields.target_membership_id).data };
+  }
   if (action === 'grant.create') {
     return {
       id: iamId.safeParse(fields.role_id).data,
@@ -139,7 +151,7 @@ export class OperationGuard implements CanActivate {
     if (!actions.length) throw new BadRequestException('缺少需要修改的字段');
     for (const action of new Set(actions)) {
       if (!operations.has(action)) denied();
-      const target = entryTarget(action, params?.id, request.body);
+      const target = entryTarget(action, params?.id, request.body, request.routeOptions?.url ?? '');
       await this.transactions.checkEntry(action, request.method, target.id, target.membershipId);
     }
     return true;

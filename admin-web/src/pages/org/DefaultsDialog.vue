@@ -54,7 +54,7 @@ import GcDialog from '@/components/custom-dialog/index.vue'
 import userModule from '@/store/user.module'
 import { organization, reason, type Store } from '@/api/organization'
 import { choices, duties, label, selection, statuses, type Candidates, type Settings } from './default-people'
-const props = defineProps<{ store: Store }>()
+const props = defineProps<{ store: Pick<Store, 'id' | 'name' | 'store_code'> }>()
 defineEmits<{ (event: 'close'): void }>()
 const profile = userModule().profile!
 const api = organization(profile)

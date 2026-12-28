@@ -60,7 +60,13 @@ router.beforeEach(async to => {
 	const decision = await restoreSession(to.path)
 	if (decision !== true) return decision
 	const entry = managementEntries.find(e => e.path === to.matched[to.matched.length - 1]?.path)
-	if (entry && !available(entry, user.permissions)) return '/403'
+	if (entry && !available(entry, user.permissions, user.profile?.tenant_scope)) return '/403'
+	if (
+		to.path === '/member' &&
+		'departure' in to.query &&
+		(!user.profile?.tenant_scope || !user.permissions.includes('departure.preview'))
+	)
+		return '/403'
 	if (!to.matched.every(route => hasPermission(route.meta.permission, user.permissions))) return '/403'
 })
 

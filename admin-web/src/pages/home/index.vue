@@ -98,7 +98,7 @@ const cards = computed(() =>
 )
 const links = computed(() =>
 	managementEntries
-		.filter(entry => available(entry, user.permissions))
+		.filter(entry => available(entry, user.permissions, user.profile?.tenant_scope))
 		.map(entry => ({
 			...entry,
 			icon:

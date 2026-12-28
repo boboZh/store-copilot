@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
 import { parse } from '../organization/inputs';
-import { TransferAdmin } from './transfer-admin';
+import { RequireOperation } from '../permissions/operation.guard';
 import {
   handoverBody,
   handoverQuery,
@@ -12,47 +13,55 @@ import {
 import { TransferPeople } from './transfer-people.service';
 import { TransfersService } from './transfers.service';
 
+const empty = z.object({}).strict();
+
 @Controller()
 @ApiBearerAuth()
-@UseGuards(TransferAdmin)
 export class TransfersController {
   constructor(
     private readonly service: TransfersService,
     private readonly people: TransferPeople,
   ) {}
 
+  @RequireOperation('handover.preview')
   @Get('transfers')
   async preview(@Query() query: unknown) {
     const input = parse(previewQuery, query);
     const { ids, version } = await this.service.preview({
-      source: input.source_user_id,
+      sourceMembershipId: input.source_membership_id,
       storeId: input.store_id,
       kind: input.kind,
     });
     return { ids, version };
   }
 
+  @RequireOperation('handover.submit')
   @Post('transfers')
   @HttpCode(200)
-  commit(@Body() body: unknown) {
-    const { version, kind, ids, target_user_id } = parse(submission, body);
-    return this.service.commit({ version, kind, ids, target: target_user_id });
+  commit(@Query() query: unknown, @Body() body: unknown) {
+    parse(empty, query);
+    const { version, kind, ids, target_membership_id } = parse(submission, body);
+    return this.service.commit({ version, kind, ids, targetMembershipId: target_membership_id });
   }
 
+  @RequireOperation('handover.preview')
   @Get('work/members')
   members(@Query() query: unknown) {
     return this.people.members(parse(memberQuery, query));
   }
 
+  @RequireOperation('handover.preview')
   @Get('work/handover')
   async handover(@Query() query: unknown) {
     const { ids, version, options } = await this.service.preview(parse(handoverQuery, query), true);
     return { count: ids.length, options, version };
   }
 
+  @RequireOperation('handover.submit')
   @Post('work/handover')
   @HttpCode(200)
-  submitHandover(@Body() body: unknown) {
+  submitHandover(@Query() query: unknown, @Body() body: unknown) {
+    parse(empty, query);
     return this.service.commit(parse(handoverBody, body));
   }
 }

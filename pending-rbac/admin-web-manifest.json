@@ -31,8 +31,8 @@
   },
   {
     "path": "admin-web/src/pages/member/Handover.vue",
-    "restore": "M7-S01",
-    "sha256": "165ab9b8c8b10de16937a73172f6782c19da902aaccc30f350bc0c295528654a"
+    "sha256": "165ab9b8c8b10de16937a73172f6782c19da902aaccc30f350bc0c295528654a",
+    "restored": "M7-S01"
   },
   {
     "path": "admin-web/src/pages/member/index.route.ts",
@@ -90,8 +90,8 @@
   },
   {
     "path": "admin-web/src/api/organization.ts-M7-S01",
-    "restore": "M7-S01",
-    "sha256": "e911b50d646220fddcbdffff3a8e639b2ad65003759134754cdbb1f927439e47"
+    "sha256": "e911b50d646220fddcbdffff3a8e639b2ad65003759134754cdbb1f927439e47",
+    "restored": "M7-S01"
   },
   {
     "path": "admin-web/src/api/organization.ts-M5-S05",
