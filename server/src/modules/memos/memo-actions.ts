@@ -46,7 +46,7 @@ export class MemoActions {
       return this.adapter(input.source_id, input.payload);
     });
   }
-  private async source(tx: Models, id: string) {
+  async source(tx: Models, id: string) {
     const card = await tx.memoCard.findFirstOrThrow({
       where: { id, category: { workstream: 'A' } },
       include: {

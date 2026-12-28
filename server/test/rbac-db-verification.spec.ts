@@ -107,7 +107,7 @@ it('handover: previous assignee loses submission, successor resubmits, old proof
   const f = await tasks(http, rights);
   const old = f.other;
   await f.hold(
-    await f.custom('复核', ['action.read', 'action.rectify.review']),
+    await f.custom('复核', ['action.read', 'action.rectify.review', 'notification.read']),
     [f.west],
     old.membershipId,
   );

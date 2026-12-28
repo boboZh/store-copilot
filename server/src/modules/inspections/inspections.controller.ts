@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import {
@@ -41,6 +42,15 @@ export class InspectionsController {
   list(@Query() q: unknown) {
     return this.reader.list(parse(filters, q));
   }
+  @Post('inspections/:id/retry')
+  @RequireOperation('inspection.ai.retry')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  retry(@Param('id') id: string, @Body() body: unknown) {
+    parse(z.object({}).strict().optional(), body);
+    return this.service.retry(parse(uuid, id));
+  }
+
   @Post('inspections')
   @RequireOperation('inspection.create')
   @HttpCode(200)

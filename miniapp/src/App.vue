@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useVoiceQueue } from '@/features/voice/queue';
+import { useProgress } from '@/pages/report/progress';
 import { watch } from 'vue';
 import { cleanDraftImages } from '@/features/voice/images';
 
@@ -17,12 +19,34 @@ onLaunch(() => {
   }
   appStore.initNetworkMonitor();
 
+  const queue = useVoiceQueue();
+  const progress = useProgress();
   cleanDraftImages();
+  watch(
+    () => queue.receipt,
+    (r) => {
+      if (r) progress.acceptReceipt(r);
+    },
+    { flush: 'sync' },
+  );
+  watch(
+    () =>
+      appStore.isConnected &&
+      userStore.isLoggedIn &&
+      !userStore.switching &&
+      !userStore.paused &&
+      userStore.partition &&
+      [userStore.draftScope, userStore.partition, userStore.viewEpoch].join('|'),
+    (ready) => {
+      if (ready) void queue.sync(true);
+    },
+    { immediate: true },
+  );
   watch(
     () => appStore.isConnected,
     (connected) => {
       if (connected) revalidate();
-      else if (userStore.isLoggedIn) userStore.pause();
+      else if (userStore.isLoggedIn) userStore.disconnect();
     },
     { flush: 'sync' },
   );

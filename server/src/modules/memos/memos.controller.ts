@@ -58,6 +58,15 @@ export class MemosController {
   handover(@Param('id') id: string) {
     return this.people.options(parse(uuid, id));
   }
+  @Post('memos/:id/retry')
+  @RequireOperation('memo.ai.retry')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  retry(@Param('id') id: string, @Body() body: unknown) {
+    parse(z.object({}).strict().optional(), body);
+    return this.memos.retry(parse(uuid, id));
+  }
+
   @Post('memos')
   @RequireOperation('memo.create')
   @HttpCode(200)

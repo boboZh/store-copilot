@@ -8,6 +8,32 @@ export interface RequestOptions extends TransportOptions {
   viewEpoch?: number;
 }
 
+// 普通请求与文件代理共用失效规则。明确撤销针对发起凭据，即使页面已经切换。
+export function handleBusinessFailure(
+  error: unknown,
+  sent: { scope: string; token: string; generation: number; epoch: number },
+) {
+  const user = useUserStore(pinia);
+  user.checkScope(sent.scope);
+  if (sent.generation !== user.credentialGeneration || sent.token !== user.token)
+    throw new Error('登录凭证已变更');
+  if (!(error instanceof RequestError)) return user.checkView(sent.epoch);
+  const reason = (error.details as { reason?: string })?.reason ?? '';
+  if (error.statusCode === 401 && !user.isExpired(error)) {
+    user.expire();
+    throw error;
+  }
+  if (
+    error.statusCode === 403 &&
+    ['PRODUCT_NOT_SUBSCRIBED', 'LOCAL_USER_NOT_AUTHORIZED', 'ACCESS_DENIED'].includes(reason)
+  )
+    return user.clearStoreView();
+  user.checkView(sent.epoch);
+  if (error.statusCode === 409 && ['ROLE_CONTEXT_CHANGED', 'SESSION_CHANGED'].includes(reason))
+    user.clearStoreView();
+  else if ([429, 503].includes(error.statusCode)) user.pause();
+}
+
 export async function request<T = unknown>(options: RequestOptions): Promise<T> {
   if (options.skipAuth || options.service === 'iam') return send<T>(options);
 
@@ -44,32 +70,7 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
         throw new Error('登录凭证已变更');
       return data;
     } catch (error) {
-      user.checkScope(scope);
-      const sameCredential = generation === user.credentialGeneration && token === user.token;
-      if (
-        error instanceof RequestError &&
-        error.statusCode === 401 &&
-        !user.isExpired(error) &&
-        sameCredential
-      ) {
-        user.expire();
-        throw error;
-      }
-      user.checkView(epoch);
-      if (!sameCredential) throw new Error('登录凭证已变更');
-      if (error instanceof RequestError) {
-        const reason = (error.details as { reason?: string })?.reason;
-        if (
-          (error.statusCode === 403 &&
-            ['PRODUCT_NOT_SUBSCRIBED', 'LOCAL_USER_NOT_AUTHORIZED', 'ACCESS_DENIED'].includes(
-              reason ?? '',
-            )) ||
-          (error.statusCode === 409 &&
-            ['ROLE_CONTEXT_CHANGED', 'SESSION_CHANGED'].includes(reason ?? ''))
-        )
-          user.clearStoreView();
-        else if ([429, 503].includes(error.statusCode)) user.pause();
-      }
+      handleBusinessFailure(error, { scope, token, generation, epoch });
       if (error instanceof RequestError && error.statusCode === 401) {
         if (user.isExpired(error)) {
           if (!attempt && (!options.method || options.method === 'GET')) {

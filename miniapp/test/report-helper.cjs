@@ -70,6 +70,7 @@ function setup() {
       const read = report.inspection;
       report.inspection = async (...params) => ({
         allowed_operations: [
+          'ai.retry',
           'card.create',
           'card.update',
           'card.discard',
@@ -82,10 +83,10 @@ function setup() {
     const methods =
       kind === 'memos'
         ? 'classify, manual, converting, choices'
-        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError, choose, choices, preview, blocked';
+        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError, choose, choices, assigneeLabel, preview, blocked';
     const page = load(
       'pages/' + kind + '/detail.vue',
-      'review, finishReview, reload, row, error, busy, stale, ready, ' + methods,
+      'retry, review, finishReview, reload, row, error, busy, stale, ready, ' + methods,
     );
     hooks.load({ id: 'record' });
     hooks.show();

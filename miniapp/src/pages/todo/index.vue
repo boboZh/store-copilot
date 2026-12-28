@@ -8,13 +8,16 @@
       >暂无可用门店，请联系管理员或查看当前企业 ›</navigator
     >
   </view>
+  <view v-else-if="!user.can('action.read') && canPool" class="sheet"
+    ><SopPool :active="visible"
+  /></view>
   <view v-else-if="!user.can('action.read')" class="sheet"
     ><text class="note">当前角色未开放我的待办</text></view
   ><view v-else class="sheet">
     <inspection-progress />
     <view class="row">
       <text class="heading">我的待办</text>
-      <button class="chip" :disabled="busy" :loading="busy" @tap="load()">刷新</button>
+      <button v-if="!pool" class="chip" :disabled="busy" :loading="busy" @tap="load()">刷新</button>
     </view>
     <text class="note">我执行或复核的未闭环任务</text>
     <view class="choices">
@@ -29,7 +32,9 @@
       </button>
     </view>
 
+    <SopPool v-if="pool" :active="visible" />
     <TaskList
+      v-else
       :rows="rows"
       :busy="busy"
       :now="now"
@@ -41,6 +46,8 @@
   </view>
 </template>
 <script setup lang="ts">
+import { onShow, onHide } from '@dcloudio/uni-app';
+import SopPool from './SopPool.vue';
 import { ref, computed, watch } from 'vue';
 import { fetchActions } from '@/api/actions';
 import { useUserStore } from '@/stores';
@@ -51,8 +58,13 @@ import TaskList from './TaskList.vue';
 import { useClock } from './presentation';
 const category = ref<ActionItemType>();
 const user = useUserStore();
+const visible = ref(false);
+onShow(() => (visible.value = true));
+onHide(() => (visible.value = false));
+const canPool = computed(() => user.can('sop.read') || user.can('sop.frequency.read'));
+const pool = computed(() => category.value === 'SOP_SUGGESTION' && canPool.value);
 const { rows, busy, error, next, load } = useList((cursor) =>
-  !user.currentStore || !user.can('action.read')
+  pool.value || !user.currentStore || !user.can('action.read')
     ? Promise.resolve({ items: [], next_cursor: null })
     : fetchActions('MINE', category.value, cursor),
 );
@@ -64,7 +76,11 @@ const filters = computed(() => {
     { label: '行动计划', type: 'ACTION_PLAN' },
     { label: '筹备', type: 'NEW_STORE_PREP' },
   ];
-  if (user.can('sop.read')) options.push({ label: 'SOP 建议', type: 'SOP_SUGGESTION' });
+  if (canPool.value)
+    options.push({
+      label: user.can('sop.read') ? 'SOP 建议池' : '高频问题',
+      type: 'SOP_SUGGESTION',
+    });
   return options;
 });
 watch(

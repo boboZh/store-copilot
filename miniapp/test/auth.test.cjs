@@ -181,6 +181,7 @@ function setup(testPhoneEnabled = false) {
     modules['@/stores'].useAppStore = () => useAppStore(modules['@/stores'].pinia);
     modules['@/features/voice/queue'] = { useVoiceQueue: () => ({ sync }) };
     modules['@/features/voice/images'] = { cleanDraftImages };
+    modules['@/pages/report/progress'] = { useProgress: () => ({ acceptReceipt() {} }) };
     modules['@dcloudio/uni-app'] = { onLaunch: (fn) => fn(), onShow: () => {} };
     uni.getNetworkType = ({ success }) => success({ networkType: 'wifi' });
     const source = fs
@@ -302,7 +303,7 @@ test('会话读取或无效会话清理失败后仍初始化，重新登录并�
     await nextTick();
     await new Promise(setImmediate);
     assert.equal(user.can('memo.own.read'), true);
-    assert.deepEqual(syncs, []);
+    assert.deepEqual(syncs, [true]);
   }
 });
 
@@ -989,7 +990,11 @@ test('退出或切换后旧预签名响应不能用于上传', async () => {
   let done;
   replies.push(biz(me()), (o) => (done = o.success), biz(me(second)));
   await user.signIn(session);
-  const pending = uploadPrivateImage('MEMO', 'image/png', new ArrayBuffer(4));
+  const pending = uploadPrivateImage('MEMO', 'image/png', new ArrayBuffer(4), {
+    store_id: user.currentStoreId,
+    operation: 'memo.create',
+    resource_id: null,
+  });
   await new Promise(setImmediate);
   user.clearSession();
   await user.signIn(switched, second);
@@ -1696,4 +1701,22 @@ test('重登不读取旧会话，重新授予新 grant 不沿用前次分区或�
   assert.notEqual(user.partition, old);
   assert.equal(user.currentStoreId, id(4));
   assert.equal(cache.get('sc_session_v3').grantId, id(888));
+});
+
+test('断网只保留本次已核实的本地录入能力，服务暂停、冷启动和失权后均不借用', async () => {
+  const { store, user, replies } = setup();
+  replies.push(biz({ ...me(), permissions: ['memo.create'] }));
+  await user.signIn(session);
+  user.disconnect();
+  assert.equal(user.can('memo.create'), false);
+  assert.equal(user.canDraft('memo.create'), true);
+  assert.equal(user.canDraft('inspection.create'), false);
+  const cold = store();
+  cold.hydrate();
+  assert.equal(cold.canDraft('memo.create'), false);
+  user.pause();
+  assert.equal(user.canDraft('memo.create'), false);
+  replies.push(biz(me()));
+  await user.reloadProfile();
+  assert.equal(user.canDraft('memo.create'), false);
 });

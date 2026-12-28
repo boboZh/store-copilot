@@ -41,3 +41,15 @@ M6-S06 恢复 verification、控制器及服务的整改和筹备分支、小程
 M6-S07 恢复独立计划、进展、转派、延期及小程序下一轮表单和变更组件。责任快照留在 responsibility，转派与延期在 responsibility-changes，避免与确认服务循环依赖。原 action-plan-options 不再返回默认值。ProgressEditor 合入文本进展和复盘，语音段原件留 M8-S03。S02 故障注入使用单独的确认服务实例，生产接入与完整 HTTP 流程由 rbac-db-plans 覆盖。M6 清单无待迁项。
 
 M7-S01 核销服务端 7 份、Web 2 份。transfer-admin 由全局 OperationGuard 与 ProtectedTransactions 接管，候选和完整批次见 transfer-batch。原 transfers 六例保留分批、逐单日志、版本冲突和部分命中回滚，姓名按目标库无长度上限的 operator_name_snapshot 保留全文。实际锁等待与 Redis 消费见 rbac-db-transfers。Web 交接合并进 organization.ts 并复用首页 WorkRow。剩余服务端 45 份、Web 0 份、小程序 24 份。
+
+M8-S01 已核对原哈希并核销服务端 9 份、小程序 4 份，无独立待迁旧测试。原 sop/assignees 的固定督导交集由现有 permissions/eligibility、actions/action-sources 和交接资格替代。todo/index 合入现有列表，提报与建议池沿用当前视角，导出通过窄接口模拟传输。实库覆盖见 rbac-db-sop，页面覆盖见 sop.test.cjs。服务端剩余 36 份，小程序 20 份。
+
+M8-S02 核销服务端 17 份、小程序 2 份。AI 处理、Watchdog 与原七套测试恢复，ai-access 复核原授权，ai-writer 分开处理快照与有效目标。原 B05 标注只描述漏做步骤，按 R6 不推断执行人。两轨重试时钟和丢回执用例并入 report-progress、report-recovery。Worker 单独启动，通知接入留 S06。服务端剩余 19 份，小程序 18 份。
+
+M8-S03 核销服务端 4 份、小程序 5 份。文件代理复用 Evidence、SopExports、ActionReader 与 InspectionAccess，日志单独核对。生产 WS 入口在 main.ts，POC 不参与业务认证。ProgressEditor 恢复录音控件，首页和路由接入实时录音页，离线提交页与队列保留到 S04 合并。voice-poc 补回 8 例，录入判定改用当前角色操作。服务端剩余 15 份，小程序 13 份。
+
+M8-S04 核销小程序 9 份，剩余 4 份。队列、录入页、纠错组件与 40 项旧专项改按关系和授权分区；App、我的、auth 测试合入当前会话实现，进度沿用 S02 acceptReceipt，由 App 监听回执。已移交只结束本条，指定人改选传关系 ID。旧版无授权队列不绑定到新身份，共用整机容量并保留图片引用。订阅点留到 S06。
+
+M8-S05 核销服务端 6 份、小程序 2 份。站内列表、标读、预警与定时扫描统一按关系及场景资格过滤，沿用 M6 已接入的派单和整改触发点，原路径转导到 notifications。待复验只处理具体 PENDING 记录。铃铛接入现有 API，消息页使用当前角色与视图保护。原发送适配及模拟用例留 S06。剩余服务端 9 份、小程序 2 份。
+
+M8-S06 核销服务端 1 份、小程序 2 份。delivery 和 simulation 对接受控模拟器，notification-worker 保留站内独立路径，实际客户端及 C07 留微信专项。原申请点按 scenes 和 SubscribeHint 校验，回归见 rbac-db-delivery 和 subscription.test.cjs。M8 无剩余待迁项。服务端剩余 8 份旧迁移归 M9-S01，Web、小程序均为 0。

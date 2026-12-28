@@ -62,7 +62,7 @@ erDiagram
 |---|---|---|
 | voice_memos、memo_cards | creator_user_id、handover_target_user_id 分别替换为 P(creator)、可空 P(handover_target)，handover_acked_by 换可空 P(handover_acked_by) | (T,creator_membership_id,created_at)、(T,handover_target_membership_id)，保留每租户 client_msg_id 唯一，重放复核关系及原始内容 |
 | inspection_sessions | supervisor_user_id → P(supervisor)，submitted_by_user_id → P(submitted_by) | (T,supervisor_membership_id,ai_status,store_id)，提交人独立不可改。stable_inspection_input 对应替换，保留 client_msg_id 唯一 |
-| inspection_cards、inspection_card_targets | 可空 P(assignee)，新增 assignee_origin AI/MANUAL 可空，未选择为空。目标人由 user_id 改无前缀 P | 唯一(T,card_id,membership_id)，索引(T,membership_id)。首次 AI 快照不可改，确认复核人进入实际任务和审计 |
+| inspection_cards、inspection_card_targets | 可空 P(assignee)，任职、账号、姓名全空或全有，不存人选来源。派单时与正式任务原子写入相同执行人快照，后续转派不改卡片。目标人由 user_id 改无前缀 P | 唯一(T,card_id,membership_id)，索引(T,membership_id)。首次 AI 快照不可改，确认复核人进入实际任务和审计 |
 | voice_memos、inspection_sessions 的 AI 批次 | 各增 ai_role_id U、ai_grant_id U、ai_operation text，FK 角色、授权、目录。以原作者或原提交人为业务发起者，重试另存 P(ai_actor) | 受理或人工重试同时保存本批执行主体，Worker 与 Watchdog 都从库读，按 ai_retry_count 核对迟到结果，保留执行预算触发器 |
 | action_items | P(creator)、P(assignee)、P(reviewer) 替换账号关联。保留状态、证据、revision、sop_snapshot、source_type/id 和不可改首次期限 | 两职责分别 (T,职责关系,status,deadline_at)、(T,store_id,职责关系,status)，独立建计划唯一(T,creator_membership_id,client_msg_id)，同步 stable_action_create_receipt。保留 one_direct_memo_action 与 inherit_sop |
 | action_item_logs、system_audit_logs | 日志 P(operator)，审计可空 P(operator)（仅系统任务允许空），审计增 role_id U?、context_version bigint?、target_membership_id U?。metadata/meta 对交接写 kind、storeId、from/to 各含 membershipId、accountId、name 和 previousRevision | 审计增 (T,target_membership_id,created_at)、(T,resource_type,resource_id,action)，不得用账号或名字做交接证明。保留请求 ID、前后值、授权与离职结果，不存令牌或原始语音 |
@@ -76,3 +76,15 @@ erDiagram
 2. M3-S02 实现 `ensureTenant(T)`。完成身份及订阅核验后，首次建档或显式初始化共用同一事务。先 INSERT tenant_authz ON CONFLICT DO NOTHING，再 FOR UPDATE。seed_version 为 0 才调用上述函数并整套写入，失败一起回滚。完成后置 1，重跑只校验系统定义、校验目录版本，缺项报错由受控版本更新处理。禁止每次登录按名称重跑 [旧 seed](../contracts/seed.sql)，否则租户改名后会重生旧标签。
 3. 从[矩阵](03-permission-matrix.md)逐项建立固定目录和六个只读角色。五个业务码 PART_TIME、STAFF、MANAGER、SUPERVISOR、DIRECTOR，加 PRODUCT_ADMIN。只灌明确授予的可配置操作及管理员专属后台操作，派生条件和流程校验不单独发权。初始化委派集合、人员授权、门店及责任人均为空。租户字典 A 轨 7 类 30 项、B 轨 6 类 36 项，其他标签受保护。规则 loss_days/count=7/5，sop_days/stores/count=30/2/3，tag_limit=20。
 4. 首位 IAM 已指定人员通过实时映射登录，选择产品管理员，空门店可查角色并创建根区域、首家门店。普通受邀人只得基础入口。授权使用目录返回的关系先建档，复验后添加业务角色，门店责任人可稍后配置。测试夹具仅在隔离库建甲乙企业、同账号不同关系、空店/同店多店长及自定义副本。禁止从环境名单生成任何授权。
+
+## WX-03 · 微信意愿与投递增量
+
+本节在 M3 空库目标模型之上追加。只对已建立新 RBAC 基线的隔离库使用新增迁移，不覆盖历史脚本，不迁入旧 user_id 授权。同步 Prisma 两份模型、服务端租户隔离、额外约束、迁移检查、SQL 夹具、部署说明和指纹。
+
+| 对象 | 数据与约束 |
+|---|---|
+| wechat_subscription_receipts | 保存一次申请的幂等 ID、T、M、client_id、app_id、当前 session_ref、上下文版本、服务端签发的申请序号、场景与模板快照、有效期、结果摘要和处理状态。每次申请每模板一行，唯一 (T,M,request_id,template_id)。受理后按租户分页领取待核对行，队列仅传租户与记录 ID。核对完毕或过期后清理会话引用 |
+| wechat_subscription_preferences | 当前意愿唯一 (T,M,client_id,app_id,scene,template_id)，用 binding_id 和申请序号限定本次同意。状态 PENDING、ALLOWED、DENIED、UNKNOWN，只有 ALLOWED 且绑定非空并一致才可投递。更新要求序号较新，异步核对只完成同序号待核对行。拒绝先阻断，43101 仅影响本次绑定与意愿版本，重绑必须新授权 |
+| notification_logs | 保留原唯一键及 Delivery 枚举。增量记录实际发送来源、目标小程序及模板配置版本、意愿版本、绑定快照、尝试 ID、暂态重试数、凭证补发次数与 next_attempt_at。按租户、渠道、状态、下次尝试和 ID 分页。未知结果沿用 FAILED + DELIVERY_UNKNOWN，条件回写必须匹配尝试 ID。历史行无真实来源，禁止补发 |
+
+两张新表按 T、M 复合归属，按三类场景白名单约束。真实事件创建时固定目标配置并关联当时的意愿序号。若同意仍待核对，先等该序号核对，不改用其他绑定。已核对的旧事件仅允许同一绑定、同一模板且最新意愿仍有效时投递。尝试开始时记录实际使用的意愿版本，后续重试不得换绑定或模板。已明确不合格的历史事件不因后续授权复活。所有表禁止存储微信 access_token、openid、AppSecret、原始 sid 或微信请求正文。仅运营所需脱敏字段可进入指标。迁移测试核对站内历史、未读位、旧模拟行及重复键，回退先停真发再回切应用，保留兼容列。

@@ -32,6 +32,12 @@
       "
     />
     <text v-if="error" class="alert">{{ error }}</text>
+    <SubscribeHint
+      v-if="submitting && !prep"
+      ref="subscription"
+      operation="action.rectify.execute"
+      :scenes="scenes"
+    />
     <button v-if="submitting" class="btn primary" :disabled="!ready" @tap="submit">
       {{ prep ? '提交复核' : '提交验收' }}
     </button>
@@ -44,6 +50,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import SubscribeHint from '../report/SubscribeHint.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useUserStore } from '@/stores';
 import { uploadPrivateImage } from '@/api/files';
@@ -57,8 +64,10 @@ import {
 import { message } from '../report/model';
 import type { Decision } from './verification';
 
+const subscription = ref<InstanceType<typeof SubscribeHint>>();
 const props = defineProps<{
   taskId: string;
+  scenes: string[];
   storeId: string;
   submitting: boolean;
   disabled: boolean;
@@ -122,6 +131,7 @@ async function submit() {
   error.value = '';
   try {
     check();
+    if (!props.prep) subscription.value?.request();
     const keys: string[] = [];
     for (const file of photos.value) {
       if (!file.key) {

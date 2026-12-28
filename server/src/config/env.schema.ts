@@ -11,6 +11,16 @@ export const envSchema = z.object({
   APP_NAME: z.string().min(1).default('store-copilot-server'),
   APP_HOST: z.string().min(1).default('0.0.0.0'),
   APP_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PUBLIC_API_BASE_URL: z
+    .string()
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+      );
+    })
+    .optional(),
   API_PREFIX: z.string().default('api/v1'),
   TZ: z.string().default('Asia/Shanghai'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

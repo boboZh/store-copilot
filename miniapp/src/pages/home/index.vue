@@ -37,11 +37,22 @@
     <navigator v-else class="card" url="/pages/login/index" open-type="reLaunch"
       >登录后查看门店</navigator
     >
+    <button
+      v-if="
+        !appStore.isConnected &&
+        userStore.currentStore &&
+        (userStore.canDraft('memo.create') || userStore.canDraft('inspection.create'))
+      "
+      class="card"
+      @tap="record"
+    >
+      离线录入文字和图片
+    </button>
     <template v-if="visible && !userStore.paused && userStore.currentStore">
       <view
         v-if="userStore.can('memo.create') || userStore.can('inspection.create')"
         class="record"
-        @tap="unavailable"
+        @tap="record"
       >
         <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
         <text>语音录入</text>
@@ -99,8 +110,9 @@ const emptyMessage = computed(() => {
   if (userStore.profile?.access === 'BASIC') return '暂无角色，请联系管理员分配';
   return userStore.currentRole ? '当前角色暂无可用门店' : '请选择一个角色进入工作台';
 });
-function unavailable() {
-  uni.showToast({ title: '此功能暂未开放', icon: 'none' });
+function record() {
+  if (userStore.canDraft('memo.create') || userStore.canDraft('inspection.create'))
+    uni.navigateTo({ url: '/pages/voice/index' });
 }
 const visible = ref(false);
 let visit = 0;

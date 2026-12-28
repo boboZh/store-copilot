@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, ServiceUnavailableException } from '@n
 import { ConfigService } from '@nestjs/config';
 import OSS from 'ali-oss';
 import { z } from 'zod';
-import { Business, bytes, imageId, Upload } from './image';
+import { bytes, imageId, Upload } from './image';
 
 const dimension = z.object({ value: z.coerce.number().int().positive() });
 const info = z.object({
@@ -55,13 +55,18 @@ export class OssService {
     return { object_key: key, upload_url, expires_at };
   }
 
-  async read(type: Business, key: string, thumbnail: boolean) {
-    imageId(type, key);
-    const ttl = this.config.get<number>('OSS_READ_TTL_SECONDS', 1200);
-    const queries = thumbnail ? { 'x-oss-process': 'image/resize,w_480' } : {};
-    const expires_at = this.expiry(ttl);
-    const signed_url = await this.storage().signatureUrlV4('GET', ttl, { queries }, key);
-    return { object_key: key, signed_url, expires_at };
+  async stream(key: string, thumbnail: boolean) {
+    const client = this.storage();
+    try {
+      const result = await client.getStream(
+        key,
+        thumbnail ? { process: 'image/resize,w_480' } : {},
+      );
+      if (!result.stream) throw new Error('empty stream');
+      return result.stream as import('node:stream').Readable;
+    } catch {
+      throw new ServiceUnavailableException('私有文件暂不可读');
+    }
   }
 
   async inspect(key: string, input: Upload) {

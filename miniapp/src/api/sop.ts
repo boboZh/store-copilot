@@ -1,6 +1,6 @@
 import { http } from '@/utils/request';
 import { RequestError } from '@/types/api';
-import type { Action } from './report';
+import type { Action, Receipt } from './report';
 
 export interface SopFields {
   readonly canPromoteToSop: boolean;
@@ -17,6 +17,7 @@ export interface Alert {
 export type Promotion = { title: string; description: string } & (
   { biz_type: 'MEMO_CARD' | 'ACTION_ITEM'; biz_id: string } | Pick<Alert, 'tag_item_id' | 'version'>
 );
+export type ConfirmedPromotion = Promotion & { confirmation_id: string };
 type Page<T> = { items: T[]; next_cursor: string | null };
 const silent = { silentError: true };
 export function fetchAlerts(
@@ -24,9 +25,9 @@ export function fetchAlerts(
 ) {
   return http.get<Page<Alert>>('/sop/high-frequency-alerts', filters, silent);
 }
-export async function submitSuggestion(input: Promotion) {
+export async function submitSuggestion(input: ConfirmedPromotion) {
   try {
-    return await http.post<Action>('/sop/promote', input, silent);
+    return await http.post<Action | Receipt>('/sop/promote', input, silent);
   } catch (e) {
     // The existing detail writer rereads after uncertain results. Conflicts need that same check.
     if (e instanceof RequestError && e.statusCode === 409)
@@ -61,7 +62,11 @@ export function fetchSuggestions(status: PoolStatus, cursor?: string) {
   );
 }
 export function submitReview(id: string, status: ReviewResult, content_text: string) {
-  return http.post<Suggestion>('/sop/' + id + '/review', { status, content_text }, silent);
+  return http.post<Suggestion | Receipt>(
+    '/sop/' + id + '/review',
+    { status, content_text },
+    silent,
+  );
 }
 export function exportSuggestions(format: ExportFormat, action_ids: string[]) {
   return http.post<{ text: string } | { download_url: string; expires_at: string }>(

@@ -13,13 +13,16 @@
         >
         <text class="note">{{ beijing(row.created_at) }}</text>
         <text v-if="row.content_text" class="copy">{{ row.content_text }}</text>
-        <Photos v-if="row.images?.length" :images="row.images" />
+        <Photos v-if="!suspended && row.images?.length" :images="row.images" />
         <text v-if="row.ai_status === 'PENDING'" class="note">{{
           later ? '仍在归类，请稍后查看' : '已保存，AI 正在归类，可继续录入。'
         }}</text>
         <template v-if="row.ai_status === 'FAILED' && row.content_text">
           <text class="alert">原始记录已保留。</text>
           <template v-if="!manual">
+            <button v-if="canRetry" class="btn" :disabled="busy || stale || !!review" @tap="retry">
+              重新解析
+            </button>
             <button
               v-if="user.can('memo.card.create')"
               class="btn"
@@ -85,6 +88,12 @@
         >
           标记已阅
         </button>
+        <SopPromote
+          :source="card"
+          kind="MEMO_CARD"
+          :disabled="busy || stale || !!converting || !!review || suspended"
+          @save="propose"
+        />
         <navigator
           v-if="card.action_item_id"
           class="link"
@@ -99,7 +108,7 @@
               :store="row.store_id"
               :disabled="busy || stale || !!review"
               :suspended="suspended"
-              :images="row.images"
+              :images="suspended ? [] : row.images"
               @uncertain="uncertain"
               @cancel="converting = ''"
               @created="created"
@@ -129,6 +138,9 @@
   </view>
 </template>
 <script setup lang="ts">
+import SopPromote from '../todo/SopPromote.vue';
+import type { ConfirmedPromotion } from '@/api/sop';
+
 import { computed, ref } from 'vue';
 import { useUserStore } from '@/stores';
 import { report, type Memo, type Category, type CardInput } from '@/api/report';
@@ -141,6 +153,7 @@ import {
   states,
   tagLine,
 } from '../report/model';
+import { batchStart } from '../report/model';
 import { useProgress } from '../report/progress';
 import { useRecord } from '../report/use-record';
 import CardEditor from '../report/CardEditor.vue';
@@ -162,6 +175,7 @@ const {
   stale,
   suspended,
   retrySession,
+  retryAnalysis,
   accept,
   reload,
   run,
@@ -185,6 +199,23 @@ const choices = computed(() => {
   return floor ? tags.value : tags.value.filter((c) => c.code !== 'HANDOVER');
 });
 const ready = computed(() => !stale.value && !tagError.value && !!choices.value.length);
+const canRetry = computed(() => user.can('memo.create') && user.can('memo.ai.retry'));
+function retry() {
+  if (
+    stale.value ||
+    review.value ||
+    !(
+      row.value?.ai_status === 'FAILED' &&
+      row.value.content_text &&
+      !manual.value &&
+      canRetry.value
+    )
+  )
+    return;
+  return retryAnalysis(report.retryMemo, (data) => {
+    if (data.ai_status === 'PENDING') progress.begin(data.id, 'A', batchStart(data, Date.now()));
+  });
+}
 function leave() {
   tagsRequest++;
   detach?.();
@@ -267,6 +298,12 @@ function created(id?: string) {
     return;
   }
   uni.navigateTo({ url: '/pages/memos/action?id=' + id });
+}
+function propose(input: ConfirmedPromotion) {
+  return writeCard(
+    () => report.submitSuggestion(input),
+    () => uni.showToast({ title: '已提报 SOP', icon: 'none' }),
+  );
 }
 </script>
 <style lang="scss" scoped>

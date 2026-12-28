@@ -702,3 +702,118 @@ test('转派候选持续不可用时，初次进入和复验后可独立办理�
   assert.equal(user.paused, false);
   assert.equal(requests, 1);
 });
+
+for (const kind of ['memos', 'inspections']) {
+  test(kind + ' 重试解析丢回执后回读已有卡片，阻止按失败状态重复归类', async () => {
+    const { open, report, failure } = setup();
+    let retried = false;
+    const status = kind === 'memos' ? 'SUCCESS' : 'PENDING_CONFIRM';
+    report.memo = report.inspection = async () => ({
+      id: 'record',
+      ai_status: retried ? status : 'FAILED',
+      cards: retried ? [{ id: 'loss' }] : [],
+      content_text: '西瓜报损',
+    });
+    report.retryMemo = report.retryInspection = async () => {
+      retried = true;
+      throw failure(kind === 'memos' ? 0 : 409);
+    };
+    const page = await open(kind);
+    if (kind === 'memos') page.manual.value = false;
+    else page.cancel();
+    await page.retry();
+    assert.equal(page.row.value.ai_status, status);
+    assert.equal(page.row.value.cards[0].id, 'loss');
+    assert.equal(page.busy.value, false);
+    if (kind === 'memos') {
+      let writes = 0;
+      report.classify = async () => writes++;
+      page.manual.value = true;
+      await page.classify(input);
+      assert.equal(writes, 0);
+    }
+  });
+}
+
+test('重试解析回执和回读均失败时，不能继续用旧状态提交，刷新后可恢复', async () => {
+  const { open, report, failure } = setup();
+  let reads = 0;
+  report.memo = async () => {
+    if (++reads === 2) throw failure(0);
+    return { id: 'record', ai_status: 'FAILED', cards: [], content_text: '记事' };
+  };
+  report.retryMemo = async () => {
+    throw failure(502);
+  };
+  const page = await open('memos');
+  page.manual.value = false;
+  await page.retry();
+  assert.ok(!page.row.value || page.stale.value);
+  assert.ok(page.error.value);
+  await page.reload();
+  assert.equal(page.row.value.ai_status, 'FAILED');
+  assert.equal(page.ready.value, true);
+});
+
+test('重试解析被拒绝时保留明确错误，撤权时立即清空详情', async () => {
+  const { open, report, failure } = setup();
+  let reads = 0;
+  report.memo = async () => {
+    reads++;
+    return { id: 'record', ai_status: 'FAILED', cards: [], content_text: '记事' };
+  };
+  const page = await open('memos');
+  page.manual.value = false;
+  for (const status of [429, 403]) {
+    report.retryMemo = async () => {
+      throw failure(status);
+    };
+    await page.retry();
+    assert.ok(page.error.value);
+    assert.equal(!!page.row.value, status === 429);
+    assert.equal(reads, 1);
+  }
+});
+
+test('同一视角消息数与铃铛一致，切换后迟到的标读不跳转，失权不再加载', async () => {
+  const { load, user, modules, hooks } = setup();
+  const marked = Promise.withResolvers();
+  const rows = [
+    { id: 'one', is_read: false },
+    { id: 'two', is_read: false },
+  ];
+  let reads = 0,
+    marks = 0;
+  user.checkScope = () => {};
+  modules['@dcloudio/uni-app'].onReachBottom = () => {};
+  modules['../report/use-list'] = load('pages/report/use-list.ts');
+  modules['@/api/notifications'] = {
+    fetchNotices: async () => {
+      reads++;
+      return { items: rows, unread_count: 2, next_cursor: null };
+    },
+    destination: () => '/pages/todo/detail?id=one',
+    markRead: () => {
+      marks++;
+      return marked.promise;
+    },
+  };
+  const bell = load('pages/home/NoticeBell.vue', 'unread');
+  const page = load('pages/notifications/index.vue', 'rows,open,problem');
+  hooks.show();
+  await tick();
+  assert.equal(bell.unread.value, 2);
+  assert.equal(page.rows.value.length, bell.unread.value);
+  const late = page.open(rows[0]);
+  assert.equal(marks, 1);
+  user.can = () => false;
+  user.viewEpoch = 1;
+  marked.resolve();
+  await late;
+  hooks.show();
+  await tick();
+  assert.equal(page.rows.value.length, 0);
+  assert.equal(bell.unread.value, undefined);
+  assert.equal(page.problem.value, '');
+  assert.equal(reads, 2);
+});

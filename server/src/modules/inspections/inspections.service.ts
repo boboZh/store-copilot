@@ -1,3 +1,4 @@
+import { AiQueue } from '../ai/ai-queue';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/exceptions/error-code.enum';
@@ -15,7 +16,41 @@ export class InspectionsService {
     private readonly work: ReportWork,
     private readonly reader: InspectionReader,
     private readonly files: Evidence,
+    private readonly queue: AiQueue,
   ) {}
+  async retry(id: string) {
+    const actor = requestContext.requireSubject();
+    const row = await this.db.inspectionSession.findFirstOrThrow({ where: { id } });
+    if (row.supervisorMembershipId !== actor.membershipId) denied('BUSINESS_CONDITION_DENIED');
+    await this.work.write('inspection.ai.retry', row.storeId, [], async (tx, store, name) => {
+      await this.work.store(tx, 'inspection.create', row.storeId);
+      await this.work.store(tx, 'inspection.read', row.storeId);
+      if (row.aiStatus !== 'FAILED') throw new ConflictException('解析状态已变化，请刷新');
+      const updated = await tx.inspectionSession.updateMany({
+        where: {
+          id,
+          storeId: store.id,
+          supervisorMembershipId: actor.membershipId,
+          aiStatus: 'FAILED',
+          aiRetryCount: row.aiRetryCount,
+        },
+        data: {
+          aiStatus: 'PROCESSING',
+          aiRetryCount: { increment: 1 },
+          aiRoleId: actor.roleId,
+          aiGrantId: actor.grantId!,
+          aiOperation: 'inspection.ai.retry',
+          aiActorMembershipId: actor.membershipId,
+          aiActorAccountId: actor.accountId,
+          aiActorNameSnapshot: name,
+        },
+      });
+      if (!updated.count) throw new ConflictException('解析状态已变化，请刷新');
+    });
+    await this.queue.publish('B', id, row.aiRetryCount + 1);
+    return project([id], () => this.reader.detail(id));
+  }
+
   async submit(input: Submission) {
     const a = requestContext.requireSubject();
     const {
@@ -80,6 +115,7 @@ export class InspectionsService {
           });
           return row.id;
         });
+        await this.queue.publish('B', id, 0);
       } catch (error) {
         id = await replay();
         if (!id) throw error;

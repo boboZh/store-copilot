@@ -3,6 +3,10 @@ info:
   title: Store Copilot · 业务 API
   version: 0.2.0
   description: 租户取自已验证身份。JSON 成功响应 code 为 0，时间使用 RFC 3339。分页无下一页时 next_cursor 为 null。
+x-voice-stream:
+  path: /api/v1/voice/stream
+  headers: [Authorization, X-Session-Ref, X-Context-Version, X-Store-Id, X-Workstream, X-Operation]
+  description: A 对应 memo.create，B 对应 inspection.create。行动计划口述使用 A 和 action.plan.progress 或 action.plan.review，另必传 X-Resource-Id。每次连接、音频批次和结束时核验。原录音不落库。
 x-notification-policy:
   timing: 每日北京时间 09:00（含）至 09:30（不含）扫描。仅食安红线派给非本人的在职店长允许全天即时微信。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
   rate: 同一小程序 AppID 下全部租户及 Worker 副本共享微信发送上限。默认每秒 5 条，服务端环境变量 WECHAT_SEND_QPS 仅允许 1～20 的整数。食安红线优先，超出速率排队，不丢弃，不增加后台配置页。
@@ -1759,6 +1763,9 @@ paths:
     post:
       operationId: postFilesPresign
       summary: 申请私有图片上传地址
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1767,6 +1774,9 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                store_id: {type: string, format: uuid}
+                operation: {type: string}
+                resource_id: {type: string, format: uuid, nullable: true}
                 biz_type:
                   type: string
                   enum:
@@ -1782,16 +1792,61 @@ paths:
                   minimum: 1
                   maximum: 5242880
               required:
+                - store_id
+                - operation
+                - resource_id
                 - biz_type
                 - content_type
                 - size_bytes
+              oneOf:
+                - properties:
+                    biz_type: {enum: [MEMO]}
+                    operation: {enum: [memo.create]}
+                    resource_id: {type: string, nullable: true, enum: [null]}
+                - properties:
+                    biz_type: {enum: [INSPECTION]}
+                    operation: {enum: [inspection.create]}
+                    resource_id: {type: string, nullable: true, enum: [null]}
+                - properties:
+                    biz_type: {enum: [ACTION]}
+                    operation: {enum: [action.plan.create]}
+                    resource_id: {type: string, nullable: true, enum: [null]}
+                - properties:
+                    biz_type: {enum: [ACTION]}
+                    operation: {enum: [memo.convert, action.rectify.execute, action.prep.execute, action.prep.complete, action.plan.review]}
+                    resource_id: {type: string, format: uuid}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/postFilesPresignResponse'
+        '503':
+          $ref: '#/components/responses/AuthStateUnavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/files/{ref}:
+    get:
+      operationId: getPrivateFile
+      summary: 按原会话及当前资源权限读取短期文件引用
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {in: path, name: ref, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          description: 私有内容流，不重定向，不缓存
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+            application/pdf: {schema: {type: string, format: binary}}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2066,7 +2121,10 @@ paths:
     post:
       operationId: postMemosIdRetry
       summary: 失败后重试
+      description: 仅本人原单，须有记事创建和重试权限。按受理时读取的 FAILED 批号条件更新，重复或状态冲突返回 409。保留原输入，不接受客户端批号。
       parameters:
+        - $ref: '#/components/parameters/SessionRef'
+        - $ref: '#/components/parameters/ContextVersion'
         - in: path
           name: id
           required: true
@@ -2076,11 +2134,16 @@ paths:
             format: uuid
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/postMemosIdRetryResponse'
+        '409':
+          $ref: '#/components/responses/Failure'
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -2432,8 +2495,10 @@ paths:
     post:
       operationId: postInspectionsIdRetry
       summary: 重试原巡查的 AI 解析
-      description: 仅同租户、仍管辖该店的当前负责督导可操作。原子地将 FAILED 改为 PROCESSING，保留原始输入，重复提交或状态冲突返回 409。投递和回写规则见契约 README。
+      description: 仅当前负责人，须有巡查创建、本人巡查读取和重试权限。按受理时读取的 FAILED 批号条件更新，重复或状态冲突返回 409。保留原输入，不接受客户端批号。
       parameters:
+        - $ref: '#/components/parameters/SessionRef'
+        - $ref: '#/components/parameters/ContextVersion'
         - in: path
           name: id
           required: true
@@ -2442,6 +2507,9 @@ paths:
             format: uuid
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 已接受重试，返回原巡查
           content:
             application/json:
@@ -2602,7 +2670,7 @@ paths:
     post:
       operationId: postInspectionsIdConfirm
       summary: 事务 CAS 确认，仅有效生单卡派单，重复返回 409，行动计划必须指定复盘日
-      description: 仅限有本店权限的当前负责人，不区分生命周期。指定执行人含从用户原话明确提取或页面手选，以最新保存为准，失效须重选。仅未指定时按整改默认值预选。非整改由当前负责人复核。生单卡逐一二次确认，纯归档仅传空 decisions。
+      description: 仅限有本店权限的当前负责人，不区分生命周期。指定执行人含从用户原话明确提取或页面手选，以最新保存为准，失效须重选。仅未指定时按整改默认值预选。非整改由当前负责人复核。生单卡逐一二次确认，纯归档仅传空 decisions。按 decisions 复验后将相同的执行人身份及姓名快照原子写入任务和对应卡片，整批失败回滚，不记录人选来源。
       parameters:
         - in: path
           name: id
@@ -3353,8 +3421,10 @@ paths:
     get:
       operationId: getSopHighFrequencyAlerts
       summary: 管辖区未提报的高频问题
-      description: 仅督导。按二级标签统计去重事件。筛选只收窄范围。若筛选后来源集合与完整聚合不同，提报前须重新查询未筛选结果并核对版本。
+      description: 当前角色须有 sop.frequency.read。按二级标签统计去重事件。筛选只收窄范围。若筛选后来源集合与完整聚合不同，提报前须重新查询未筛选结果并核对版本。
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: store_id
           schema:
@@ -3399,6 +3469,9 @@ paths:
             default: 20
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -3412,8 +3485,11 @@ paths:
   /api/v1/sop/promote:
     post:
       operationId: postSopPromote
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       summary: 整改、客诉或高频标签聚合提报，重复或来源变化返回 409
-      description: 仅督导。单条提交 biz_type 和 biz_id。聚合提交 tag_item_id 和 version，重算完整管辖范围内的命中事件。两种方式互斥。
+      description: 须有 sop.promote 并满足两项建议职责。先预览，确认后带 confirmation_id 提交。单条提交 biz_type 和 biz_id。聚合提交 tag_item_id 和 version，重算完整管辖范围内的命中事件。两种方式互斥。
       requestBody:
         required: true
         content:
@@ -3422,6 +3498,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                confirmation_id: {type: string, format: uuid}
                 biz_type:
                   type: string
                   enum:
@@ -3439,7 +3516,7 @@ paths:
                   minLength: 1
                 tag_item_id: {type: string, format: uuid}
                 version: {type: string, pattern: '^[a-f0-9]{64}$'}
-              required: [title, description]
+              required: [title, description, confirmation_id]
               oneOf:
                 - required: [biz_type, biz_id]
                   not:
@@ -3453,6 +3530,9 @@ paths:
                       - required: [biz_id]
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -3467,13 +3547,18 @@ paths:
   /api/v1/sop/suggestions:
     get:
       operationId: getSopSuggestions
-      summary: 查询全部来源门店均在当前督导管辖内的建议
+      summary: 查询全部来源门店均在当前角色读取范围内的建议
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - {in: query, name: status, schema: {type: string, enum: [PENDING, DONE, CLOSED]}}
         - {in: query, name: cursor, schema: {type: string, minLength: 1}}
         - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 建议与线下评审结果
           content:
             application/json:
@@ -3497,8 +3582,10 @@ paths:
   /api/v1/sop/{id}/review:
     post:
       operationId: reviewSop
-      summary: 当前有管辖权的复核人回填线下评审结果
+      summary: 当前具有池读权及评审权的实际复核人回填线下评审结果
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       requestBody:
         required: true
@@ -3513,6 +3600,9 @@ paths:
                 content_text: {type: string, pattern: '\S'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 已回填
           content:
             application/json:
@@ -3521,7 +3611,10 @@ paths:
                   - $ref: '#/components/schemas/Envelope'
                   - type: object
                     properties:
-                      data: {$ref: '#/components/schemas/SopSuggestion'}
+                      data:
+                        oneOf:
+                          - {$ref: '#/components/schemas/SopSuggestion'}
+                          - {$ref: '#/components/schemas/CommittedReceipt'}
         '403': {$ref: '#/components/responses/Failure'}
         '409': {$ref: '#/components/responses/Failure'}
         '503': {$ref: '#/components/responses/AuthStateUnavailable'}
@@ -3529,8 +3622,11 @@ paths:
   /api/v1/sop/export:
     post:
       operationId: postSopExport
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       summary: 导出建议池，文件返回短效下载地址
-      description: 仅督导。逐条复验全部来源门店的当前管辖权，任一越权则整批拒绝。TEXT 返回摘要，XLSX 和 PDF 返回下载地址及过期时间。
+      description: 须有 sop.export 和 sop.read。逐条复验全部来源门店的当前管辖权，任一越权则整批拒绝。TEXT 返回摘要，XLSX 和 PDF 返回 /files/{ref} 代理地址及过期时间，下载复验原上下文和建议版本。
       requestBody:
         required: true
         content:
@@ -3558,6 +3654,9 @@ paths:
                 - action_ids
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -3573,6 +3672,8 @@ paths:
       operationId: getNotifications
       summary: 站内提醒
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: query
           name: is_read
           schema:
@@ -3591,6 +3692,9 @@ paths:
             default: 20
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -3605,6 +3709,8 @@ paths:
       operationId: postNotificationsIdRead
       summary: 标为已读
       parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
         - in: path
           name: id
           required: true
@@ -3614,6 +3720,9 @@ paths:
             format: uuid
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -4403,6 +4512,7 @@ components:
           type: string
           minLength: 1
         signed_url:
+          description: 本服务 /files/{ref} 短期引用，下载需携带原会话与上下文版本。
           type: string
           minLength: 1
           format: uri
@@ -4960,6 +5070,7 @@ components:
           type: string
           minLength: 1
           nullable: true
+          description: 确认前为已保存人选姓名。派单后与 assignee_membership_id 一同记录确认时的执行人，后续转派不改卡片。
         extracted_entities:
           type: object
           readOnly: true
@@ -4967,6 +5078,10 @@ components:
             本卡首次通过校验的 AI 完整结构化结果，由服务端在建卡时写入。
             首次写入后不得覆盖或清空，包括编辑、确认、剔除及重试。
             手动新增或无快照时为 {}。当前内容以卡片业务字段为准。
+          properties:
+            assigneeUnavailable:
+              type: boolean
+              description: 已提取的执行人未通过身份或资格校验时为 true。没有已保存人选时须重选，不能代填。未提取到执行人时省略。
       required:
         - id
         - category_id
@@ -5223,7 +5338,10 @@ components:
             type: string
             minLength: 1
         allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
-        subscription_scenes: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Scene'}}
+        subscription_scenes:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
         canDefer:
           type: boolean
           readOnly: true
@@ -5775,7 +5893,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Memo'
+              oneOf:
+                - $ref: '#/components/schemas/Memo'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postMemosIdCardsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -6099,7 +6219,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - {$ref: '#/components/schemas/Action'}
+                - {$ref: '#/components/schemas/CommittedReceipt'}
     postSopExportResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'

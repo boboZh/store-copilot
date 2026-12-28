@@ -1,3 +1,12 @@
+import {NotificationsController} from './modules/notifications/notifications.controller';
+import { VoiceAccess } from './modules/voice/voice-gateway';
+import { FilesController } from './modules/files/files.controller';
+import { FilesService } from './modules/files/files.service';
+import { OssService } from './modules/files/oss.service';
+import { AiModule } from './modules/ai/ai.module';
+import { SopController } from './modules/sop/sop.controller';
+import { SopFiles, SopExports } from './modules/sop/export';
+import { Promotion } from './modules/sop/promotion';
 import { DeparturesController } from './modules/departures/departures.controller';
 import { DeparturesService } from './modules/departures/departures.service';
 import { TransfersController } from './modules/transfers/transfers.controller';
@@ -74,6 +83,7 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
 // M3-S01: register business routes only as their dependency closure is restored.
 @Module({
   imports: [
+    AiModule,
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
@@ -88,6 +98,9 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     HealthModule,
   ],
   controllers: [
+    NotificationsController,
+    FilesController,
+    SopController,
     DeparturesController,
     TransfersController,
     InspectionsController,
@@ -105,6 +118,12 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     ...(process.env.NODE_ENV === 'production' ? [] : [TestPhoneController]),
   ],
   providers: [
+    FilesService,
+    OssService,
+    VoiceAccess,
+    SopFiles,
+    SopExports,
+    Promotion,
     InspectionWriter,
     InspectionEditor,
     InspectionConfirmation,

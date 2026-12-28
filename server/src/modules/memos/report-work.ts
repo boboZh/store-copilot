@@ -40,6 +40,7 @@ export interface ReportImages {
     key: string,
     resource: string,
     thumbnail: boolean,
+    log?: boolean,
   ): Promise<{ object_key: string; signed_url: string; expires_at: string }>;
 }
 @Injectable()
@@ -60,11 +61,11 @@ export class Evidence {
     if (!this.provider) throw new ServiceUnavailableException('图片核验暂不可用');
     await this.provider.verify(type, keys, store, op, resource);
   }
-  async read(type: Business, keys: string[], resource: string, thumbnail = false) {
+  async read(type: Business, keys: string[], resource: string, thumbnail = false, log = false) {
     return Promise.all(
       keys.map((key) => {
         if (!this.provider) throw new ServiceUnavailableException('图片读取暂不可用');
-        return this.provider.reference(type, key, resource, thumbnail);
+        return this.provider.reference(type, key, resource, thumbnail, log);
       }),
     );
   }

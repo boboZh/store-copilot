@@ -50,6 +50,9 @@
               ? '暂无产品访问资格，请联系管理员'
               : '已进入工作台，请联系管理员分配角色'
           }}</text>
+          <text v-if="draftRoles" class="muted">
+            本机有其他角色的草稿，请切回「{{ draftRoles }}」并选择原门店。原授权核验通过后才能继续。
+          </text>
           <view v-if="user.currentRole" class="heading"><text class="section">可用门店</text></view>
           <view v-if="user.stores.length" class="panel">
             <button
@@ -72,6 +75,41 @@
             </button>
           </view>
           <text v-else-if="user.currentRole" class="muted">当前角色暂无可用门店</text>
+          <view v-if="user.currentStore" class="panel queue">
+            <text class="section">离线待同步</text>
+            <text v-if="queue.otherView" class="muted"
+              >其他角色或门店的记录需切回原授权后同步。</text
+            >
+            <button
+              v-if="queue.pending || queue.cleaning"
+              :disabled="queue.syncing"
+              @tap="queue.sync()"
+            >
+              重试同步
+            </button>
+            <text v-if="!queue.storageError" class="muted">
+              当前角色 · 本店 · {{ queue.pending }} 条待同步
+            </text>
+            <text v-if="queue.warning" class="error">{{ queue.warning }}</text>
+            <text v-else-if="queue.syncing" class="muted">正在按录入顺序同步…</text>
+            <text v-else-if="queue.pending > queue.waitingCount" class="muted">
+              联网或重启后自动同步到原门店
+            </text>
+            <text v-if="queue.cleaning" class="muted">已提交的图片正在等待本机清理</text>
+            <text v-if="queue.waitingCount" class="error">
+              其中 {{ queue.waitingCount }} 条记事的指定接收人已不可选，请改选后重发或舍弃。
+            </text>
+            <template v-if="!checking && !message">
+              <text v-if="queue.waitingCount > queue.corrections.length" class="muted">
+                部分记事需恢复原门店权限后处理
+              </text>
+              <queue-correction
+                v-for="item in queue.corrections"
+                :key="item.scope + item.id"
+                :item="item"
+              />
+            </template>
+          </view>
         </template>
       </template>
       <button class="logout" @tap="logout">退出登录</button>
@@ -81,16 +119,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
 import { useUserStore } from '@/stores';
 import { STORE_LIFECYCLE_LABEL } from '@/types/domain';
 
+import { useVoiceQueue } from '@/features/voice/queue';
+const queue = useVoiceQueue();
 const user = useUserStore();
 
 const checking = ref(false);
 const message = ref('');
+const draftRoles = computed(() => (checking.value ? '' : queue.otherDraftRoles().join('、')));
 
 async function run(operation: () => Promise<void>, navigate = false) {
   if (checking.value || !user.isLoggedIn || user.switching) return;

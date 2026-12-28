@@ -256,3 +256,29 @@ test('巡查详情首次读取 403 即撤销已有悬浮提示和轮询', async 
   await advance(70000);
   assert.equal(reads, 1);
 });
+
+for (const kind of ['memos', 'inspections']) {
+  test(kind + ' 手动重试根据接口返回的新批时间开始计时', async () => {
+    const { open, report, progress } = setup();
+    const starts = [];
+    progress.begin = (...args) => starts.push(args);
+    report.memo = report.inspection = async () => ({
+      id: 'record',
+      ai_status: 'FAILED',
+      cards: [],
+      content_text: '记事',
+    });
+    report.retryInspection = async () => processing;
+    report.retryMemo = async () => ({
+      id: 'record',
+      ai_status: 'PENDING',
+      cards: [],
+      ai_batch_started_at: iso(-30000),
+    });
+    const page = await open(kind);
+    if (kind === 'memos') page.manual.value = false;
+    else page.cancel();
+    await page.retry();
+    assert.deepEqual(starts, [['record', kind === 'memos' ? 'A' : 'B', start - 30000]]);
+  });
+}

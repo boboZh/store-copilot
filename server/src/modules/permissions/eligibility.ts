@@ -115,6 +115,87 @@ export async function verifyMembers(
   return { tenantId, members };
 }
 
+const activeStore = {
+  status: 'ACTIVE',
+  region: { status: 'ACTIVE' },
+} as const;
+
+const activeGrant = {
+  status: 'ACTIVE',
+  profile: { accessStatus: 'ACTIVE', removedAt: null },
+  tenant: { seedVersion: 1 },
+  grantScopes: { some: { purpose: 'USE' } },
+} as const;
+const activeRole = { kind: { not: 'ADMIN' }, status: 'ACTIVE', deletedAt: null } as const;
+const useScopes = {
+  where: { purpose: 'USE' },
+  select: { kind: true, storeId: true, region: { select: { path: true, status: true } } },
+} as const;
+
+type UseScope = {
+  kind: string;
+  storeId: string | null;
+  region: { path: string; status: string } | null;
+};
+function covers(scopes: UseScope[], storeId: string, path: string) {
+  return scopes.some(
+    (scope) =>
+      scope.kind === 'TENANT' ||
+      scope.storeId === storeId ||
+      (scope.region?.status === 'ACTIVE' &&
+        scope.region.path.length > 1 &&
+        withinRegion(path, scope.region.path)),
+  );
+}
+
+// Resolve a page of different duties without combining roles or stores across grants.
+export async function recipientAccess(
+  tx: Models,
+  stores: string[],
+  memberships: string[],
+  grantId?: string,
+) {
+  const targets = await tx.store.findMany({
+    where: { ...activeStore, id: { in: [...new Set(stores)] } },
+    select: { id: true, region: { select: { path: true } } },
+  });
+  const paths = new Map(targets.map((store) => [store.id, store.region.path]));
+  const grants = await tx.memberGrant.findMany({
+    where: {
+      ...activeGrant,
+      id: grantId,
+      membershipId: { in: [...new Set(memberships)] },
+      role: activeRole,
+    },
+    select: {
+      membershipId: true,
+      profile: { select: { accountId: true } },
+      role: { select: { rolePermissions: { select: { permissionCode: true } } } },
+      grantScopes: useScopes,
+    },
+  });
+  const byMember = new Map<string, typeof grants>();
+  for (const grant of grants) {
+    const rows = byMember.get(grant.membershipId) ?? [];
+    rows.push(grant);
+    byMember.set(grant.membershipId, rows);
+  }
+  return (person: Person, ids: string[], ops: readonly Operation[]) => {
+    if (!ids.length || !ops.length) return false;
+    return (
+      byMember.get(person.membershipId)?.some(
+        ({ profile, role, grantScopes }) =>
+          profile.accountId === person.accountId &&
+          ops.every((op) => role.rolePermissions.some((p) => p.permissionCode === op)) &&
+          ids.every((id) => {
+            const path = paths.get(id);
+            return path !== undefined && covers(grantScopes, id, path);
+          }),
+      ) ?? false
+    );
+  };
+}
+
 // Query grants in sets, then intersect stores per grant before deduplicating people.
 export async function localCandidates(
   tx: Models,
@@ -122,6 +203,7 @@ export async function localCandidates(
   stores: readonly string[],
   verified?: VerifiedMembers,
   limited?: readonly string[],
+  grantId?: string,
 ): Promise<Person[]> {
   const tenantId = requestContext.requireTenant();
   if (verified && verified.tenantId !== tenantId) unconfirmed();
@@ -130,53 +212,34 @@ export async function localCandidates(
   const operations = 'source' in duty ? duty.operations : duty;
   if (!ids.length || !operations.length || limited?.length === 0) return [];
   const targets = await tx.store.findMany({
-    where: { id: { in: ids }, status: 'ACTIVE', region: { status: 'ACTIVE' } },
+    where: { id: { in: ids }, ...activeStore },
     select: { id: true, region: { select: { path: true } } },
   });
   if (targets.length !== ids.length) return [];
   const grants = await tx.memberGrant.findMany({
     where: {
+      ...activeGrant,
+      ...(grantId && { id: grantId }),
       ...((verified || limited) && {
         membershipId: { in: verified ? [...verified.members.keys()] : [...limited!] },
       }),
-      status: 'ACTIVE',
-      profile: { accessStatus: 'ACTIVE', removedAt: null },
-      tenant: { seedVersion: 1 },
       role: {
-        kind: { not: 'ADMIN' },
-        status: 'ACTIVE',
-        deletedAt: null,
+        ...activeRole,
         AND: operations.map((permissionCode) => ({
           rolePermissions: { some: { permissionCode } },
         })),
       },
-      grantScopes: { some: { purpose: 'USE' } },
     },
     select: {
       membershipId: true,
       profile: { select: { accountId: true, lastMembershipVersion: true } },
-      grantScopes: {
-        where: { purpose: 'USE' },
-        select: { kind: true, storeId: true, region: { select: { path: true, status: true } } },
-      },
+      grantScopes: useScopes,
     },
     orderBy: { membershipId: 'asc' },
   });
   const people = new Map<string, Person>();
   for (const { membershipId, profile, grantScopes } of grants) {
-    if (
-      !targets.every((store) =>
-        grantScopes.some(
-          (scope) =>
-            scope.kind === 'TENANT' ||
-            scope.storeId === store.id ||
-            (scope.region?.status === 'ACTIVE' &&
-              scope.region.path.length > 1 &&
-              withinRegion(store.region.path, scope.region.path)),
-        ),
-      )
-    )
-      continue;
+    if (!targets.every((store) => covers(grantScopes, store.id, store.region.path))) continue;
     if (verified) {
       const row = verified.members.get(membershipId);
       if (

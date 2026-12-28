@@ -2,7 +2,7 @@
   <view
     class="bell"
     :aria-label="unread === undefined ? '查看消息' : '查看消息，未读 ' + unread + ' 条'"
-    @tap="unavailable"
+    @tap="openInbox"
   >
     <view class="icon"><view class="rim" /></view>
     <text v-if="unread" class="number">{{ unread }}</text>
@@ -14,8 +14,9 @@ import { useAppStore, useUserStore } from '@/stores';
 import { fetchNotices } from '@/api/notifications';
 const user = useUserStore();
 const app = useAppStore();
-function unavailable() {
-  uni.showToast({ title: '消息列表暂未开放', icon: 'none' });
+function openInbox() {
+  if (user.can('notification.read') && app.isConnected)
+    uni.navigateTo({ url: '/pages/notifications/index' });
 }
 const unread = ref<number>();
 watch(
@@ -34,7 +35,7 @@ watch(
       // Do not display a stale unread count.
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 );
 </script>
 <style scoped lang="scss">

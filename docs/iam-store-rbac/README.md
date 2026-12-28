@@ -1,5 +1,7 @@
 # 智能填报 · 双端统一授权专项
 
+**2026-12-28 工单 26**　[微信订阅消息实现方案](../../../integration/docs/iam-store-rbac/08-wechat-subscription.md) · [C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md) · [WX-03、WX-04](08-development-plan.md) · [WX-05 验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)。以下 M0 状态为历史基线，实际进度见[开发进度](../../roadmap.md)。
+
 2026-12-27，M0 设计冻结稿。下列接口、模型和用例均待实施。本目录的 M3–M9 属于权限专项，与[原计划](../../plan.md)和[开发进度](../../roadmap.md)同名历史里程碑分开编号。未运行迁移或目标功能测试。
 
 | 开发上下文 | 先读 | 实施入口 |

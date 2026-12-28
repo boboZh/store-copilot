@@ -28,7 +28,7 @@ export class ActionPlan {
       return this.adapter(input.payload);
     });
   }
-  private async reviewer(tx: Models, storeId: string) {
+  async reviewer(tx: Models, storeId: string) {
     const reviewerMembershipId = requestContext.requireSubject().membershipId;
     const has = await currentPermissions(tx);
     if (!taskDuties.ACTION_PLAN.review.every(has)) denied();

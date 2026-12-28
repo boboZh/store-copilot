@@ -29,11 +29,19 @@
           }}</text
         >
         <text class="copy">{{ row.raw_text }}</text>
-        <Photos :images="row.images" />
+        <Photos v-if="!suspended" :images="row.images" />
         <text v-if="later" class="alert"
           >仍在处理中，已停止等待。请稍后刷新或到「我的巡查」查看。</text
         >
         <template v-if="failed">
+          <button
+            v-if="can('ai.retry') && !editing"
+            class="btn"
+            :disabled="busy || stale || !!review"
+            @tap="retry"
+          >
+            重新解析
+          </button>
           <text class="alert">解析失败，已保留原文与图片。手动补卡后进入待确认。</text>
         </template>
       </view>
@@ -58,7 +66,7 @@
             :people="people"
             :rosters="rosters"
             :can-evaluate="can('evaluate')"
-            :images="row.images"
+            :images="suspended ? [] : row.images"
             :busy="busy || loadingOptions"
             :save-disabled="!ready"
             :error="rosterError || error"
@@ -80,7 +88,7 @@
                   ? actionNames[card.suggested_action_type]
                   : '需选择待办类型'
               }}
-              · {{ card.assignee_name_snapshot || '未指定' }}</text
+              · {{ assigneeLabel(card) }}</text
             >
             <view v-if="choices[card.id] && !editing && !review && !preview">
               <template v-for="field in fields" :key="field.id">
@@ -113,7 +121,7 @@
             class="link"
             >查看关联待办 ›</navigator
           >
-          <Photos v-if="card.evidence_image_urls.length" :images="evidence(card)" />
+          <Photos v-if="!suspended && card.evidence_image_urls.length" :images="evidence(card)" />
           <text v-else-if="row.images.length" class="note">未关联图片</text>
           <view v-if="pending && !editing && !review && !preview" class="row">
             <button
@@ -142,7 +150,7 @@
           :people="people"
           :rosters="rosters"
           :can-evaluate="can('evaluate')"
-          :images="row.images"
+          :images="suspended ? [] : row.images"
           :first="!cards.length"
           :busy="busy || loadingOptions"
           :save-disabled="!ready"
@@ -192,6 +200,11 @@
               {{ item.reviewer.name }} · {{ beijing(item.deadline_at) || '无期限' }}</text
             >
           </view>
+          <SubscribeHint
+            ref="subscription"
+            operation="inspection.confirm"
+            :scenes="preview.summary.subscription_scenes ?? []"
+          />
           <button class="btn" :disabled="busy" @tap="preview = undefined">取消确认</button>
         </view>
         <button
@@ -219,6 +232,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import SubscribeHint from '../report/SubscribeHint.vue';
 import { computed, ref } from 'vue';
 import { useUserStore } from '@/stores';
 import {
@@ -235,6 +249,7 @@ import {
 import { RequestError } from '@/types/api';
 import {
   actionNames,
+  assigneePrompt,
   initialChoice,
   beijing,
   denied,
@@ -247,10 +262,12 @@ import {
   defaultReason,
 } from '../report/model';
 import { useRecord } from '../report/use-record';
+import { batchStart } from '../report/model';
 import { useProgress } from '../report/progress';
 import CardEditor from '../report/CardEditor.vue';
 import Photos from '../report/Photos.vue';
 import type { ActionItemType } from '@/types/domain';
+const subscription = ref<InstanceType<typeof SubscribeHint>>();
 const rosters = ref<Partial<Record<ActionItemType, People>>>({});
 const preview = ref<TaskPreview>();
 const fields = [
@@ -296,6 +313,7 @@ const {
   revoke,
   suspended,
   retrySession,
+  retryAnalysis,
   writeCard,
   review,
   finishReview,
@@ -321,6 +339,12 @@ const cards = computed(() => row.value?.cards.filter((c) => c.card_status !== 'D
 const dispatchCount = computed(() => cards.value.filter((c) => c.generate_action).length);
 const archiveOnly = computed(() => pending.value && !dispatchCount.value && can('confirm'));
 const createdCount = computed(() => cards.value.filter((c) => c.action_item_id).length);
+function retry() {
+  if (stale.value || review.value || !(failed.value && can('ai.retry') && !editing.value)) return;
+  return retryAnalysis(report.retryInspection, (data) => {
+    if (data.ai_status === 'PROCESSING') progress.begin(data.id, 'B', batchStart(data, Date.now()));
+  });
+}
 // 回到前台会复用同 ID 的编辑器。只比较表单依据的字段，避免用旧表单覆盖新内容。
 function editableFields(card: InspectionCard) {
   return JSON.stringify([
@@ -369,12 +393,23 @@ const blocked = computed(() => {
 function can(op: string) {
   return !!row.value?.allowed_operations.includes('inspection.' + op);
 }
+function assigneeLabel(card: InspectionCard) {
+  const selected = choices.value[card.id]?.assignee;
+  if (selected?.manual && selected.id) return person(selected.people, selected.id);
+  return card.assignee_name_snapshot || (assigneePrompt(card) ? '待选择执行人' : '未指定');
+}
 function select(card: InspectionCard, field: Field, roster: People): Selection {
   const list = field === 'assignee' ? roster.assignees : roster.reviewers;
   const saved = field === 'assignee' ? (card.assignee_membership_id ?? null) : null;
   const type = card.suggested_action_type;
   const previous = choices.value[card.id]?.[field];
   const retained = previous?.type === type && previous.saved === saved ? previous : undefined;
+  // 解析快照只约束空白执行人。手选和已保存的任职仍须按最新名单校验。
+  const prompt = field === 'assignee' && !saved ? assigneePrompt(card) : '';
+  if (prompt && !retained?.manual) {
+    const hint = prompt + (list.length ? '' : '，暂无合格人选，无法派单');
+    return { people: list, id: '', hint, type, saved };
+  }
   // 预选也是用户已看到的选择。失效后即使再次刷新，也要等用户主动改选。
   const specified = retained?.invalid ? '' : retained?.id || saved || undefined;
   const fix = type === 'COMPLIANCE_FIX';
@@ -390,7 +425,7 @@ function select(card: InspectionCard, field: Field, roster: People): Selection {
   );
   const invalid = specified !== undefined && !id;
   const manual = retained?.manual;
-  const reasonText = fix && !saved ? defaultReason(field, reason, '整改') : '';
+  const reasonText = fix && !saved && !prompt ? defaultReason(field, reason, '整改') : '';
   let hint: string;
   if (invalid) hint = '已选人员失效，请重新选择';
   else if (!list.length) hint = '';
@@ -478,7 +513,11 @@ async function receive(data: Inspection) {
     optionsError.value = '';
     return;
   }
-  if (!pending.value && !failed.value) editing.value = '';
+  if (data.ai_status === 'CONFIRMED') {
+    editing.value = '';
+    // 其他页面也可能已完成派单。先清除临时人选，避免标签请求失败时遮盖确认快照。
+    choices.value = {};
+  }
   if (editing.value && editing.value !== 'new' && !cards.value.some((c) => c.id === editing.value))
     editing.value = '';
   optionsError.value = '';
@@ -662,6 +701,8 @@ function confirm() {
       reviewer_membership_id: choices.value[c.id].reviewer.id,
     }));
   const request = optionsRequest;
+  if (preview.value && !busy.value && preview.value.expires_at * 1000 > Date.now())
+    subscription.value?.request();
   return run(async () => {
     try {
       if (decisions.length && !preview.value) {

@@ -69,7 +69,8 @@ async function setup(ops: string[] = []) {
       where: { tenantId, workstream: 'A', code },
       include: { items: true },
     });
-    const tag = category.items[0].id;
+    const tag = (code === 'LOSS' ? category.items.find((t) => t.countsAsLoss)! : category.items[0])
+      .id;
     const result = await call('/memos/' + id + '/cards', {
       category_id: category.id,
       tag_item_ids: [tag],
@@ -116,7 +117,12 @@ it('matches visible parent, pin, tag SQL, cursor and siblings across role change
   expect(view.images).toBeUndefined();
 });
 it('only the specified active membership can acknowledge, repeated ack is idempotent, public has no receipt', async () => {
-  const f = await setup(['memo.handover.assign', 'memo.handover.read', 'memo.handover.ack']);
+  const f = await setup([
+    'memo.handover.assign',
+    'memo.handover.read',
+    'memo.handover.ack',
+    'notification.read',
+  ]);
   const { target, call, store_id } = f;
   expect((await call('/stores/' + store_id + '/handover-options')).json().data).toEqual([
     { membership_id: target, name: '接班甲' },
@@ -366,4 +372,29 @@ it('classifies explicit memo stores on both list and submission', async () => {
       expect(res.json().code).toBe(code);
     }
   }
+});
+
+it('only exposes a redline complaint reminder while the selected role can read the management card', async () => {
+  const f = await setup(['memo.managed.read', 'notification.read']);
+  const { id } = await f.create();
+  await f.add(id, 'COMPLAINT');
+  const where = { tenantId: f.tenantId, scene: 'FOOD_SAFETY_COMPLAINT' as const };
+  expect(await raw.notificationLog.count({ where: { ...where, sendStatus: 'PENDING' } })).toBe(1);
+  await raw.notificationLog.updateMany({ where, data: { sendStatus: 'SENT', sentAt: new Date() } });
+  expect((await f.call('/notifications')).json().data.items[0].memo_id).toBe(id);
+  await raw.rolePermission.deleteMany({
+    where: { tenantId: f.tenantId, roleId: f.selected, permissionCode: 'memo.managed.read' },
+  });
+  expect((await f.call('/notifications')).json().data.unread_count).toBe(0);
+});
+
+it('deduplicates threshold alerts per store and membership in one Beijing day', async () => {
+  const f = await setup(['memo.managed.read', 'loss.alert.read', 'notification.read']);
+  const where = { tenantId: f.tenantId, scene: 'LOSS_FREQ_ALERT' as const };
+  await raw.tenantRule.updateMany({ where: { tenantId: f.tenantId }, data: { lossCount: 2 } });
+  await f.add((await f.create()).id, 'LOSS');
+  expect(await raw.notificationLog.count({ where })).toBe(0);
+  await f.add((await f.create()).id, 'LOSS');
+  await f.add((await f.create()).id, 'LOSS');
+  expect(await raw.notificationLog.count({ where })).toBe(1);
 });

@@ -36,8 +36,10 @@ const planPayload = z
     evidence_image_urls: z.array(text).max(9),
   })
   .strict();
-const sopBase = z.object({ title: text, description: text }).strict();
-const sopPayload = z.union([
+const sopBase = z
+  .object({ title: text.transform((s) => s.trim()), description: text.transform((s) => s.trim()) })
+  .strict();
+export const sopPayload = z.union([
   sopBase.extend({ biz_type: z.enum(['MEMO_CARD', 'ACTION_ITEM']), biz_id: uuid }),
   sopBase.extend({ tag_item_id: uuid, version: z.string().regex(/^[a-f0-9]{64}$/) }),
 ]);

@@ -512,3 +512,313 @@ test('real recorder-core resamples 59 seconds of simulated WeChat frames without
   assert.ok(Math.abs(samples - (1400 * 2048) / 3) <= 1);
   assert.equal(buffers.filter(Boolean).length, 1);
 });
+
+function businessVoice(storage = new Map(), changes = {}) {
+  const { reactive } = require('vue');
+  const user = reactive({
+    isLoggedIn: true,
+    profile: { membershipId: 'member', sessionRef: 'session', contextVersion: '2' },
+    ops: ['memo.create', 'inspection.create'],
+    canDraft(code) {
+      return this.can(code);
+    },
+    can(code) {
+      return this.ops.includes(code);
+    },
+    grant: 'grant',
+    account: 'user',
+    get partition() {
+      return [
+        this.tenantId,
+        this.account,
+        this.profile.membershipId,
+        this.currentRole,
+        this.grant,
+        this.currentStoreId,
+      ].join(':');
+    },
+    draftScope: 'scope',
+    tenantId: 'tenant',
+    currentStoreId: 'store',
+
+    currentRole: 'custom',
+    accessToken: async () => 'access-only',
+    ...changes,
+  });
+  const connections = [];
+  const callbacks = {};
+  const uni = {
+    getStorageSync: (key) => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, value),
+    removeStorageSync: (key) => storage.delete(key),
+    onAppHide: (fn) => (callbacks.hide = fn),
+    offAppHide: (fn) => {
+      if (callbacks.hide === fn) delete callbacks.hide;
+    },
+    connectSocket: (options) => {
+      const task = {
+        options,
+        sent: [],
+        onOpen: (fn) => (task.opened = fn),
+        onError: (fn) => (task.error = fn),
+        onClose: (fn) => (task.closed = fn),
+        onMessage: (fn) => (task.message = fn),
+        receive: (event) => task.message({ data: JSON.stringify(event) }),
+        close: () => {
+          task.stopped = true;
+        },
+        send: ({ data, success }) => {
+          task.sent.push(data);
+          success();
+        },
+      };
+      connections.push(task);
+      return task;
+    },
+  };
+  const recorder = {
+    installRecordingCleanup: () => {},
+    setRecordingInterruptListener: (fn) => {
+      callbacks.interrupt = fn;
+      return () => {
+        if (callbacks.interrupt === fn) delete callbacks.interrupt;
+      };
+    },
+    PcmRecorder: class {
+      async start(frame) {
+        callbacks.frame = frame;
+      }
+      stop() {
+        callbacks.stopped = true;
+      }
+    },
+  };
+  const core = load('src/features/voice/use-voice-input.ts', { './pcm-recorder': recorder }, uni);
+  const { useStoreVoice } = load(
+    'src/features/voice/use-store-voice.ts',
+    {
+      '@/config': {
+        appConfig: { voiceUrl: 'wss://biz/api/v1/voice/stream', voicePocToken: 'not-used' },
+      },
+      '@/stores': { useUserStore: () => user },
+      './pcm-recorder': recorder,
+      './use-voice-input': core,
+    },
+    uni,
+  );
+  function open(stream = 'A') {
+    const voice = reactive(useStoreVoice(stream));
+    voice.show();
+    return voice;
+  }
+  async function begin(voice) {
+    const opening = voice.start();
+    await tick();
+    const task = connections.at(-1);
+    task.receive({ type: 'ready' });
+    await opening;
+    assert.equal(voice.phase, 'recording');
+    return task;
+  }
+  return { user, open, begin, connections, callbacks, uni };
+}
+
+test('正式连接复用会话令牌，工作流 B 按当前创建权限，握手不传租户或 POC 凭证', async () => {
+  const s = businessVoice();
+  const voice = s.open('B');
+  const task = await s.begin(voice);
+  assert.equal(task.options.url, 'wss://biz/api/v1/voice/stream');
+  assert.deepEqual(
+    { ...task.options.header },
+    {
+      Authorization: 'Bearer access-only',
+      'X-Store-Id': 'store',
+      'X-Workstream': 'B',
+      'X-Operation': 'inspection.create',
+      'X-Session-Ref': 'session',
+      'X-Context-Version': '2',
+    },
+  );
+  s.callbacks.frame(new ArrayBuffer(8));
+  await voice.stop();
+  assert.equal(task.sent[0].byteLength, 8);
+  assert.equal(task.sent[1], '{"type":"finish"}');
+  task.receive({ type: 'finished' });
+  voice.dispose();
+  assert.equal(s.callbacks.hide, undefined);
+  assert.equal(s.callbacks.interrupt, undefined);
+  for (const change of [{ ops: ['memo.create'] }, { ops: [] }, { isLoggedIn: false }]) {
+    assert.throws(() => businessVoice(undefined, change).open('B'), /权限/);
+  }
+});
+
+for (const action of ['interrupt', 'hide']) {
+  test('中断保存最新修订和已选图，恢复后手动追加 · ' + action, async () => {
+    const storage = new Map();
+    const s = businessVoice(storage);
+    const voice = s.open();
+    voice.imagePaths = ['wxfile://usr/a.png'];
+    const task = await s.begin(voice);
+    const preview = { type: 'transcript', segmentId: '0', text: '进火', final: false };
+    task.receive(preview);
+    task.receive({ ...preview, text: '进货' });
+    s.callbacks.frame(new ArrayBuffer(6));
+    s.callbacks[action]();
+    assert.equal(task.stopped, true);
+    assert.equal(s.callbacks.stopped, true);
+    task.receive({ ...preview, text: '迟到' });
+    const saved = storage.get('sc_voice:tenant:user:member:custom:grant:store:A:memo.create');
+    assert.deepEqual(Object.keys(saved).sort(), [
+      'imagePaths',
+      'operation',
+      'savedAt',
+      'text',
+      'version',
+    ]);
+    assert.equal(saved.operation, 'memo.create');
+    assert.equal(saved.version, '2');
+    assert.equal(saved.text, '进货');
+    assert.deepEqual([...saved.imagePaths], ['wxfile://usr/a.png']);
+    voice.hide();
+    voice.show();
+    assert.equal(voice.pendingDraft, '进货');
+    await voice.start();
+    assert.equal(s.connections.length, 1);
+    voice.restoreDraft();
+    assert.equal(voice.text, '进货');
+    assert.equal(voice.imagePaths[0], 'wxfile://usr/a.png');
+    voice.text = '已进货';
+    const next = await s.begin(voice);
+    next.receive({ ...preview, text: '牛奶', final: true });
+    assert.equal(voice.text, '已进货牛奶');
+    voice.dispose();
+    assert.equal(
+      storage.get('sc_voice:tenant:user:member:custom:grant:store:A:memo.create').text,
+      '已进货牛奶',
+    );
+  });
+}
+
+test('草稿按账号、租户、门店、轨道分区，跨重新登录恢复纯图片，丢弃只删本草稿', async () => {
+  const storage = new Map();
+  const first = businessVoice(storage).open();
+  first.imagePaths = ['wxfile://usr/one.jpg'];
+  first.saveDraft();
+  first.imagePaths[0] = 'wxfile://usr/two.jpg';
+  first.dispose();
+  for (const change of [
+    { tenantId: 'next' },
+    { currentStoreId: 'next', currentRole: 'MANAGER' },
+    { account: 'another' },
+    { grant: 'another' },
+    { profile: { membershipId: 'other' } },
+  ]) {
+    const other = businessVoice(storage, change).open();
+    assert.equal(other.hasPendingDraft, false);
+    other.dispose();
+  }
+  const other = businessVoice(storage).open('B');
+  assert.equal(other.hasPendingDraft, false);
+  other.text = '另一条';
+  other.dispose();
+  const same = businessVoice(storage, { draftScope: 'new' }).open();
+  assert.equal(same.hasPendingDraft, true);
+  assert.equal(same.pendingImages[0], 'wxfile://usr/two.jpg');
+  same.discardDraft();
+  assert.equal(storage.size, 1);
+  assert.equal(
+    storage.get('sc_voice:tenant:user:member:custom:grant:store:B:inspection.create').text,
+    '另一条',
+  );
+  same.dispose();
+});
+
+test('等待刷新凭证时切后台或切换身份，迟到结果不会开麦或建连', async () => {
+  for (const event of ['hide', 'switch']) {
+    let resolve;
+    const s = businessVoice(undefined, {
+      accessToken: () => new Promise((done) => (resolve = done)),
+    });
+    const voice = s.open();
+    const starting = voice.start();
+    assert.equal(voice.phase, 'connecting');
+    if (event === 'hide') s.callbacks.hide();
+    else s.user.draftScope = 'another';
+    resolve('old');
+    await starting;
+    assert.equal(voice.phase, 'idle');
+    assert.equal(s.connections.length, 0);
+    voice.dispose();
+  }
+});
+
+test('录音期间身份或管辖失效，关闭并保留旧分区，迟到回调不能读取或删除草稿', async () => {
+  for (const revoke of [
+    (user) => (user.tenantId = 'next'),
+    (user) => (user.ops = []),
+    (user) => (user.currentRole = 'MANAGER'),
+    (user) => (user.isLoggedIn = false),
+  ]) {
+    const storage = new Map();
+    const s = businessVoice(storage);
+    const voice = s.open('B');
+    const task = await s.begin(voice);
+    task.receive({ type: 'transcript', segmentId: '0', text: '旧门店', final: false });
+    revoke(s.user);
+    assert.equal(voice.invalidated, true);
+    assert.equal(task.stopped, true);
+    assert.equal(voice.text, '');
+    assert.equal(voice.pendingDraft, '');
+    task.receive({ type: 'transcript', segmentId: '0', text: '迟到', final: true });
+    voice.saveDraft();
+    voice.checkDraft();
+    voice.restoreDraft();
+    voice.discardDraft();
+    voice.dispose();
+    assert.equal(voice.text, '');
+    assert.equal(
+      storage.get('sc_voice:tenant:user:member:custom:grant:store:B:inspection.create').text,
+      '旧门店',
+    );
+    assert.equal(storage.size, 1);
+  }
+});
+
+test('存储失败保留原文和图片，网络错误关闭连接且不重传 PCM', async () => {
+  const s = businessVoice();
+  const voice = s.open();
+  s.uni.setStorageSync = () => {
+    throw Error('quota');
+  };
+  const task = await s.begin(voice);
+  task.receive({ type: 'transcript', segmentId: '0', text: '核对', final: false });
+  voice.imagePaths = ['wxfile://usr/a.png'];
+  task.error();
+  s.callbacks.hide();
+  voice.show();
+  assert.match(voice.message, /保存失败/);
+  assert.equal(voice.text, '核对');
+  assert.equal(voice.imagePaths.length, 1);
+  assert.equal(task.stopped, true);
+  assert.equal(s.connections.length, 1);
+  voice.dispose();
+});
+
+test('连接过程中切后台，设备迟到的 open 仍会关闭，不能再开始录音', async () => {
+  const s = businessVoice();
+  const voice = s.open();
+  const starting = voice.start();
+  await tick();
+  const task = s.connections[0];
+  s.callbacks.hide();
+  await starting;
+  assert.equal(task.stopped, true);
+  task.stopped = false;
+  task.opened();
+  task.receive({ type: 'ready' });
+  await tick();
+  assert.equal(task.stopped, true);
+  assert.equal(s.callbacks.frame, undefined);
+  assert.equal(voice.busy, false);
+  voice.dispose();
+});

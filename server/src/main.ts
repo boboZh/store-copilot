@@ -1,3 +1,4 @@
+import { registerVoiceGateway, voiceConfig, VoiceAccess } from './modules/voice/voice-gateway';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import cors from '@fastify/cors';
@@ -51,6 +52,11 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix(apiPrefix);
   app.enableShutdownHooks();
+  await registerVoiceGateway(fastifyInstance, {
+    path: '/' + apiPrefix + '/voice/stream',
+    access: app.get(VoiceAccess),
+    ...voiceConfig(configService),
+  });
 
   if (swaggerEnabled) {
     const swaggerConfig = new DocumentBuilder()

@@ -33,37 +33,37 @@
   {
     "path": "miniapp/src/pages/notifications/index.vue",
     "sha256": "ae22b360c895a06bb1cadd5168c1136f2f9f8576516a68d2cea8d93f1142e871",
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "miniapp/src/pages/voice/index.vue",
     "sha256": "c98e72aaafa0883a69dc3521e9ccc8d3f79197434927e6a8c1d69ffff4f6d27c",
-    "restore": "M8-S04"
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/features/voice/queue.ts",
     "sha256": "dd108a6d5aeb90ed0a998dae70cd3c54490ea8149b7b7ee845483d960c6e1174",
-    "restore": "M8-S04"
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/features/voice/use-store-voice.ts",
     "sha256": "aaf5d5bebfe418fbd584c5362b520dd98bd29fb65ad8c1a75c7b3776a21600a7",
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "miniapp/src/components/queue-correction/queue-correction.vue",
     "sha256": "1f6670087644ca1bb590c391e9c8719880404531e565e5b7b2c288010f0b9419",
-    "restore": "M8-S04"
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/api/subscription.ts",
     "sha256": "7354e57b7cf9578569b7306c7f4301342481432cb5e6266cee1d8a3039eb936a",
-    "restore": "M8-S06"
+    "restored": "M8-S06"
   },
   {
     "path": "miniapp/src/pages/report/SubscribeHint.vue",
     "sha256": "671ba14d1155d204c17ed255b7e33eca26ac27225ebdb65d71ecd3d7b2cc3fe6",
-    "restore": "M8-S06"
+    "restored": "M8-S06"
   },
   {
     "path": "miniapp/src/pages/todo/NextPlan.vue",
@@ -74,7 +74,7 @@
     "path": "miniapp/src/pages/todo/ProgressEditor.vue",
     "sha256": "f5551228b47aa76970928d1b05e53a618e01017e8634abb79d743af8bc4a7bbf",
     "split": true,
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/todo/ResponsibilityEditor.vue",
@@ -84,12 +84,12 @@
   {
     "path": "miniapp/src/pages/todo/SopPool.vue",
     "sha256": "1887d8788d71e6ecf70cf9d9b5aed95034aafd261675540595f0273d12eefe58",
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "miniapp/src/pages/todo/SopPromote.vue",
     "sha256": "5734e869bf1b2a69cab355523be4ee79867a8e568388a4d388b486b51414a2b1",
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "miniapp/src/pages/todo/VerificationEditor.vue",
@@ -106,7 +106,7 @@
     "path": "miniapp/src/pages/todo/index.vue",
     "sha256": "245549b14a22dd9140798e053711d221f98fef113ed797e46cafe52d2ed59713",
     "split": true,
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "miniapp/src/pages/todo/responsibility.ts",
@@ -116,7 +116,7 @@
   {
     "path": "miniapp/src/pages/todo/sop-export.ts",
     "sha256": "8fed7bafdf1d923a4c1208bdb034b925f3fc9d35ef0f9a40eb14b31402bf44df",
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "miniapp/src/pages/todo/submission-id.ts",
@@ -131,7 +131,6 @@
   {
     "path": "miniapp/test/queue-correction.test.cjs",
     "sha256": "2e043751458f0b67ba9a87eb5422c6064b2ee725ae53e6fda0aa7656aebdb8ad",
-    "restore": "M8-S04",
     "tests": [
       "指定人不可选时只暂停此单，重启后按原店选人，重发超时后仍按新选择原样重放",
       "换号、撤权、旧会话弹框和落盘失败均不能舍弃原稿，只有本人确认才清图",
@@ -140,12 +139,12 @@
       "处理结果写盘失败保留原请求，换号后迟到的响应不能改写旧队列或弹出提示",
       "同步回执按本轮 AI 受理时间计时，旧接口或异常时间回退到创建时间或本机时间",
       "后台补发保留真实巡查状态，避免重启已结束的解析进度"
-    ]
+    ],
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/test/voice-offline.test.cjs",
     "sha256": "d59474772c64d17c0cf8997631ad21fdaa32ac7ea8165da3780c7edd5e0ed3c3",
-    "restore": "M8-S04",
     "tests": [
       "相册和拍照共享九宫格余量，取消不改变草稿",
       "按实际大小逐级压缩，恰好 800 KB 只保存压缩后的文件，读取校验大小与类型",
@@ -180,7 +179,8 @@
       "读取异常或格式损坏时禁止覆盖未确认草稿，重读成功后可恢复原图和文字",
       "同步期间新记录交接草稿失败，保留队列和原图直到重启完成交接",
       "督导巡查草稿损坏时仍可切到记事，正常草稿保存失败仍阻止切换"
-    ]
+    ],
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/test/report-detail.test.cjs",
@@ -206,12 +206,11 @@
       "memos 手动重试根据接口返回的新批时间开始计时",
       "inspections 手动重试根据接口返回的新批时间开始计时"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "miniapp/test/voice-poc.test.cjs",
     "sha256": "b46605b73ec9c6eb5006ca62d24d551fec7fce6b7d39ae92615840835f8bf7e3",
-    "restore": "M8-S03",
     "split": true,
     "tests": [
       "正式连接复用会话令牌，工作流 B 限当前管辖督导，握手不传租户或 POC 凭证",
@@ -222,7 +221,8 @@
       "录音期间身份或管辖失效，关闭并保留旧分区，迟到回调不能读取或删除草稿",
       "存储失败保留原文和图片，网络错误关闭连接且不重传 PCM",
       "连接过程中切后台，设备迟到的 open 仍会关闭，不能再开始录音"
-    ]
+    ],
+    "restored": "M8-S03"
   },
   {
     "path": "miniapp/test/report-recovery.test.cjs",
@@ -241,46 +241,46 @@
       "重试解析回执和回读均失败时，不能继续用旧状态提交，刷新后可恢复",
       "重试解析被拒绝时保留明确错误，撤权时立即清空详情"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "miniapp/test/auth.test.cjs",
     "sha256": "6d99c5b57720911dacd83f3662708f6d3ae50416a1e8c548c3da9b0a2becd1ec",
-    "restore": "M8-S04",
     "split": true,
     "tests": [
       "会话读取或无效会话清理失败后仍初始化，重新登录并联网时触发重发"
-    ]
+    ],
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/App.vue",
     "sha256": "044e5bca1ed90e4199c3906e14f9512e750cf1bdc05c43081a3e3a1109d50a44",
-    "restore": "M8-S04",
-    "split": true
+    "split": true,
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/pages.json",
     "sha256": "27979d01d7c558edf3b35f79363c430a7a85bc26be1eeea610a1f28a99a7081d",
     "split": true,
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/mine/index.vue",
     "sha256": "f5a499d05bb77eb093c3a9644ed1f878f19cfdca0c9e064358c7e3bdf8ae9c02",
-    "restore": "M8-S04",
-    "split": true
+    "split": true,
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/pages/report/progress.ts",
     "sha256": "dd5c6174033fb0d15cbb2b5dc9eb94d744fc9d81d9f676769652889cbf33a0d6",
-    "restore": "M8-S04",
-    "split": true
+    "split": true,
+    "restored": "M8-S04"
   },
   {
     "path": "miniapp/src/pages/home/index.vue",
     "sha256": "c6c7b35f64599292a0fc37b80ff093df825f5d6322a187f191d9a05da547bd33",
     "split": true,
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/home/HomeTasks.vue",
@@ -291,8 +291,8 @@
   {
     "path": "miniapp/src/pages/home/NoticeBell.vue",
     "sha256": "be06097fcb53dbdd8276b1a6940a1cd474aa793e222d8b77cffb82b19f49b71a",
-    "restore": "M8-S05",
-    "split": true
+    "split": true,
+    "restored": "M8-S05"
   },
   {
     "path": "miniapp/src/pages/todo/TaskList.vue",

@@ -12,6 +12,7 @@ export async function ensureWebsocket(server: FastifyInstance) {
 
 interface SessionLimits {
   expiresAt?: number;
+  authorize?: () => Promise<void>;
   recordingMs?: number;
   onClose?: () => void;
 }
@@ -26,11 +27,47 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
     if (event.type === 'error' || event.type === 'finished') dispose();
   });
 
+  // Keep at most eight seconds of 16 kHz mono PCM in process while checking a batch.
+  let pending: Buffer[] = [];
+  let bytes = 0;
+  let ending = false;
+  let draining = false;
+  let timer: NodeJS.Timeout | undefined;
+  async function drain() {
+    if (closed || draining) return;
+    draining = true;
+    try {
+      while (!closed && (pending.length || ending)) {
+        const batch = pending;
+        pending = [];
+        if (batch.length) {
+          await limits.authorize?.();
+          if (closed || expired()) return;
+          for (const frame of batch) {
+            if (closed) return;
+            stream.push(frame);
+            bytes -= frame.length;
+          }
+        } else if (ending) {
+          await limits.authorize?.();
+          if (!closed && !expired()) stream.finish();
+          return;
+        }
+      }
+    } catch {
+      fail('语音权限核验失败，请保留文字并重新进入');
+    } finally {
+      draining = false;
+    }
+  }
+
   function dispose() {
     if (closed) return;
     closed = true;
     clearTimeout(recordingTimer);
     clearTimeout(expiryTimer);
+    clearTimeout(timer);
+    pending = [];
     limits.onClose?.();
     stream.close();
     client.close();
@@ -57,15 +94,29 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
   client.on('error', dispose);
   client.on('message', (data, binary) => {
     if (closed || expired()) return;
+    if (ending) return fail('录音已经结束');
     if (binary) {
       const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as Uint8Array);
-      return stream.push(frame);
+      if (!limits.authorize) return stream.push(frame);
+      bytes += frame.length;
+      if (!frame.length || frame.length % 2 || bytes > 256000)
+        return fail('无效音频或等待核验超时');
+      pending.push(frame);
+      if (!timer && !draining)
+        timer = setTimeout(() => {
+          timer = undefined;
+          void drain();
+        }, 400);
+      return;
     }
     try {
       const command = JSON.parse(data.toString());
       if (command?.type === 'finish' && Object.keys(command).length === 1) {
         clearTimeout(recordingTimer);
-        return stream.finish();
+        if (!limits.authorize) return stream.finish();
+        ending = true;
+        clearTimeout(timer);
+        return void drain();
       }
     } catch {
       // 客户端只允许 PCM 和 finish，不将解析错误或原文带入日志。

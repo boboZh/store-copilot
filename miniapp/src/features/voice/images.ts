@@ -140,7 +140,7 @@ export function rememberImageCleanup(paths: string[]): boolean {
   }
 }
 
-function referencedImages() {
+export function referencedImages(exclude?: string) {
   const referenced = new Set<string>();
   for (const key of uni.getStorageInfoSync().keys) {
     if (key.startsWith('sc_voice:')) {
@@ -148,10 +148,11 @@ function referencedImages() {
       if (typeof draft?.text !== 'string') throw new Error('本机草稿无法读取');
       for (const path of checkedPaths(draft.imagePaths === undefined ? [] : draft.imagePaths))
         referenced.add(path);
-    } else if (key === 'sc_voice_queue_v1') {
+    } else if (key === 'sc_voice_queue_v1' || key === 'sc_voice_queue_v2') {
       const queue = uni.getStorageSync(key);
       if (!Array.isArray(queue)) throw new Error('本机同步队列无法读取');
       for (const item of queue) {
+        if (exclude && item?.key === exclude && key === 'sc_voice_queue_v2') continue;
         if (!Array.isArray(item?.images)) throw new Error('本机同步队列图片无法读取');
         for (const photo of item.images) {
           if (typeof photo?.path !== 'string' || !photo.path)

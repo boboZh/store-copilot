@@ -41,12 +41,20 @@ function fixture() {
     eligible: jest.fn().mockResolvedValue([]),
   };
   const inspections = new InspectionsService(
-    ...([db, access, reader, files] as unknown as ConstructorParameters<typeof InspectionsService>),
+    ...([db, access, reader, files, { publish: jest.fn() }] as unknown as ConstructorParameters<
+      typeof InspectionsService
+    >),
   );
   const memos = new MemosService(
-    ...([db, access, writer, {}, reader, files] as unknown as ConstructorParameters<
-      typeof MemosService
-    >),
+    ...([
+      db,
+      access,
+      writer,
+      {},
+      reader,
+      files,
+      { publish: jest.fn() },
+    ] as unknown as ConstructorParameters<typeof MemosService>),
   );
   return { inspections, memos, reader, access, writer, db };
 }

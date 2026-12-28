@@ -30,6 +30,8 @@ type Stamp = { revision: string; status: InspectionSession['aiStatus'] };
 
 export function operations(row: InspectionSession, has: (op: Operation) => boolean) {
   const ops: Operation[] = [];
+  if (row.aiStatus === 'FAILED' && has('inspection.create') && has('inspection.read'))
+    ops.push('inspection.ai.retry');
   if (row.aiStatus === 'PENDING_CONFIRM')
     ops.push('inspection.card.update', 'inspection.card.discard', 'inspection.confirm');
   if (row.aiStatus === 'FAILED' || row.aiStatus === 'PENDING_CONFIRM')

@@ -177,7 +177,6 @@ export class InspectionEditor {
                 assigneeMembershipId: member?.membershipId ?? null,
                 assigneeAccountId: member?.accountId ?? null,
                 assigneeNameSnapshot: member?.nameSnapshot ?? null,
-                assigneeOrigin: member ? 'MANUAL' : null,
               }
             : {}),
         };

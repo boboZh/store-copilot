@@ -115,6 +115,12 @@ export function useVoiceInput(options: VoiceInputOptions) {
         uni.setStorageSync(options.draftKey, {
           text: text.value,
           savedAt: Date.now(),
+          ...(options.headers?.['X-Context-Version']
+            ? {
+                version: options.headers['X-Context-Version'],
+                operation: options.headers['X-Operation'],
+              }
+            : {}),
           ...(reportChoice.value ? { reportChoice: reportChoice.value } : {}),
           ...(paths.length ? { imagePaths: [...paths] } : {}),
         });

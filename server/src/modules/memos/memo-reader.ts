@@ -1,3 +1,4 @@
+import { detailFields, unavailable } from '../sop/detail';
 import { ActionReader } from '../actions/action-reader';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { MemoCard, Prisma, VoiceMemo } from '@prisma/client';
@@ -13,9 +14,7 @@ import { HistoricalTag, presentTags, readHistoricalTags } from '../tags/tag-hist
 import { TagRelationsService } from '../tags/tag-relations.service';
 import { currentPermissions, memoTaskType } from '../permissions/candidate-source';
 import { Operation } from '../permissions/catalog';
-function pinned(code: string, risk: string) {
-  return code === 'COMPLAINT' && risk === 'FOOD_SAFETY_REDLINE';
-}
+import { pinned } from '../notifications/memo-alerts';
 export const memoReads = ['memo.own.read', 'memo.managed.read', 'memo.handover.read'] as const;
 import { MemoQuery } from './memo-inputs';
 
@@ -48,6 +47,7 @@ export function presentCard(
   recipient: string | null,
   has: (op: Operation) => boolean,
   canReadTask = false,
+  sop = unavailable,
 ) {
   const canAck =
     card.category.code === 'HANDOVER' &&
@@ -67,14 +67,13 @@ export function presentCard(
     action_item_id: canReadTask ? card.actionItemId : null,
     canConvertToAction,
     allowed_operations: [
+      ...(sop.canPromoteToSop ? ['sop.promote'] : []),
       ...(canAck ? ['memo.handover.ack'] : []),
       ...(canConvertToAction ? ['memo.convert'] : []),
     ],
     is_pinned: pinned(card.category.code, card.riskLevel),
     canAck,
-    canPromoteToSop: false,
-    hitHighFrequency: false,
-    promotedSopId: null,
+    ...sop,
     handover_acked_at: card.handoverAckedAt,
     is_manual_classified: card.isManualClassified,
     extracted_entities: card.extractedEntities,
@@ -188,6 +187,12 @@ export class MemoReader {
     }
     const page = rows.slice(0, input.limit);
     const last = page[page.length - 1];
+    const fields = await detailFields(
+      this.db,
+      { has, stores: new Set(scoped) },
+      'MEMO_CARD',
+      page.flatMap((row) => row.cards.filter((card) => card.category.code === 'COMPLAINT')),
+    );
     const linked = await this.reader.linked(
       page.flatMap((r) => r.cards.map((c) => c.actionItemId)),
     );
@@ -215,6 +220,7 @@ export class MemoReader {
               row.handoverTargetMembershipId,
               has,
               linked.has(card.actionItemId ?? ''),
+              fields.get(card.id),
             ),
           }))
           .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned)),

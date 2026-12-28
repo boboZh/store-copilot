@@ -1,3 +1,4 @@
+import { AiQueue } from '../ai/ai-queue';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -18,7 +19,41 @@ export class MemosService {
     private readonly writer: MemoWriter,
     private readonly reader: MemoReader,
     private readonly evidence: Evidence,
+    private readonly queue: AiQueue,
   ) {}
+
+  async retry(id: string) {
+    const actor = requestContext.requireSubject();
+    const row = await this.db.voiceMemo.findFirstOrThrow({ where: { id } });
+    if (row.creatorMembershipId !== actor.membershipId) denied('BUSINESS_CONDITION_DENIED');
+    await this.work.write('memo.ai.retry', row.storeId, [], async (tx, store, name) => {
+      await this.work.store(tx, 'memo.create', row.storeId);
+
+      if (row.aiStatus !== 'FAILED') throw new ConflictException('解析状态已变化，请刷新');
+      const updated = await tx.voiceMemo.updateMany({
+        where: {
+          id,
+          storeId: store.id,
+          creatorMembershipId: actor.membershipId,
+          aiStatus: 'FAILED',
+          aiRetryCount: row.aiRetryCount,
+        },
+        data: {
+          aiStatus: 'PENDING',
+          aiRetryCount: { increment: 1 },
+          aiRoleId: actor.roleId,
+          aiGrantId: actor.grantId!,
+          aiOperation: 'memo.ai.retry',
+          aiActorMembershipId: actor.membershipId,
+          aiActorAccountId: actor.accountId,
+          aiActorNameSnapshot: name,
+        },
+      });
+      if (!updated.count) throw new ConflictException('解析状态已变化，请刷新');
+    });
+    await this.queue.publish('A', id, row.aiRetryCount + 1);
+    return project([id], () => this.reader.detail(id));
+  }
 
   async submit(input: Submission) {
     const actor = requestContext.requireSubject();
@@ -82,6 +117,7 @@ export class MemosService {
             return memo.id;
           },
         );
+        await this.queue.publish('A', id, 0);
       } catch (error) {
         id = await replay();
         if (!id) throw error;

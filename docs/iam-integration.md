@@ -31,6 +31,14 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 4. Store 仅执行[空库基线](../server/prisma/README.md)，IAM 走提供方升级路径。切换前排空旧写者、guard 和 Outbox，旧凭证失效。按 A/T/M/P/S 合并在途回源，成员键为 iam:membership:{A}:{T}:{M}。回源请求和普通 membership、session 均必有 membershipId。核验签名、登记端、四版本和时间窗，业务令牌包的租户、本次任职及版本必须匹配 AT。
 5. 本仓执行 `python -m unittest discover -s docs/contracts`，使用 PyYAML、jsonschema 和 openapi-spec-validator。相邻 iam-center 存在时比较所有被消费的操作和引用组件。integration 原脚本的请求仍为旧版，旧请求必须被两边拒绝。不要用该脚本的退出码判定新版上线。
 
+### 网关重发策略
+
+业务入口的网关、反向代理和负载均衡器默认禁止自动重发非幂等 POST 请求。请求超时、连接中断、上游返回 5xx 或切换上游实例时均适用。只有接口契约明确保证幂等且已验证重复请求不会重复执行业务，才可按路由单独开启重试。
+
+记事和巡查的 `POST /api/v1/memos/{id}/retry`、`POST /api/v1/inspections/{id}/retry` 必须关闭自动重发。请求结果不明时，小程序先回读原单，用户确认仍为失败后才能再次手动重试。此规则不改变 AI Worker 在同一批次内的执行预算。
+
+上线前在测试环境分别向这两条路由发送一次请求，模拟上游已受理后响应超时、连接中断和返回 5xx。逐场景核对入口与所有上游实例的请求记录，确认一次入站请求只转发一次。
+
 ## 登录和错误处理 · 02–08、10–11、13–18、22
 
 - Portal 负责个人账号短信登录、密码登录和找回。专用管理账号不进入本产品。Web 通过 BFF 处理授权码，客户端只持安全 Cookie，写请求沿用 Origin、CSRF 与页面身份检查。邀请入口先清片段，再以同源 POST /api/v1/bff/invitation 和 X-Invitation-Entry 头换授权跳转地址。禁止记录片段、回调查询串、请求体和跳转地址。失败终止，不自动进入其他企业。
@@ -45,4 +53,4 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 
 ## 联验边界 · 16、22–26
 
-使用两个企业、零门店和有门店账号、独立产品、不同 AppID 核验偏好和撤销。确认旧标签写入被拒、跨企业草稿与离线队列不混用、授权变更后权限收回。服务端有流量时约每分钟输出 iam_auth_state，汇总缓存命中、合并数、实际回源次数、限流与回源 P95/P99 毫秒值。结合 IAM Outbox 最老积压，按环境联签时延。IAM 短信、真实微信绑定、证书、Redis ACL、SSO 和传播时间需要部署联验。微信通知保持站内和受控模拟，OQ-11 未签前不真发。
+使用两个企业、零门店和有门店账号、独立产品、不同 AppID 核验偏好和撤销。确认旧标签写入被拒、跨企业草稿与离线队列不混用、授权变更后权限收回。服务端有流量时约每分钟输出 iam_auth_state，汇总缓存命中、合并数、实际回源次数、限流与回源 P95/P99 毫秒值。结合 IAM Outbox 最老积压，按环境联签时延。IAM 短信、真实微信绑定、证书、Redis ACL、SSO 和传播时间需要部署联验。[OQ-11](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)已选 Store 后台直发。C07 专供 store-worker，store-api 证书无此授权。WX-05 验收前保留站内与受控模拟，测试范围外关闭真发。

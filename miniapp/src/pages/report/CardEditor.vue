@@ -100,8 +100,11 @@
             {{ actionNames[kind] }}
           </button>
         </view>
-        <text class="label">执行人</text
-        ><text v-if="!roster && saveDisabled && !error" class="note">正在加载执行人…</text
+        <text class="label">执行人</text>
+        <text v-if="assignmentHint && !form.assignee_membership_id" class="alert">{{
+          assignmentHint
+        }}</text>
+        <text v-if="!roster && saveDisabled && !error" class="note">正在加载执行人…</text
         ><text v-else-if="!roster" class="note">保存后在派单时核对执行人</text
         ><template v-else>
           <view class="choices">
@@ -111,7 +114,7 @@
               :class="{ selected: !form.assignee_membership_id }"
               @tap="choose(null)"
             >
-              未指定
+              {{ assignmentHint ? '暂不选择' : '未指定' }}
             </button>
             <button
               v-for="p in roster.assignees"
@@ -158,7 +161,7 @@
 import { ref, computed } from 'vue';
 import type { RiskLevel, ActionItemType } from '@/types/domain';
 import type { CardInput, Category, InspectionCard, People, Photo } from '@/api/report';
-import { draft, riskNames, actionNames, toggle, person } from './model';
+import { draft, riskNames, actionNames, assigneePrompt, toggle, person } from './model';
 import Deadline from './Deadline.vue';
 import Photos from './Photos.vue';
 const props = defineProps<{
@@ -181,6 +184,7 @@ const emit = defineEmits<{
 const risks = Object.keys(riskNames) as RiskLevel[];
 const types = Object.keys(actionNames) as ActionItemType[];
 const form = ref(draft(props.card, props.first ? props.images?.map((p) => p.object_key) : []));
+const assignmentHint = computed(() => assigneePrompt(props.card));
 const roster = computed(() =>
   form.value.suggested_action_type ? props.rosters?.[form.value.suggested_action_type] : undefined,
 );

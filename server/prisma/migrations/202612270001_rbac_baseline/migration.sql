@@ -275,7 +275,6 @@ CREATE TABLE "inspection_cards" (
     "evidence_image_urls" JSONB NOT NULL DEFAULT '[]',
     "card_status" "CardStatus" NOT NULL DEFAULT 'PENDING_CONFIRM',
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "assignee_origin" TEXT,
 
     CONSTRAINT "inspection_cards_pkey" PRIMARY KEY ("id")
 );
@@ -1097,8 +1096,7 @@ ALTER TABLE memo_cards ADD CHECK (
   num_nonnulls(handover_acked_by_membership_id,handover_acked_by_account_id,handover_acked_by_name_snapshot) IN (0,3)
 );
 ALTER TABLE inspection_cards
-  ADD CHECK (assignee_origin IN ('AI','MANUAL')),
-  ADD CHECK (num_nonnulls(assignee_membership_id,assignee_account_id,assignee_name_snapshot,assignee_origin) IN (0,4));
+  ADD CHECK (num_nonnulls(assignee_membership_id,assignee_account_id,assignee_name_snapshot) IN (0,3));
 ALTER TABLE system_audit_logs
   ADD CHECK (num_nonnulls(operator_membership_id,operator_account_id,operator_name_snapshot) IN (0,3)),
   ADD CHECK (context_version >= 0),

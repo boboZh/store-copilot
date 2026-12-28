@@ -217,8 +217,11 @@ describe('Voice streaming proxy', () => {
 
   it('warns about truncated replay and resumes from live audio without duplicating old text', async () => {
     await ready();
-    for (let i = 0; i < 31; i++) client.send(Buffer.alloc(32000));
-    await until(() => received[0].length === 32);
+    // Measure the replay window without overflowing the independent 8 s transport buffer.
+    for (let i = 0; i < 31; i++) {
+      client.send(Buffer.alloc(32000));
+      await until(() => received[0].length === i + 2);
+    }
     sockets[0].terminate();
     await until(() => !!received[1]?.length);
     expect(events.at(-1)).toEqual({ type: 'fallback', gap: true });

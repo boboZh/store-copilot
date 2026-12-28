@@ -11,6 +11,8 @@ import { BadRequestException, Injectable, ForbiddenException } from '@nestjs/com
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
+import { BusinessException } from '../../common/exceptions/business.exception';
+import { ErrorCode } from '../../common/exceptions/error-code.enum';
 import { iamId as uuid, iamVersion } from '../../infra/base-platform/wire';
 import { unconfirmed } from '../permissions/authorization-errors';
 import type { VerifiedMember } from '../permissions/eligibility';
@@ -58,7 +60,30 @@ const verified = member
         row.account_status === 'ACTIVE' &&
         row.admin_version >= 2),
   );
-const resultSchema = z.object({ items: z.array(verified).min(1).max(200) }).strict();
+const unknownMember = z
+  .object({ membership_id: uuid, membership_status: z.literal('UNKNOWN') })
+  .strict();
+const resultSchema = z
+  .object({ items: z.array(z.union([verified, unknownMember])).min(1).max(200) })
+  .strict();
+
+// Keep the public 503 unchanged. Only a complete, well-formed C04 response can
+// identify individual unknown recipients for an independent notification retry.
+export class UnknownMemberships extends BusinessException {
+  readonly #ids: Set<string>;
+
+  constructor(ids: string[]) {
+    super(ErrorCode.EXTERNAL_SERVICE_ERROR, '无法确认成员关系，请重试', 503, {
+      reason: 'MEMBERSHIP_UNCONFIRMED',
+    });
+    this.#ids = new Set(ids);
+  }
+
+  includes(id: string) {
+    return this.#ids.has(id);
+  }
+}
+
 const grantSchema = z
   .object({ account_id: uuid, membership_id: uuid, invitation_id: uuid.nullable() })
   .strict();
@@ -209,9 +234,15 @@ export class MemberDirectory {
     // UNKNOWN is valid on the wire but never sufficient for an authorization decision.
     const result = resultSchema.safeParse(raw);
     if (!result.success || result.data.items.length !== ids.length) unconfirmed();
-    return result.data.items.map((row) => {
+    const unknown: string[] = [];
+    const members: Membership[] = [];
+    for (const row of result.data.items) {
       if (!remaining.delete(row.membership_id)) unconfirmed();
-      return {
+      if (row.membership_status === 'UNKNOWN') {
+        unknown.push(row.membership_id);
+        continue;
+      }
+      members.push({
         membershipId: row.membership_id,
         accountId: row.account_id,
         displayName: row.display_name,
@@ -220,8 +251,10 @@ export class MemberDirectory {
         membershipVersion: BigInt(row.membership_version),
         adminVersion: BigInt(row.admin_version),
         productAdmin: row.product_admin,
-      };
-    });
+      });
+    }
+    if (unknown.length) throw new UnknownMemberships(unknown);
+    return members;
   }
 
   async one(membershipId: string, accountId?: string) {

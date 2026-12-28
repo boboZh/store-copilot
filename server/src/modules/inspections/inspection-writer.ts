@@ -57,7 +57,6 @@ export class InspectionWriter {
           assigneeMembershipId: a?.membershipId,
           assigneeAccountId: a?.accountId,
           assigneeNameSnapshot: a?.nameSnapshot,
-          assigneeOrigin: a ? 'AI' : null,
         },
       });
       await this.tags.attach('INSPECTION_CARD', card.id, f.tag_item_ids);

@@ -52,6 +52,9 @@ export function toggle(selected: string[], key: string) {
 export function person(list: Person[], id?: string | null) {
   return list.find((p) => p.membership_id === id)?.name;
 }
+export function assigneePrompt(card?: InspectionCard) {
+  return card?.extracted_entities?.assigneeUnavailable === true ? '原执行人不可用，请重新选择' : '';
+}
 export function classification(card: Classification): Classification {
   return {
     category_id: card.category_id,

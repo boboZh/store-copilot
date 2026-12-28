@@ -1,3 +1,5 @@
+import { dispatchesFor, taskScenes } from '../notifications/scenes';
+import { detailFields, unavailable } from '../sop/detail';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ActionItem, Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -113,6 +115,8 @@ export class ActionReader {
               'ACTION',
               z.array(z.string()).parse(row.imageUrls),
               row.id,
+              false,
+              true,
             ),
             meta: row.logType === 'TRANSFER' ? publicTransfer(row.meta) : row.meta,
           })),
@@ -132,6 +136,16 @@ export class ActionReader {
 
   // Call only after checking current store and task access in this snapshot.
   private async present(rows: ActionItem[], thumbnail: boolean, now: Date, scope: TaskScope) {
+    const member = requestContext.requireSubject().membershipId;
+    const dispatched = thumbnail
+      ? new Set<string>()
+      : await dispatchesFor(this.db, rows, member, scope.has);
+    const fields = await detailFields(
+      this.db,
+      scope,
+      'ACTION_ITEM',
+      rows.filter((row) => row.actionType === 'COMPLIANCE_FIX'),
+    );
     const decisions = await latestDecisions(
       this.db,
       rows.map((row) => row.id),
@@ -162,6 +176,8 @@ export class ActionReader {
           now,
           receipts,
         );
+        const sop = fields.get(id) ?? unavailable;
+        if (sop.canPromoteToSop) allowed_operations.push('sop.promote');
         return {
           id,
           store_id: action.storeId,
@@ -179,10 +195,11 @@ export class ActionReader {
           images,
           allowed_operations,
           canDefer: allowed_operations.includes('action.defer'),
-          subscription_scenes: [],
-          canPromoteToSop: false,
-          hitHighFrequency: false,
-          promotedSopId: null,
+          subscription_scenes:
+            !thumbnail && allowed_operations.includes('action.rectify.execute')
+              ? taskScenes(action, member, scope.has, dispatched)
+              : [],
+          ...sop,
           created_at: action.createdAt,
           status: action.status,
           source_type: action.sourceType,

@@ -37,6 +37,9 @@ export interface CardInput extends Classification {
 }
 export interface InspectionCard extends CardInput {
   assignee_membership_id: string | null;
+  readonly extracted_entities?: {
+    readonly assigneeUnavailable?: boolean;
+  } | null;
   tag_items: { id: string; name: string }[];
   target_people: Person[];
   id: string;
@@ -103,6 +106,7 @@ export interface TaskPreview {
   confirmation_id: string;
   expires_at: number;
   summary: {
+    subscription_scenes: string[];
     items: {
       title: string;
       description: string;
@@ -170,7 +174,7 @@ export const report = {
       ...(cursor ? { cursor } : {}),
     }),
   memo: (id: string) => get<Memo>('/memos/' + id),
-  retryMemo: (id: string) => post<Memo>('/memos/' + id + '/retry'),
+  retryMemo: (id: string) => post<Memo | Receipt>('/memos/' + id + '/retry'),
   classify: (id: string, data: Classification) =>
     post<MemoCard | Receipt>('/memos/' + id + '/cards', data),
   ack: (id: string) => post('/memo-cards/' + id + '/ack'),
@@ -190,7 +194,7 @@ export const report = {
   inspection: (id: string) => get<Inspection>('/inspections/' + id),
   people: (id: string, action_type?: ActionItemType) =>
     get<People>('/inspections/' + id + '/people', action_type ? { action_type } : {}),
-  retryInspection: (id: string) => post<Inspection>('/inspections/' + id + '/retry'),
+  retryInspection: (id: string) => post<Inspection | Receipt>('/inspections/' + id + '/retry'),
   add: (id: string, data: CardInput) =>
     post<InspectionCard | Receipt>('/inspections/' + id + '/cards', data),
   // 微信 request 不支持 PATCH，使用契约 0.1.13 的同路径兼容方法。

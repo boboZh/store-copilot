@@ -1,3 +1,4 @@
+import { uuid } from '../organization/inputs';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
@@ -18,6 +19,31 @@ export const upload = z
   })
   .strict();
 export type Upload = z.infer<typeof upload>;
+const operations = z.enum([
+  'memo.create',
+  'inspection.create',
+  'memo.convert',
+  'action.plan.create',
+  'action.rectify.execute',
+  'action.prep.execute',
+  'action.prep.complete',
+  'action.plan.review',
+]);
+export const ticket = upload
+  .extend({
+    store_id: uuid,
+    operation: operations,
+    resource_id: uuid.nullable(),
+  })
+  .superRefine((value, ctx) => {
+    const op = value.operation;
+    const biz =
+      op === 'memo.create' ? 'MEMO' : op === 'inspection.create' ? 'INSPECTION' : 'ACTION';
+    const existing = biz === 'ACTION' && op !== 'action.plan.create';
+    if (value.biz_type !== biz || existing !== !!value.resource_id)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '图片用途与业务资源不匹配' });
+  });
+export type Ticket = z.infer<typeof ticket>;
 
 export function createKey(type: Business) {
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })

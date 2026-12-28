@@ -92,7 +92,7 @@ M0 已按专项补充指示同步 `base-platform.yaml` 中受邀产品说明并�
 | T03 五态与消费 | 扩展 iam-state、iam-internal、iam-v1、iam-cache-timeout、test-phone，注入 BLOCKED、REVOKED、乱码、缺项、证书失败、同版本新关系、晚到旧快照 | 按 C03–C06 拒绝或回源，UNKNOWN 不清授权；断订保留原记录，恢复不复活旧会话 | M4-S01、M4-S02，AC11、AC17–AC20、AC23、AC35 |
 | T04 登录与会话 | bff-callback、bff-session、bff-rotation、bff-storage、admin-web/tests/iam.test.mjs、miniapp/test/auth.test.cjs，重复读取不变版，控制两次响应释放次序并切换角色 A→B→A，IAM 切企成功后断开关闭确认再重试，旧 AT 直提必须失败 | 旧版本即使同权限也拒绝，旧成功不能覆盖先到的禁用，同 AT 的明确撤销仍清理，其他端和账号正常 | M4-S03–M4-S05，AC03、AC07、AC27 |
 | T05 角色委派和管理 | admin-access、organization-boundaries 加 Web 路由测试。直接调用所有管理端点，尝试夹带权限、授权本人、改跨区共享定义、转委派，另一个事务改持有人，比较同样仅展示 A 店的完整授权与跨界裁剪授权的只读动作和直接提交结果，检查只读字段不可写，比较仅自身 MANAGE 和另有引用的软删 | 仅允许集合内修改，不泄漏其他分支，撤权后旧预览无效，管理员不能从产品内授予 IAM 身份 | M5-S01–M5-S06，AC08、AC24–AC26、AC29 |
-| T06 人选与确认 | memo-review、memo-concurrent-replay、inspection-review、inspection-claim 及新增四类创建测试。对每个字段分别令缺配、不适用、无候选、提交前失效，再双击提交；仅写无读验证回执和重放不泄露详情，分别只授评价或派单直查人选 | 预览无单，只有确认成功才写，重复一份，失败不替换人或覆盖配置。归档不生成任务。语音或文本明确指定与页面选择同效，改选后刷新、重进保留，失效须重选，未指定才套用适用的默认值 | M6-S01–M6-S04、M6-S07、M8-S01，AC04–AC06、AC12、AC30–AC33、AC36–AC38 |
+| T06 人选与确认 | memo-review、memo-concurrent-replay、inspection-review、inspection-claim 及新增四类创建测试。对每个字段分别令缺配、不适用、无候选、提交前失效，再双击提交；仅写无读验证回执和重放不泄露详情，分别只授评价或派单直查人选 | 预览无单，只有确认成功才写，重复一份，失败不替换人或覆盖配置。归档不生成任务。语音或文本明确指定与页面选择同效，改选后刷新、重进保留，已提取但无资格或失效须重选。未提取到人选时按原适用规则预选。核对刷新、重进、改选保存、无候选和二次确认拦截。直接手选、已有甲改乙、接受默认、保留 AI 人选分别确认，按卡核对任务与卡片的任职、账号、姓名一致。首次 AI 快照不变，刷新或重进显示确认时人选，字典失败和后续转派不影响显示。第二卡写入失败整批回滚 | M6-S01–M6-S04、M6-S07、M8-S01，AC04–AC06、AC12、AC30–AC33、AC36–AC38 |
 | T07 任务与交接 | report-lists、report-history、report-outcomes、transfers 加 PG 两连接。201 项最后一项改 revision，重放旧预览、强制门店锁冲突；交接后执行、复核、打回、延期 | 整批回滚，NOWAIT 冲突可恢复；证据、原截止、最新提交和打回标志正确，原关系失权 | M6-S05–M6-S07、M7-S01，AC06、AC16、AC24、AC32、AC33 |
 | T08 生命周期 | 新增 departures 集成测试，离职开始与派入双向抢锁，IAM 核验后移除，补办前重入，原关系查快照，停用店和处理中巡查阻塞 | 无遗漏余项；办理离职后不再新增派入，旧关系清理不会停新关系。无成员扫描和催办提醒 | M7-S02–M7-S04，AC09–AC23 |
 | T09 多来源与周边 | 新增 SOP 端到端，跨店建议按权限缩减，再从通用详情、日志、转派、PC 交接和导出链接读取 | 每条路径都要求覆盖全部来源。单店巡查与多店提报区分。撤销后重复下载拒绝 | M7-S01、M8-S01、M8-S03，AC07、AC24、AC38 |
@@ -109,4 +109,11 @@ rg -n 'ORG_ADMIN_BINDINGS|WORK_ADMIN_BINDINGS|TAG_ADMIN_BINDINGS|userStoreRole|s
 rg -n 'creator_user_id|supervisor_user_id|assignee_user_id|reviewer_user_id|user_store_roles|supervisor_scopes|one_active_manager' server/src server/prisma docs/contracts
 ```
 
-在同一隔离环境运行 [联合验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)。工单 01、09、16、22–25 的登记、真实 IAM 计时、mTLS、ACL、Outbox 延迟单列环境证据。OQ-11 的真实微信收件、代发与模板仍待联签，受控模拟不得当真发。每次记录环境、版本、实际状态码、任务与关系 ID 的脱敏标识、操作前后对照和未通过原因。
+在同一隔离环境运行 [联合验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)。工单 01、09、16、22–25 的登记、真实 IAM 计时、mTLS、ACL、Outbox 延迟单列环境证据。OQ-11 由 Store 后台直发，三类模板和真实收件在 WX-05 单独联验，受控模拟不得当真发。每次记录环境、版本、实际状态码、任务与关系 ID 的脱敏标识、操作前后对照和未通过原因。
+
+## 微信专项 · WX-03、WX-04
+
+- **SW1**　原三处点击、无场景、同意、部分拒绝、关闭、调用失败、重复与迟到、切角切企、重绑、同人多租户、历史无快照会话。校验申请序号、会话、意愿版本、绑定与模板均匹配，拒绝优先，业务操作不等待授权。
+- **SW2**　新 RBAC 空库完整迁移及带站内夹具的专项升级，模型与隔离查询对照。API 调 C07 必须拒绝，Worker 两种解析报文分别校验。验证两开关四种组合、无模型配置单跑通知、关闭真发时站内可用、无真实来源积压不外发。
+- **SW3**　复跑 T11 和 J12，双租户双进程跨日、领取冲突、待验收重提、限速后撤权、闭环、交接、重绑及离企。按错误表注入未发、明确拒绝、401/403、429、503、断连、回写失败、进程退出及迟到回执。查实际 HTTP 次数，未知不重发，Token 仅补发一次，43101 不覆盖新意愿。
+- **SW4**　模型和微信分别超时、熔断、半开，晨间扫描叠加 AI 回写，验证总速率、连接等待、事件循环、锁续期、队列恢复及下游故障隔离。检查日志、队列、数据库无敏感凭据，演练开关回退。按[专项验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)交接 W01–W06。

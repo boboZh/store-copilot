@@ -463,6 +463,273 @@ const candidates = {
   reviewer_reason: 'UNSET',
 };
 
+test('巡查在别处确认后，即使标签请求失败也立即清除临时选择，显示确认时的姓名快照', async () => {
+  const { report, open, hooks, failure } = setup();
+  let current = { ...inspection, cards: [dispatchCard] };
+  report.inspection = async () => current;
+  report.people = async () => candidates;
+  const page = await open('inspections');
+  page.cancel();
+  page.choose('card', 'assignee', 'two');
+  assert.equal(page.assigneeLabel(page.cards.value[0]), second.name);
+  hooks.hide();
+  current = {
+    ...inspection,
+    ai_status: 'CONFIRMED',
+    allowed_operations: [],
+    cards: [
+      {
+        ...dispatchCard,
+        card_status: 'CONFIRMED',
+        action_item_id: 'task',
+        assignee_membership_id: 'one',
+        assignee_name_snapshot: '确认时的甲',
+      },
+    ],
+  };
+  report.tags = async () => {
+    throw failure(0);
+  };
+  hooks.show();
+  await tick();
+  assert.ok(page.optionsError.value);
+  assert.equal(page.row.value.ai_status, 'CONFIRMED');
+  assert.equal(page.assigneeLabel(page.cards.value[0]), '确认时的甲');
+  assert.deepEqual(page.choices.value, {});
+});
+
+test('巡查直接手选、改选、接受默认和保留 AI 人选均只预览后提交，刷新和重进显示最终人选', async () => {
+  const { report, open, hooks } = setup();
+  const zhang = { membership_id: 'one', name: '张三' };
+  const li = { membership_id: 'two', name: '李四' };
+  const original = {
+    ...dispatchCard,
+    assignee_membership_id: 'one',
+    assignee_name_snapshot: '张三',
+    extracted_entities: { assignee: { membershipId: 'one', name: '张三' } },
+  };
+  const cards = [
+    { ...dispatchCard, id: 'manual' },
+    { ...original, id: 'changed' },
+    { ...dispatchCard, id: 'default' },
+    { ...original, id: 'ai' },
+  ];
+  const final = [zhang, li, li, zhang];
+  const decisions = cards.map(({ id }, index) => ({
+    card_id: id,
+    assignee_membership_id: final[index].membership_id,
+    reviewer_membership_id: 'one',
+  }));
+  const previews = [];
+  const commits = [];
+  const edits = [];
+  let current = { ...inspection, cards };
+  report.inspection = async () => current;
+  report.people = async () => ({
+    ...candidates,
+    assignees: [zhang, li],
+    default_assignee_membership_id: 'two',
+  });
+  report.edit = async (...args) => edits.push(args);
+  report.preview = async (...args) => {
+    previews.push(args);
+    return {
+      confirmation_id: 'token',
+      summary: { items: final.map((assignee) => ({ assignee })) },
+    };
+  };
+  report.confirm = async (...args) => {
+    commits.push(args);
+    current = {
+      ...inspection,
+      ai_status: 'CONFIRMED',
+      allowed_operations: [],
+      cards: cards.map((item, index) => ({
+        ...item,
+        card_status: 'CONFIRMED',
+        action_item_id: 'task-' + item.id,
+        assignee_membership_id: final[index].membership_id,
+        assignee_name_snapshot: final[index].name,
+      })),
+    };
+  };
+  let page = await open('inspections');
+  page.cancel();
+  page.choose('manual', 'assignee', 'one');
+  page.choose('changed', 'assignee', 'two');
+  await page.confirm();
+  assert.deepEqual(previews, [['inspection.confirm', 'record', { decisions }]]);
+  assert.deepEqual(
+    page.preview.value.summary.items.map((item) => item.assignee),
+    final,
+  );
+  assert.deepEqual(commits, []);
+  await page.confirm();
+  assert.deepEqual(commits, [['record', decisions, 'token']]);
+  function checkConfirmed() {
+    assert.equal(page.row.value.ai_status, 'CONFIRMED');
+    assert.deepEqual(page.choices.value, {});
+    assert.deepEqual(page.cards.value.map(page.assigneeLabel), ['张三', '李四', '李四', '张三']);
+    assert.equal(page.cards.value[1].extracted_entities.assignee.name, '张三');
+  }
+  checkConfirmed();
+  await page.reload();
+  checkConfirmed();
+  hooks.unload();
+  page = await open('inspections');
+  checkConfirmed();
+  assert.deepEqual(edits, []);
+});
+
+test('巡查原执行人不可用时刷新、重进和只改摘要均留空，手选后才能预览提交', async () => {
+  const { report, open, hooks } = setup();
+  let current = { ...dispatchCard, extracted_entities: { assigneeUnavailable: true } };
+  let roster = { ...candidates, default_assignee_membership_id: 'two' };
+  const edits = [];
+  const previews = [];
+  const commits = [];
+  report.inspection = async () => ({ ...inspection, cards: [current] });
+  report.people = async () => roster;
+  report.edit = async (id, cardId, data) => {
+    edits.push(data);
+    current = { ...current, ...data };
+  };
+  report.preview = async (op, id, data) => {
+    previews.push(data.decisions);
+    return { confirmation_id: 'preview' };
+  };
+  report.confirm = async (id, data, token) => commits.push({ data, token });
+
+  let page = await open('inspections');
+  page.cancel();
+  async function checkEmpty() {
+    const { assignee, reviewer } = page.choices.value.card;
+    assert.equal(assignee.id, '');
+    assert.match(assignee.hint, /原执行人不可用，请重新选择/);
+    assert.equal(reviewer.id, 'one');
+    assert.ok(page.ready.value && page.blocked.value);
+    await page.confirm();
+    assert.equal(page.preview.value, undefined);
+    page.preview.value = { confirmation_id: 'stale' };
+    await page.confirm();
+    page.preview.value = undefined;
+    assert.equal(previews.length, 0);
+    assert.equal(commits.length, 0);
+  }
+  await checkEmpty();
+  roster = { ...candidates, default_assignee_membership_id: null, assignee_reason: 'UNSET' };
+  await page.reload();
+  await checkEmpty();
+  page.edit('card');
+  await page.save({ summary: '更新摘要' });
+  await checkEmpty();
+  hooks.unload();
+  page = await open('inspections');
+  page.cancel();
+  await checkEmpty();
+
+  page.choose('card', 'assignee', 'two');
+  await page.reload();
+  assert.equal(page.choices.value.card.assignee.id, 'two');
+  assert.deepEqual(edits, [{ summary: '更新摘要' }]);
+  assert.equal(page.blocked.value, '');
+  await page.confirm();
+  const decision = {
+    card_id: 'card',
+    assignee_membership_id: 'two',
+    reviewer_membership_id: 'one',
+  };
+  assert.deepEqual(previews, [[decision]]);
+  assert.equal(commits.length, 0);
+  await page.confirm();
+  assert.deepEqual(commits, [{ data: [decision], token: 'preview' }]);
+});
+
+test('巡查原执行人不可用时编辑保存人选后重进保留，资格失效仍拦截', async () => {
+  const { report, open, hooks, load } = setup();
+  let current = { ...dispatchCard, extracted_entities: { assigneeUnavailable: true } };
+  let roster = { ...candidates, targets: card.target_people };
+  report.inspection = async () => ({ ...inspection, cards: [current] });
+  report.people = async () => roster;
+  report.edit = async (id, cardId, data) => {
+    current = { ...current, ...data };
+  };
+  const page = await open('inspections');
+  page.cancel();
+  page.edit('card');
+  let payload;
+  const editor = load('pages/report/CardEditor.vue', 'choose,save,form,assignmentHint', {
+    defineProps: () => ({
+      tags: [{ id: 'category', items: card.tag_items }],
+      people: roster,
+      rosters: { COMPLIANCE_FIX: roster },
+      card: current,
+    }),
+    defineEmits: () => (name, data) => (payload = data),
+  });
+  assert.equal(editor.form.value.assignee_membership_id, null);
+  assert.match(editor.assignmentHint.value, /原执行人不可用，请重新选择/);
+  editor.choose('two');
+  editor.save();
+  assert.equal(payload.assignee_membership_id, 'two');
+  assert.equal('extracted_entities' in payload, false);
+  await page.save(payload);
+  assert.equal(page.choices.value.card.assignee.id, 'two');
+  hooks.unload();
+  const reopened = await open('inspections');
+  reopened.cancel();
+  assert.equal(reopened.choices.value.card.assignee.id, 'two');
+  assert.equal(reopened.blocked.value, '');
+  roster = { ...roster, assignees: [first] };
+  await reopened.reload();
+  assert.equal(reopened.choices.value.card.assignee.id, '');
+  assert.match(reopened.choices.value.card.assignee.hint, /重新选择/);
+  assert.ok(reopened.blocked.value);
+});
+
+test('巡查 AI 未给出人选时刷新和重进均按类型预选，整改用默认人或首位，计划不预选执行人', async () => {
+  for (const configured of ['two', null]) {
+    const { report, open, hooks } = setup();
+    const cards = [
+      { ...dispatchCard, id: 'specified', assignee_membership_id: 'one' },
+      { ...dispatchCard, id: 'empty', extracted_entities: {} },
+      { ...dispatchCard, id: 'available', extracted_entities: { assigneeUnavailable: false } },
+      { ...dispatchCard, id: 'unavailable', extracted_entities: { assigneeUnavailable: true } },
+      {
+        ...dispatchCard,
+        id: 'plan',
+        suggested_action_type: 'ACTION_PLAN',
+        deadline_at: '2027-01-15T00:00:00Z',
+        extracted_entities: {},
+      },
+    ];
+    report.inspection = async () => ({ ...inspection, cards });
+    report.people = async () => ({ ...candidates, default_assignee_membership_id: configured });
+    let page = await open('inspections');
+    page.cancel();
+    function checkChoices() {
+      const choices = page.choices.value;
+      assert.equal(choices.specified.assignee.id, 'one');
+      assert.equal(choices.empty.assignee.id, configured ?? 'one');
+      assert.equal(choices.available.assignee.id, configured ?? 'one');
+      assert.equal(choices.unavailable.assignee.id, '');
+      assert.equal(choices.plan.assignee.id, '');
+      assert.equal(choices.plan.reviewer.id, 'one');
+      assert.ok(page.blocked.value);
+    }
+    checkChoices();
+    await page.reload();
+    checkChoices();
+    page.choose('empty', 'assignee', configured ? 'one' : 'two');
+    await page.reload();
+    assert.equal(page.choices.value.empty.assignee.id, configured ? 'one' : 'two');
+    hooks.unload();
+    page = await open('inspections');
+    page.cancel();
+    checkChoices();
+  }
+});
+
 test('巡查预览后默认执行人和首位复核人失效，连续刷新仍须主动改选并重新预览', async () => {
   const { report, open, failure } = setup();
   report.inspection = async () => ({ ...inspection, cards: [dispatchCard] });

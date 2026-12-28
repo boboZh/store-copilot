@@ -125,7 +125,25 @@ export const useUserStore = defineStore('user', () => {
   function invalidate() {
     viewEpoch.value++;
   }
+  // Offline editing is confined to a profile verified in this running session.
+  const disconnected = shallowRef('');
+  function disconnect() {
+    const verified = !paused.value && !switching.value ? partition.value : '';
+    pause();
+    disconnected.value = verified;
+  }
+  function canDraft(code: string) {
+    return (
+      can(code) ||
+      (!!disconnected.value &&
+        paused.value &&
+        !switching.value &&
+        partition.value === disconnected.value &&
+        !!profile.value?.permissions.includes(code))
+    );
+  }
   function pause() {
+    disconnected.value = '';
     paused.value = true;
     invalidate();
   }
@@ -788,6 +806,8 @@ export const useUserStore = defineStore('user', () => {
     viewEpoch,
     credentialGeneration,
     pause,
+    disconnect,
+    canDraft,
     clearStoreView,
     checkView,
     confirmTenant,

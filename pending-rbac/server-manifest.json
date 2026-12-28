@@ -450,7 +450,7 @@
       "server/src/modules/ai/ai-queue.ts",
       "server/src/modules/ai/llm-router.service.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/ai-context.ts",
@@ -461,7 +461,7 @@
       "server/src/modules/ai/ai-queue.ts",
       "server/src/modules/tags/tags.service.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/ai-processor.ts",
@@ -471,7 +471,7 @@
       "server/src/modules/ai/ai-queue.ts",
       "server/src/modules/ai/output.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/ai-queue.ts",
@@ -481,7 +481,7 @@
       "server/src/infra/redis/initial-connection.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/ai-watchdog.ts",
@@ -493,7 +493,7 @@
       "server/src/modules/ai/ai-batch.ts",
       "server/src/modules/ai/ai-queue.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/ai.module.ts",
@@ -501,7 +501,7 @@
     "imports": [
       "server/src/modules/ai/ai-queue.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/llm-router.service.ts",
@@ -511,7 +511,7 @@
       "server/src/infra/redis/redis.service.ts",
       "server/src/modules/ai/ai-processor.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/output.ts",
@@ -521,7 +521,7 @@
       "server/src/modules/ai/prompt.ts",
       "server/src/modules/tags/tag-relations.service.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/ai/prompt.ts",
@@ -529,7 +529,7 @@
     "imports": [
       "server/src/modules/ai/ai-context.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/src/modules/auth/bff-client.ts",
@@ -625,7 +625,7 @@
       "server/src/modules/files/image.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "server/src/modules/files/files.service.ts",
@@ -637,7 +637,7 @@
       "server/src/modules/files/oss.service.ts",
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "server/src/modules/files/image.ts",
@@ -921,7 +921,7 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/transfer-people.service.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/notifications/delivery.ts",
@@ -936,7 +936,7 @@
       "server/src/modules/sop/scope.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M8-S06"
+    "restored": "M8-S06"
   },
   {
     "path": "server/src/modules/notifications/dispatch.ts",
@@ -946,7 +946,7 @@
       "server/src/infra/prisma/prisma.service.ts",
       "server/src/modules/ai/ai-context.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/notifications/memo-alerts.ts",
@@ -958,7 +958,7 @@
       "server/src/modules/memos/memo-people.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/notifications/notification-worker.ts",
@@ -972,7 +972,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/notifications/notifications.controller.ts",
@@ -985,7 +985,7 @@
       "server/src/modules/permissions/store-access.service.ts",
       "server/src/modules/sop/scope.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/notifications/verification-event.ts",
@@ -996,7 +996,7 @@
       "server/src/modules/ai/ai-context.ts",
       "server/src/modules/memos/memo-people.ts"
     ],
-    "restore": "M8-S05"
+    "restored": "M8-S05"
   },
   {
     "path": "server/src/modules/organization/inputs.ts",
@@ -1071,7 +1071,7 @@
       "server/src/modules/sop/scope.ts",
       "server/src/modules/transfers/transfer-people.service.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/detail.ts",
@@ -1082,7 +1082,7 @@
       "server/src/modules/sop/frequency.ts",
       "server/src/modules/sop/scope.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/documents.ts",
@@ -1091,7 +1091,7 @@
       "server/src/modules/ai/ai-context.ts",
       "server/src/modules/sop/suggestions.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/export.ts",
@@ -1105,7 +1105,7 @@
       "server/src/modules/sop/scope.ts",
       "server/src/modules/sop/suggestions.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/frequency.ts",
@@ -1118,7 +1118,7 @@
       "server/src/modules/sop/scope.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/promotion.ts",
@@ -1135,7 +1135,7 @@
       "server/src/modules/tags/tag-history.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/scope.ts",
@@ -1143,7 +1143,7 @@
     "imports": [
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/sop.controller.ts",
@@ -1160,7 +1160,7 @@
       "server/src/modules/sop/scope.ts",
       "server/src/modules/sop/suggestions.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/sop/suggestions.ts",
@@ -1176,7 +1176,7 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M8-S01"
+    "restored": "M8-S01"
   },
   {
     "path": "server/src/modules/tags/tag-admin.ts",
@@ -1332,7 +1332,7 @@
       "server/src/modules/voice/dashscope-stream.ts",
       "server/src/modules/voice/voice-session.ts"
     ],
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "server/src/modules/voice/voice-session.ts",
@@ -1407,7 +1407,7 @@
       "server/src/modules/tags/tag-relations.service.ts",
       "server/src/modules/tags/tags.service.ts"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/admin-access.spec.ts",
@@ -1463,7 +1463,7 @@
       "does not start after 180 seconds even with no prior attempt",
       "does not fail at 60s, expires a hung round at 120s and fences late delivery"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-context.spec.ts",
@@ -1483,7 +1483,7 @@
       "rejects cross-tenant use and skips obsolete rows before any context lookup",
       "counts the default tag within 20, rejects 21, missing fallback and wrong stream"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-health.spec.ts",
@@ -1535,7 +1535,7 @@
       "rejects invalid JSON, extra keys, forged workflow controls and partially invalid batches",
       "normalizes all 50 offline annotation examples (79 independent cards) without model access"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-queue.spec.ts",
@@ -1558,7 +1558,7 @@
       "never sends the underlying exception to BullMQ",
       "disposes a rejected initialization once and shares a fresh queue on recovery"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-router.spec.ts",
@@ -1589,7 +1589,7 @@
       "delivers validated data despite a failed health write and redacts the cause",
       "still requires an independent backup permit after a failed primary health write"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-watchdog.spec.ts",
@@ -1623,7 +1623,7 @@
       "continues both tracks across minutes then wraps for 1 tenant(s)",
       "continues both tracks across minutes then wraps for 9 tenant(s)"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/ai-worker.spec.ts",
@@ -1647,7 +1647,7 @@
       "drops obsolete work before generation and stale responses before handoff",
       "never acknowledges invalid or misrouted output"
     ],
-    "restore": "M8-S02"
+    "restored": "M8-S02"
   },
   {
     "path": "server/test/app-skeleton.spec.ts",
@@ -2175,7 +2175,7 @@
       "business voice gateway does not start a backup if the token expires during failover",
       "business voice gateway blocks further audio when the authenticated token expires"
     ],
-    "restore": "M8-S03"
+    "restored": "M8-S03"
   },
   {
     "path": "server/test/iam-state.spec-M4-S03.ts",

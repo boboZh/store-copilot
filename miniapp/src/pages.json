@@ -19,6 +19,16 @@
       }
     },
     {
+      "path": "pages/notifications/index",
+      "style": { "navigationBarTitleText": "工作提醒" }
+    },
+    {
+      "path": "pages/voice/index",
+      "style": {
+        "navigationBarTitleText": "语音录入"
+      }
+    },
+    {
       "path": "pages/voice-poc/index",
       "style": {
         "navigationBarTitleText": "实时语音转写"

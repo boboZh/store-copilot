@@ -1,3 +1,5 @@
+import { notifyRisk } from '../notifications/memo-alerts';
+import { localCandidates } from '../permissions/eligibility';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, RiskLevel, Route, VoiceMemo } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
@@ -88,16 +90,19 @@ export class MemoWriter {
     if (
       routingTarget === 'HANDOVER' &&
       recipient &&
-      source.handoverTargetMembershipId === recipient.membershipId
+      source.handoverTargetMembershipId === recipient.membershipId &&
+      (
+        await localCandidates(
+          this.db,
+          ['notification.read', 'memo.handover.read', 'memo.handover.ack'],
+          [source.storeId],
+          undefined,
+          [recipient.membershipId],
+        )
+      ).length
     )
       await this.notify(recipient, card.id);
-    if (category.code === 'LOSS') {
-      const lock = await this.db.store.updateMany({
-        where: { id: source.storeId, status: 'ACTIVE' },
-        data: { status: 'ACTIVE' },
-      });
-      if (!lock.count) throw new ConflictException('门店不可用');
-    }
+    await notifyRisk(this.db, source.storeId, category.code, card);
     if (!snapshot) await this.tags.countNewCardWords([input]);
     return { ...card, category };
   }

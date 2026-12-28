@@ -27,6 +27,18 @@
         @blur="voice.saveDraft()"
       />
       <view class="choices">
+        <button v-if="voice.phase === 'recording'" class="btn" @tap="voice.stop()">停止录音</button>
+        <button v-else-if="voice.phase === 'connecting'" class="btn" @tap="voice.interrupt()">
+          取消连接
+        </button>
+        <button
+          v-else
+          class="btn"
+          :disabled="disabled || voice.busy || !app.isConnected"
+          @tap="voice.start()"
+        >
+          {{ voice.busy ? '转写中…' : '语音转文字' }}
+        </button>
         <button
           v-if="!reviewing"
           class="btn primary"
@@ -101,9 +113,13 @@ const emit = defineEmits<{
 const user = useUserStore();
 const app = useAppStore();
 const session = user.draftScope;
+const epoch = user.viewEpoch;
 const draftKey = [
   props.reviewing ? 'sc_review' : 'sc_progress',
   user.partition,
+  props.item.store_id,
+  'A',
+  props.reviewing ? 'action.plan.review' : 'action.plan.progress',
   props.item.id,
   ...(props.reviewing ? [props.item.deadline_at] : []),
 ].join(':');
@@ -122,8 +138,10 @@ const voice = reactive(
     },
     async authorization() {
       user.checkScope(session);
+      user.checkView(epoch);
       const token = await user.accessToken();
       user.checkScope(session);
+      user.checkView(epoch);
       if (!mounted) throw new Error('请重新进入待办');
       return 'Bearer ' + token;
     },

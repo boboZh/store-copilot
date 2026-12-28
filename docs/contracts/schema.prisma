@@ -446,8 +446,7 @@ model InspectionCard {
   session              InspectionSession      @relation("InspectionCardSession", fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   targets              InspectionCardTarget[] @relation("InspectionCardTargetCard")
 
-  assignee       BusinessProfile? @relation("InspectionCardAssignee", fields: [tenantId, assigneeMembershipId, assigneeAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
-  assigneeOrigin String?          @map("assignee_origin")
+  assignee BusinessProfile? @relation("InspectionCardAssignee", fields: [tenantId, assigneeMembershipId, assigneeAccountId], references: [tenantId, membershipId, accountId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, id])
   @@index([tenantId, sessionId, cardStatus])

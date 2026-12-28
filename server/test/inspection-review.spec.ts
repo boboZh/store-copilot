@@ -48,7 +48,19 @@ it('derives operations from session state and current role only', () => {
       { aiStatus } as Parameters<typeof operations>[0],
       (op) => op !== 'inspection.confirm',
     );
-  expect(allowed('FAILED')).toEqual(['inspection.card.create', 'inspection.evaluate']);
+  expect(allowed('FAILED')).toEqual([
+    'inspection.ai.retry',
+    'inspection.card.create',
+    'inspection.evaluate',
+  ]);
+  for (const missing of ['inspection.create', 'inspection.read', 'inspection.ai.retry'])
+    expect(
+      operations(
+        { aiStatus: 'FAILED' } as Parameters<typeof operations>[0],
+        (op) => op !== missing,
+      ),
+    ).not.toContain('inspection.ai.retry');
+  expect(allowed('PENDING_CONFIRM')).not.toContain('inspection.ai.retry');
   expect(allowed('PENDING_CONFIRM')).not.toContain('inspection.confirm');
   expect(allowed('CONFIRMED')).toEqual([]);
 });
@@ -75,8 +87,8 @@ async function events(
     notificationLog: { create },
     store: { findMany: async () => [{ region: { path: '/west/' } }] },
     memberGrant: {
-      findMany: async () =>
-        eligible
+      findMany: async (q: { where: { role: { AND: unknown[] } } }) =>
+        eligible || JSON.stringify(q.where.role.AND).includes('notification.read')
           ? [
               {
                 membershipId: recipient,
@@ -120,13 +132,20 @@ it('skips self assignments, reviewer and normal risk', async () => {
   expect(await events(a, true, 'other', 'NORMAL_ISSUE')).toEqual([]);
 });
 
-it('checks assignees once per store and duty but dispatches per action', async () => {
+it('checks assignees once per store, duty and channel but dispatches per action', async () => {
   const create = jest.fn();
   const stores = jest.fn(async (query: { where: { id: { in: string[] } } }) =>
     query.where.id.in.map((id) => ({ id, region: { path: `/${id}/` } })),
   );
+  const group = (...ids: string[]) =>
+    ids.map((membershipId) => ({
+      membershipId,
+      profile: { accountId: a },
+      grantScopes: [{ kind: 'TENANT' }],
+    }));
   const grants = jest
     .fn()
+    .mockResolvedValueOnce(group(a, 'other'))
     .mockResolvedValueOnce([
       {
         membershipId: a,
@@ -134,6 +153,9 @@ it('checks assignees once per store and duty but dispatches per action', async (
         grantScopes: [{ kind: 'TENANT' }],
       },
     ])
+    .mockResolvedValueOnce(group(a))
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(group(a))
     .mockResolvedValue([]);
   const tx = {
     notificationLog: { create },
@@ -162,19 +184,27 @@ it('checks assignees once per store and duty but dispatches per action', async (
   expect(stores.mock.calls.map(([query]) => query.where.id.in)).toEqual([
     ['west'],
     ['west'],
+    ['west'],
+    ['west'],
+    ['east'],
     ['east'],
   ]);
   expect(grants.mock.calls.map(([query]) => query.where.membershipId.in)).toEqual([
     [a, 'other'],
+    [a, 'other'],
+    [a],
+    [a],
     [a],
     [a],
   ]);
   const rectify = ['action.read', 'action.rectify.execute', 'wechat.dispatch.receive'];
   const suggestion = ['action.read', 'sop.task.receive', 'wechat.dispatch.receive'];
   expect(grants.mock.calls.map(([query]) => query.where.role.AND)).toEqual(
-    [rectify, suggestion, rectify].map((ops) =>
-      ops.map((permissionCode) => ({ rolePermissions: { some: { permissionCode } } })),
-    ),
+    [rectify, suggestion, rectify]
+      .flatMap((ops) => [['notification.read', ...ops.slice(0, -1)], ops])
+      .map((ops) =>
+        ops.map((permissionCode) => ({ rolePermissions: { some: { permissionCode } } })),
+      ),
   );
   const sent = create.mock.calls.map(([{ data }]) => [data.bizId, data.membershipId, data.channel]);
   expect(sent).toEqual([

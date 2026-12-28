@@ -1,3 +1,5 @@
+import { inspectionScenes } from '../notifications/scenes';
+import { currentPermissions } from '../permissions/candidate-source';
 import {
   Body,
   Controller,
@@ -62,6 +64,8 @@ export type Draft = {
 export type CreationAdapter = {
   // Must also work on a committed source. No mutation or new-recipient checks on replay.
   access: (tx: Models) => Promise<string[]>;
+  // A consumed aggregate is no longer in the live frequency query.
+  committedStores?: (tx: Models, ids: string[]) => Promise<string[]>;
   afterScope?: (tx: Models) => Promise<void>;
   draft: (tx: Models, claimed: boolean) => Promise<Draft>;
   replay?: (tx: Models) => Promise<string[] | null>;
@@ -130,9 +134,18 @@ export class Confirmations {
   private read<T>(work: (tx: Models) => Promise<T>) {
     return this.db.$transaction(work, { isolationLevel: 'RepeatableRead' });
   }
-  private async authorized(tx: Models, input: PreviewInput, adapter: CreationAdapter) {
+  private async authorized(
+    tx: Models,
+    input: PreviewInput,
+    adapter: CreationAdapter,
+    result?: string[],
+  ) {
     const plan = await this.auth.scope(tx, requestContext.requireSubject(), input.operation);
-    const stores = [...new Set(await adapter.access(tx))].sort();
+    const source =
+      result && adapter.committedStores
+        ? await adapter.committedStores(tx, result)
+        : await adapter.access(tx);
+    const stores = [...new Set(source)].sort();
     if (!stores.length) outsideScope();
     if (
       (await tx.store.count({ where: { AND: [storeWhere(plan), { id: { in: stores } }] } })) !==
@@ -200,7 +213,15 @@ export class Confirmations {
         name: roles[i].reviewerNameSnapshot,
       },
     }));
-    const summary = { items, subscription_scenes: [] };
+    const subscription_scenes =
+      input.operation === 'inspection.confirm'
+        ? inspectionScenes(
+            draft.items,
+            requestContext.requireSubject().membershipId,
+            await currentPermissions(tx),
+          )
+        : [];
+    const summary = { items, subscription_scenes };
     return {
       draft,
       roles,
@@ -232,6 +253,12 @@ export class Confirmations {
     let validPreview = false;
     const replay = () =>
       this.read(async (tx) => {
+        if (!archive && adapter.committedStores) {
+          await this.auth.scope(tx, actor, input.operation);
+          const result = await this.original(tx, id, input);
+          if (result) await this.authorized(tx, input, adapter, result);
+          return result;
+        }
         await this.authorized(tx, input, adapter);
         if (archive) return null;
         const exact = await this.original(tx, id, input);

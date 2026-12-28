@@ -64,6 +64,7 @@ async function setup(ops = rights) {
     'action.read',
     'action.rectify.execute',
     'wechat.dispatch.receive',
+    'notification.read',
   ]);
   const call = (url: string, body?: object) => http.call(actor, body ? 'POST' : 'GET', url, body);
   const submission = {
@@ -303,13 +304,12 @@ it('AC30 retains explicit speech selection and immutable snapshot, latest edit w
   const url = base + '/cards/' + initial.id;
   const state = () => raw.inspectionCard.findFirstOrThrow({ where: { id: initial.id } });
   expect((await call(url, { summary: '仅改内容' })).statusCode).toBe(200);
-  expect((await state()).assigneeOrigin).toBe('AI');
   const specified = {
     assigneeMembershipId: worker,
     assigneeAccountId: snap(worker).accountId,
     assigneeNameSnapshot: snap(worker).nameSnapshot,
-    assigneeOrigin: 'AI',
   };
+  expect(await state()).toMatchObject({ ...specified, extractedEntities: original });
   const off = { generate_action: false, suggested_action_type: null, deadline_at: null };
   expect((await call(url, off)).statusCode).toBe(200);
   expect(await state()).toMatchObject({ ...specified, generateAction: false });
@@ -319,12 +319,18 @@ it('AC30 retains explicit speech selection and immutable snapshot, latest edit w
   expect(await state()).toMatchObject({ ...specified, generateAction: true });
   expect((await call(url, { assignee_origin: 'MANUAL' })).statusCode).toBe(400);
   expect((await call(url, { assignee_membership_id: owner })).statusCode).toBe(200);
-  expect(await state()).toMatchObject({ assigneeOrigin: 'MANUAL', extractedEntities: original });
+  expect(await state()).toMatchObject({
+    assigneeMembershipId: owner,
+    assigneeAccountId: snap(owner).accountId,
+    assigneeNameSnapshot: snap(owner).nameSnapshot,
+    extractedEntities: original,
+  });
   expect((await read()).assignee_membership_id).toBe(owner);
   expect((await call(url, { assignee_membership_id: null })).statusCode).toBe(200);
   expect(await state()).toMatchObject({
-    assigneeOrigin: null,
     assigneeMembershipId: null,
+    assigneeAccountId: null,
+    assigneeNameSnapshot: null,
     extractedEntities: original,
   });
 });
@@ -344,14 +350,12 @@ it('rechecks a retained manual assignee on reactivation and allows explicit clea
     assigneeMembershipId: f.worker,
     assigneeAccountId: worker.accountId,
     assigneeNameSnapshot: worker.displayName,
-    assigneeOrigin: 'MANUAL',
   });
   expect((await f.call(url, { assignee_membership_id: null })).statusCode).toBe(200);
   expect(await state()).toMatchObject({
     assigneeMembershipId: null,
     assigneeAccountId: null,
     assigneeNameSnapshot: null,
-    assigneeOrigin: null,
   });
   expect((await f.call(url, on)).json().data.assignee_membership_id).toBeNull();
 });
@@ -369,6 +373,11 @@ it('archives without dispatch when a retained assignee is no longer eligible', a
   });
   expect((await f.commit([])).json().data).toEqual({ inspection_id: f.id, action_ids: [] });
   expect(await raw.actionItem.count({ where: { tenantId: f.tenantId } })).toBe(0);
+  expect(await raw.inspectionCard.findFirstOrThrow({ where: { id } })).toMatchObject({
+    cardStatus: 'CONFIRMED',
+    actionItemId: null,
+    assigneeMembershipId: f.worker,
+  });
 });
 it.each([false, true])(
   'rolls back the entire session on stale evaluation (generate=%s)',
@@ -540,5 +549,153 @@ it('batches inspection tag copies using only the verified snapshots of dispatche
     );
   } finally {
     queries.mockRestore();
+  }
+});
+it('snapshots the confirmed assignee per card without changing the original extraction', async () => {
+  const f = await setup();
+  const { tenantId, worker, owner } = f;
+  const writer = new InspectionWriter(db, new TagRelationsService(db, http.app.get(TagsService)));
+  const specified = {
+    membershipId: worker,
+    accountId: members.get(worker)!.accountId,
+    nameSnapshot: '张三',
+  };
+  members.get(worker)!.displayName = '张三';
+  members.get(owner)!.displayName = '李四';
+  await raw.storeDefault.create({
+    data: {
+      tenantId,
+      storeId: f.store_id,
+      assigneeMembershipId: worker,
+      assigneeNameSnapshot: '张三',
+    },
+  });
+  const cases = [
+    {
+      summary: '直接手选',
+      initial: null,
+      final: owner,
+      original: { assignee: null, assigneeUnavailable: true },
+    },
+    { summary: '改选', initial: specified, final: owner, original: { assignee: specified } },
+    { summary: '接受默认', initial: null, final: worker, original: { assignee: null } },
+    { summary: '保留原人', initial: specified, final: worker, original: { assignee: specified } },
+  ];
+  const cards = cases.map(({ summary, initial, original }) => ({
+    fields: { ...f.card, summary, assignee_membership_id: initial?.membershipId ?? null },
+    specified: initial,
+    targets: [],
+    original,
+  }));
+  await requestContext.runForTenant(tenantId, () =>
+    db.$transaction((tx) =>
+      writer.accept({ tenantId, sourceId: f.id, retryCount: 0 }, { cards, inspectMode: null }, tx),
+    ),
+  );
+  const read = () =>
+    raw.inspectionCard.findMany({ where: { sessionId: f.id }, orderBy: { id: 'asc' } });
+  const before = await read();
+  expect(before).toHaveLength(cases.length);
+  const decisions = cases
+    .map(({ summary, final }) => f.decision(before.find((c) => c.summary === summary)!.id, final))
+    .reverse();
+  const preview = await f.preview(decisions);
+  expect(preview.statusCode).toBe(200);
+  expect(await read()).toEqual(before);
+  const token = preview.json().data.confirmation_id;
+  expect((await f.commit(decisions, token)).statusCode).toBe(200);
+  const confirmed = await read();
+  const detail = (await f.call(f.base)).json().data.cards;
+  for (const { summary, final, original } of cases) {
+    const card = confirmed.find((c) => c.summary === summary)!;
+    const action = await raw.actionItem.findFirstOrThrow({
+      where: { tenantId, sourceId: card.id },
+    });
+    const member = members.get(final)!;
+    const identity = {
+      assigneeMembershipId: final,
+      assigneeAccountId: member.accountId,
+      assigneeNameSnapshot: member.displayName,
+    };
+    expect(action).toMatchObject(identity);
+    expect(card).toMatchObject({ ...identity, cardStatus: 'CONFIRMED', actionItemId: action.id });
+    expect(card.extractedEntities).toEqual(original);
+    expect(detail).toContainEqual(
+      expect.objectContaining({
+        id: card.id,
+        assignee_membership_id: final,
+        assignee_name_snapshot: member.displayName,
+        extracted_entities: original,
+      }),
+    );
+  }
+  // A later change of responsibility on the task must not rewrite the dispatch record.
+  const changed = confirmed.find((c) => c.summary === '改选')!;
+  await raw.actionItem.update({
+    where: { id: changed.actionItemId! },
+    data: {
+      assigneeMembershipId: worker,
+      assigneeAccountId: specified.accountId,
+      assigneeNameSnapshot: '张三',
+    },
+  });
+  expect((await f.commit(decisions, token)).statusCode).toBe(200);
+  expect(await read()).toEqual(confirmed);
+  expect((await f.call(f.base)).json().data.cards).toContainEqual(
+    expect.objectContaining({
+      id: changed.id,
+      assignee_membership_id: owner,
+      assignee_name_snapshot: '李四',
+    }),
+  );
+});
+
+it('rolls back the first card, tasks and events if the second card no longer matches', async () => {
+  const f = await setup();
+  await f.failed();
+  const decisions = [f.decision(await f.add()), f.decision(await f.add())];
+  const read = () =>
+    raw.inspectionCard.findMany({ where: { sessionId: f.id }, orderBy: { id: 'asc' } });
+  const before = await read();
+  const token = (await f.preview(decisions)).json().data.confirmation_id;
+  const original = tenantQueries.tenantQuery;
+  let updates = 0;
+  const queries = jest.spyOn(tenantQueries, 'tenantQuery').mockImplementation((...args) => {
+    const query = original(...args);
+    if (args[0] === 'InspectionCard' && args[1] === 'updateMany' && ++updates === 2)
+      query.args.where = { ...(query.args.where as object), id: randomUUID() };
+    return query;
+  });
+  try {
+    expect((await f.commit(decisions, token)).statusCode).toBe(409);
+    expect(updates).toBe(2);
+  } finally {
+    queries.mockRestore();
+  }
+  expect(await read()).toEqual(before);
+  expect((await f.call(f.base)).json().data.ai_status).toBe('PENDING_CONFIRM');
+  expect(await raw.actionItem.count({ where: { tenantId: f.tenantId } })).toBe(0);
+  expect(await raw.notificationLog.count({ where: { tenantId: f.tenantId } })).toBe(0);
+  expect((await f.commit(decisions, token)).statusCode).toBe(200);
+});
+
+it('requires all three assignee fields together without a source column', async () => {
+  const f = await setup();
+  await f.failed();
+  const id = await f.add();
+  expect(
+    await raw.$queryRaw`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'inspection_cards' AND column_name = 'assignee_origin'
+  `,
+  ).toEqual([]);
+  const member = members.get(f.worker)!;
+  for (const data of [
+    { assigneeNameSnapshot: member.displayName },
+    { assigneeMembershipId: f.worker, assigneeAccountId: member.accountId },
+  ]) {
+    await expect(raw.inspectionCard.update({ where: { id }, data })).rejects.toThrow(
+      /23514|check constraint/i,
+    );
   }
 });

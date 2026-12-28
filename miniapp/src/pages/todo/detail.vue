@@ -42,7 +42,7 @@
           >打回原因 · {{ latestReview.content_text }}</text
         >
         <text v-if="row.images.length" class="label">{{ isFix ? '整改前' : '现场证据' }}</text>
-        <Photos :images="row.images" />
+        <Photos v-if="!suspended" :images="row.images" />
         <template v-if="(isFix || isPrep) && latestSubmission">
           <text class="label">{{ isPrep ? '筹备说明' : '整改后' }} · 最新提交</text>
           <text class="note"
@@ -50,7 +50,7 @@
             {{ beijing(latestSubmission.created_at) }}</text
           >
           <text class="copy">{{ latestSubmission.content_text }}</text>
-          <Photos :images="latestSubmission.images" />
+          <Photos v-if="!suspended" :images="latestSubmission.images" />
         </template>
       </view>
       <text v-if="review" class="alert">{{
@@ -64,6 +64,13 @@
       <button v-if="review === 'check'" class="btn" :disabled="busy" @tap="confirmReview">
         已核对记录
       </button>
+      <SopPromote
+        v-if="isFix && active"
+        :source="row"
+        kind="ACTION_ITEM"
+        :disabled="blocked"
+        @save="propose"
+      />
       <ResponsibilityEditor
         v-if="active && (row.status === 'TODO' || row.status === 'IN_PROGRESS_OR_VERIFY')"
         :item="row.task"
@@ -76,6 +83,7 @@
         v-if="canVerify"
         :key="row.id + row.status + (latestReview?.id || '')"
         :prep="isPrep"
+        :scenes="row.subscription_scenes ?? []"
         :store-id="row.store_id"
         :task-id="row.id"
         :submitting="row.status === 'TODO'"
@@ -144,7 +152,7 @@
           <text class="note">{{ beijing(log.created_at) }}</text>
           <text v-if="changeSummary(log)" class="note">{{ changeSummary(log) }}</text>
           <text class="copy">{{ log.content_text }}</text>
-          <Photos :images="log.images" />
+          <Photos v-if="!suspended" :images="log.images" />
         </view>
         <button v-if="row.next" class="btn" :disabled="busy" @tap="more">查看更早记录</button>
       </view>
@@ -152,9 +160,12 @@
   </view>
 </template>
 <script setup lang="ts">
+import SopPromote from '../todo/SopPromote.vue';
+import type { ConfirmedPromotion } from '@/api/sop';
+
 import VerificationEditor from './VerificationEditor.vue';
 import { sendDecision, type Decision } from './verification';
-import type { Action, Receipt } from '@/api/report';
+import { report, type Action, type Receipt } from '@/api/report';
 import { http } from '@/utils/request';
 import { reviewDue } from './presentation';
 import NextPlan from './NextPlan.vue';
@@ -409,6 +420,12 @@ function save(text: string) {
         }
       }
     },
+  );
+}
+function propose(input: ConfirmedPromotion) {
+  return writeCard(
+    () => report.submitSuggestion(input),
+    () => uni.showToast({ title: '已提报 SOP', icon: 'none' }),
   );
 }
 </script>

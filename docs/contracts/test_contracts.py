@@ -18,6 +18,52 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_notification_session_headers(self):
+        for path, method in [('/api/v1/notifications', 'get'),
+                             ('/api/v1/notifications/{id}/read', 'post')]:
+            operation = API['paths'][path][method]
+            refs = {p.get('$ref') for p in operation['parameters']}
+            headers = operation['responses']['200']['headers']
+            for key, name in [('SessionRef', 'X-Session-Ref'), ('ContextVersion', 'X-Context-Version')]:
+                self.assertIn('#/components/parameters/' + key, refs)
+                self.assertTrue(API['components']['parameters'][key]['required'])
+                self.assertTrue(headers[name]['required'])
+
+    def test_subscription_scenes_at_each_entry(self):
+        preview = SCHEMAS['TaskPreview']['properties']['summary']
+        scenes = ['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT']
+        for entry in [SCHEMAS['SessionStore'], preview, SCHEMAS['Action']]:
+            self.assertIn('subscription_scenes', entry['required'])
+            schema = entry['properties']['subscription_scenes']
+            check = OAS30Validator(API).evolve(schema=schema)
+            check.validate([])
+            check.validate(scenes)
+            self.assertEqual(set(schema['items']['enum']), set(scenes))
+            self.assertFalse(check.is_valid(['DUE_SOON']))
+            self.assertFalse(check.is_valid(['VERIFY_PENDING', 'VERIFY_PENDING']))
+
+    def test_private_files_and_voice(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        issue = API['paths']['/api/v1/files/presign']['post']
+        download = API['paths']['/api/v1/files/{ref}']['get']
+        for op in [issue, download]:
+            self.assertEqual(set(op['responses']['200']['headers']), {'X-Session-Ref', 'X-Context-Version'})
+            for header in op['responses']['200']['headers'].values():
+                self.assertTrue(header['required'])
+                self.assertEqual(header['schema']['type'], 'string')
+            self.assertTrue({'SessionRef','ContextVersion'} <= {p.get('$ref','').split('/')[-1] for p in op['parameters']})
+        schema = OAS30Validator(body(issue))
+        sample = dict(store_id=uid, resource_id=None, operation='inspection.create',biz_type='INSPECTION',
+                      content_type='image/jpeg',size_bytes=5242880)
+        schema.validate(sample)
+        schema.validate(dict(sample,biz_type='ACTION',operation='memo.convert',resource_id=uid))
+        for patch in [dict(resource_id=uid),dict(biz_type='MEMO'),dict(size_bytes=5242881),
+                      dict(biz_type='ACTION',operation='action.plan.review'),dict(operation='action.read')]:
+            self.assertFalse(schema.is_valid(dict(sample,**patch)))
+        for entry in download['responses']['200']['content'].values():
+            self.assertEqual(entry['schema']['format'], 'binary')
+        self.assertIn('X-Operation',API['x-voice-stream']['headers'])
+
     def test_confirmation_envelopes(self):
         op = API['paths']['/api/v1/confirmations']['post']
         validate = OAS30Validator(API).evolve(schema=body(op))
@@ -116,17 +162,34 @@ class ContractTests(unittest.TestCase):
     def test_sop_promotion_modes(self):
         post = API["paths"]["/api/v1/sop/promote"]["post"]
         validate = OAS30Validator(body(post))
-        common = dict(title="效期", description="优化标签")
         uid = "00000000-0000-4000-8000-000000000001"
+        common = dict(title="效期", description="优化标签", confirmation_id=uid)
         single = dict(common, biz_type="MEMO_CARD", biz_id=uid)
         group = dict(common, tag_item_id=uid, version="a"*64)
-        validate.validate(single)
-        validate.validate(group)
+        for sample in (single, group):
+            validate.validate(sample)
+            preview = {k:v for k,v in sample.items() if k != "confirmation_id"}
+            OAS30Validator(SCHEMAS["SopPromotion"]).validate(preview)
+            self.assertFalse(validate.is_valid(preview))
         for value in [common, dict(group, biz_id=uid), dict(single, version="a"*64),
                       dict(group, version=""), dict(group, sources=[])]:
             self.assertFalse(validate.is_valid(value))
         self.assertIn("409", post["responses"])
         self.assertNotIn("sop_snapshot", SCHEMAS["Action"]["properties"])
+
+    def test_sop_context_and_receipts(self):
+        for path, operations in API["paths"].items():
+            if not path.startswith("/api/v1/sop/"):
+                continue
+            for operation in operations.values():
+                params = {p.get("$ref") for p in operation["parameters"]}
+                for name in ("SessionRef", "ContextVersion"):
+                    self.assertIn("#/components/parameters/"+name, params)
+                success = operation["responses"]["200"]
+                self.assertEqual(set(success["headers"]), {"X-Session-Ref", "X-Context-Version"})
+        for schema in (SCHEMAS["postSopPromoteResponse"], API["paths"]["/api/v1/sop/{id}/review"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]):
+            data = schema["allOf"][1]["properties"]["data"]
+            OAS30Validator(API).evolve(schema=data).validate(dict(receipt_only=True, committed=True, ids=["00000000-0000-4000-8000-000000000001"]))
 
     def test_sop_review(self):
         post = API["paths"]["/api/v1/sop/{id}/review"]["post"]
@@ -704,6 +767,23 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(SCHEMAS['ConfirmedInspection']['properties']['decisions'],SCHEMAS['InspectionDispatch']['properties']['decisions'])
         self.assertEqual(set(SCHEMAS['InspectionPeople']['required']),{'targets','assignees','reviewers'})
 
+    def test_inspection_assignment_snapshot(self):
+        model = (ROOT / "schema.prisma").read_text().split("model InspectionCard {", 1)[1].split("}", 1)[0]
+        self.assertNotIn("assignee_origin", model)
+        self.assertNotIn("assigneeOrigin", model)
+        constraints = (ROOT / "constraints.sql").read_text()
+        self.assertNotIn("assignee_origin", constraints)
+        self.assertIn("num_nonnulls(assignee_membership_id,assignee_account_id,assignee_name_snapshot) IN (0,3)", constraints)
+        self.assertIn("assignee_name_snapshot", SCHEMAS["Card"]["required"])
+        snapshot = SCHEMAS['Card']['properties']['extracted_entities']
+        self.assertTrue(snapshot['readOnly'])
+        validator = OAS30Validator(snapshot)
+        validator.validate({})
+        validator.validate({'assignee': None})
+        validator.validate({'assigneeUnavailable': True, 'assignee': None})
+        self.assertFalse(validator.is_valid({'assigneeUnavailable': 'true'}))
+        self.assertNotIn('extracted_entities', SCHEMAS['CardInput']['properties'])
+
     def test_retry_and_notice(self):
         page = SCHEMAS["getNotificationsResponse"]["allOf"][1]["properties"]["data"]
         self.assertIn("unread_count", page["required"])
@@ -714,7 +794,19 @@ class ContractTests(unittest.TestCase):
         retry = API["paths"]["/api/v1/inspections/{id}/retry"]["post"]
         self.assertEqual(retry.get("security", API["security"]), [{"Bearer": []}])
         self.assertTrue({"200", "409", "503"} <= retry["responses"].keys())
-        self.assertEqual(retry["parameters"][0]["schema"]["format"], "uuid")
+        for resource in ("memos", "inspections"):
+            operation = API["paths"]["/api/v1/" + resource + "/{id}/retry"]["post"]
+            self.assertNotIn("requestBody", operation)
+            self.assertEqual([p["name"] for p in operation["parameters"] if "name" in p], ["id"])
+            self.assertEqual(operation["parameters"][-1]["schema"]["format"], "uuid")
+            self.assertEqual([p["$ref"].split("/")[-1] for p in operation["parameters"] if "$ref" in p],
+                             ["SessionRef", "ContextVersion"])
+            headers = operation["responses"]["200"].get("headers", {})
+            for name in ("X-Session-Ref", "X-Context-Version"):
+                self.assertIn(name, headers)
+                self.assertTrue(headers[name]["required"])
+                self.assertEqual(headers[name]["schema"]["type"], "string")
+            self.assertIn("409", operation["responses"])
         OAS30Validator(SCHEMAS["Scene"]).validate("HANDOVER_ASSIGNED")
         for name in ("ActionInput", "Action"):
             self.assertIn("free_keywords", SCHEMAS[name]["required"])

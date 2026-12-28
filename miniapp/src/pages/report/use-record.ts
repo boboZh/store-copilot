@@ -1,3 +1,4 @@
+import type { Receipt } from '@/api/report';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import { useUserStore } from '@/stores';
@@ -93,10 +94,13 @@ export function useRecord<T extends { id: string }>(
       if (request === operation) writing.value = false;
     }
   }
-  function retryAnalysis(request: (id: string) => Promise<T>, started: (data: T) => void) {
+  function retryAnalysis(
+    request: (id: string) => Promise<T | Receipt>,
+    started: (data: T) => void,
+  ) {
     return run(async (valid) => {
       if (!row.value) return;
-      let result: T;
+      let result: T | Receipt;
       try {
         result = await request(id);
       } catch (e) {
@@ -109,6 +113,12 @@ export function useRecord<T extends { id: string }>(
         return;
       }
       if (!valid() || !row.value) return;
+      if ('receipt_only' in result) {
+        leave();
+        row.value = undefined;
+        error.value = '已提交';
+        return;
+      }
       started(result);
       await accept(result);
     });
