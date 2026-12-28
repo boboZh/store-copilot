@@ -75,7 +75,7 @@ M0 冻结稿，目标业务契约建议 0.2.0。仅设计，现行 [0.1.21](../c
 | operation | source_id 与目标 | 原请求调整 |
 |---|---|---|
 | memo.convert | 记事卡，POST /memo-cards/{id}/actions | 必填 assignee_membership_id、reviewer_membership_id，保留证据选择、日期、内容 |
-| inspection.confirm | 巡查 ID，POST /inspections/{id}/confirm | decisions 数组逐张覆盖全部生单卡，每项 card_id、assignee_membership_id、reviewer_membership_id 均 U。非整改复核人核对原流程，整批失败回滚。卡修改时人工与 AI 来源由服务端区分 |
+| inspection.confirm | 巡查 ID，POST /inspections/{id}/confirm | decisions 数组逐张覆盖全部生单卡，每项 card_id、assignee_membership_id、reviewer_membership_id 均 U。非整改复核人核对原流程，整批失败回滚。当前 assignee_membership_id 表示已明确指定的执行人。语音或文本明确指定且由 AI 正确提取的执行人与页面手选同效，AI 不得猜测未指定的人选。以最新保存值为准，刷新或重进仍保留。已指定失效须重选，不得自动替换。仅未指定才使用适用的默认值。省略保留，null 清空。内部来源由服务端维护，请求与响应均不含 assignee_origin |
 | action.plan.create | null，POST /actions | 保留 client_msg_id、门店、计划、复盘日、显式 assignee_membership_id 与 reviewer_membership_id，后者必须匹配当前复盘人且按服务端身份写入，不传原单 ID |
 | sop.promote | 单条来源 ID，高频为 null，POST /sop/promote | 保留来源、标签、版本与原参数，服务端锁定本次全量来源快照，提报者兼两责 |
 

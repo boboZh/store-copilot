@@ -53,6 +53,17 @@ export function entryOperation(op: string, client: Subject['clientType']) {
   return definition;
 }
 
+// Only called after scope rejection. Tenant filtering remains active on the existence check.
+export async function rejectStoreAccess(
+  tx: Pick<Models, 'store'>,
+  ids: readonly string[],
+): Promise<never> {
+  const unique = [...new Set(ids)];
+  if ((await tx.store.count({ where: { id: { in: unique } } })) !== unique.length)
+    throw new NotFoundException();
+  outsideScope();
+}
+
 @Injectable()
 export class AuthorizationService {
   async scope(tx: Models, actor: Subject, op: Operation): Promise<ScopePlan> {
@@ -115,7 +126,8 @@ export class AuthorizationService {
       denied();
     if (!definition.configurable && !admin) denied('NOT_PRODUCT_ADMIN');
     if (!role.rolePermissions.length) denied();
-    const structural = op.startsWith('region.') || op.startsWith('store.');
+    const structural =
+      op.startsWith('region.') || (op.startsWith('store.') && !op.startsWith('store.default.'));
     const scopes = grant?.grantScopes ?? [];
     const tenantWide = admin || scopes.some((s) => s.kind === 'TENANT');
     if (definition.scopeKind === 'TENANT' && !tenantWide) denied();

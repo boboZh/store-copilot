@@ -11,6 +11,7 @@ export function useList<T extends { id: string }>(
     busy = ref(false),
     error = ref(''),
     next = ref<string | null>(null);
+  const pauseMessage = '服务暂时不可用，请重新核验后重试';
   let revision = 0;
   function reset() {
     revision++;
@@ -20,6 +21,7 @@ export function useList<T extends { id: string }>(
   }
   async function load(more = false) {
     if (more && (!next.value || busy.value)) return;
+    if (user.paused && busy.value) return;
     if (!more) reset();
     if (!user.isLoggedIn || user.draftScope !== scope) {
       error.value = '请重新进入';
@@ -29,6 +31,14 @@ export function useList<T extends { id: string }>(
     busy.value = true;
     error.value = '';
     try {
+      if (user.paused) {
+        await user.reloadProfile();
+        if (revision !== current || user.draftScope !== scope || !user.isLoggedIn) return;
+        if (user.paused) {
+          error.value = pauseMessage;
+          return;
+        }
+      }
       const result = await fetch(next.value ?? undefined);
       if (revision !== current) return;
       rows.value = [...new Map([...rows.value, ...result.items].map((r) => [r.id, r])).values()];
@@ -36,7 +46,7 @@ export function useList<T extends { id: string }>(
     } catch (e) {
       if (revision === current) {
         if (denied(e)) reset();
-        error.value = message(e);
+        error.value = user.paused ? pauseMessage : message(e);
       }
     } finally {
       if (revision === current) busy.value = false;
@@ -50,6 +60,14 @@ export function useList<T extends { id: string }>(
   onReachBottom(() => {
     void load(true);
   });
-  watch(() => [user.draftScope, user.currentStoreId], reset);
+  watch(
+    () => [user.draftScope, user.currentStoreId, user.viewEpoch],
+    () => {
+      // 限流和服务不可用也会使在途请求作废，旧请求的 catch 无法再展示原因。
+      reset();
+      error.value = user.paused ? pauseMessage : '登录或门店已变更，请刷新';
+    },
+    { flush: 'sync' },
+  );
   return { user, rows, load, busy, error, next };
 }

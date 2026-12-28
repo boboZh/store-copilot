@@ -11,11 +11,35 @@ export function useRecord<T extends { id: string }>(
   leave: () => void,
   draft?: { active: () => boolean; revoke: (id: string) => void },
 ) {
-  const user = useUserStore(),
-    scope = user.draftScope;
+  const user = useUserStore();
+  // 暂停只允许更新本地视图代次，不能换用另一份会话、授权或门店。
+  const context = computed(() => {
+    const p = user.profile;
+    return JSON.stringify([
+      user.draftScope,
+      user.currentStoreId,
+      user.partition,
+      p?.sessionRef,
+      p?.contextVersion,
+      p?.tenantId,
+      p?.userId,
+      p?.membershipId,
+      p?.currentRoleId,
+      p?.grantId,
+      p?.access,
+      p?.permissions?.slice().sort(),
+      p?.stores?.map((s) => s.storeId).sort(),
+    ]);
+  });
+  const original = context.value;
+  let epoch = user.viewEpoch,
+    invalid = false,
+    operation = 0,
+    cardPending = false;
   const row = shallowRef<T>(),
     writing = ref(false),
     reading = ref(false),
+    suspended = ref(!!user.paused),
     stale = ref(false),
     review = ref<'' | 'refresh' | 'check'>(''),
     busy = computed(() => writing.value || reading.value),
@@ -27,8 +51,11 @@ export function useRecord<T extends { id: string }>(
   onLoad((query) => {
     if (validId(query?.id)) id = query.id;
   });
+  function sameContext() {
+    return !invalid && user.isLoggedIn && !user.switching && original === context.value;
+  }
   function current() {
-    return visible && user.isLoggedIn && scope === user.draftScope;
+    return visible && sameContext() && !suspended.value && !user.paused && epoch === user.viewEpoch;
   }
   function accept(data: T) {
     if (!current() || id !== data.id) return;
@@ -38,6 +65,10 @@ export function useRecord<T extends { id: string }>(
   }
   function revoke() {
     generation++;
+    operation++;
+    cardPending = false;
+    writing.value = false;
+    suspended.value = false;
     reading.value = false;
     review.value = '';
     stale.value = false;
@@ -46,22 +77,24 @@ export function useRecord<T extends { id: string }>(
     row.value = undefined;
     error.value = '记录不可用或权限已变更，请重新进入';
   }
-  async function run(task: () => Promise<void>) {
+  async function run(task: (valid: () => boolean) => Promise<void>) {
     if (!current() || busy.value || stale.value || review.value) return;
+    const request = ++operation;
+    const valid = () => request === operation && sameContext() && !suspended.value && !user.paused;
     writing.value = true;
     error.value = '';
     try {
-      await task();
+      await task(valid);
     } catch (e) {
-      if (scope !== user.draftScope) return;
+      if (!valid()) return;
       if (denied(e)) revoke();
       error.value = message(e);
     } finally {
-      writing.value = false;
+      if (request === operation) writing.value = false;
     }
   }
   function retryAnalysis(request: (id: string) => Promise<T>, started: (data: T) => void) {
-    return run(async () => {
+    return run(async (valid) => {
       if (!row.value) return;
       let result: T;
       try {
@@ -69,31 +102,49 @@ export function useRecord<T extends { id: string }>(
       } catch (e) {
         if (denied(e) || (e instanceof RequestError && [400, 422, 429].includes(e.statusCode)))
           throw e;
-        if (scope !== user.draftScope || !row.value) return;
+        if (!valid() || !row.value) return;
         // 请求可能已经受理。回读前不能按旧的失败状态继续手动归类或补卡。
         stale.value = true;
         if (current()) await reload();
         return;
       }
-      if (scope !== user.draftScope || !row.value) return;
+      if (!valid() || !row.value) return;
       started(result);
       await accept(result);
     });
   }
   // 卡片写入结果不明时，先回读并核对，避免重复新增或按旧卡片派单。
   function writeCard(write: () => Promise<unknown>, saved: () => void) {
-    return run(async () => {
+    return run(async (valid) => {
+      cardPending = true;
       try {
-        await write();
+        const result = await write();
+        if (!valid()) return;
+        cardPending = false;
+        if (
+          result &&
+          typeof result === 'object' &&
+          'receipt_only' in result &&
+          result.receipt_only
+        ) {
+          if (current()) {
+            saved();
+            leave();
+            row.value = undefined;
+            error.value = '已提交';
+          }
+          return;
+        }
       } catch (e) {
+        if (!valid()) return;
+        cardPending = false;
         if (e instanceof RequestError && [400, 401, 403, 404, 409, 422, 429].includes(e.statusCode))
           throw e;
-        if (scope !== user.draftScope || !row.value) return;
+        if (!row.value) return;
         review.value = 'refresh';
         if (current()) await reload();
         return;
       }
-      if (scope !== user.draftScope) return;
       saved();
       if (current()) await reload();
     });
@@ -104,24 +155,31 @@ export function useRecord<T extends { id: string }>(
     return true;
   }
   async function reload() {
-    const request = ++generation;
-    if (!current() || !id) {
+    if (!visible || !sameContext() || !id) {
       error.value = '记录或身份无效，请重新进入';
       return;
     }
+    if (suspended.value && reading.value) return;
+    const request = ++generation;
     try {
       reading.value = true;
       if (review.value) review.value = 'refresh';
-      const data = await read(id);
-      if (request === generation && current() && data.id === id) {
-        error.value = '';
-        await accept(data);
-        if (request === generation && current() && review.value) review.value = 'check';
+      if (suspended.value) {
+        await user.reloadProfile();
+        if (request !== generation || !visible || !sameContext() || user.paused) return;
+        epoch = user.viewEpoch;
       }
+      const data = await read(id);
+      if (request !== generation || !visible || !sameContext() || user.paused) return;
+      if (data.id !== id) throw new Error('记录不匹配，请重新读取');
+      suspended.value = false;
+      error.value = '';
+      await accept(data);
+      if (request === generation && current() && review.value) review.value = 'check';
     } catch (e) {
-      if (request === generation && current()) {
+      if (request === generation && visible && sameContext()) {
         if (denied(e)) revoke();
-        else if (row.value && (review.value || draft?.active())) {
+        else if (suspended.value || (row.value && (review.value || draft?.active()))) {
           // 回到前台读取失败时保留表单实例。回读成功前，旧卡片只能查看。
           stale.value = true;
         } else {
@@ -133,6 +191,9 @@ export function useRecord<T extends { id: string }>(
     } finally {
       if (request === generation) reading.value = false;
     }
+  }
+  function retrySession() {
+    if (suspended.value && visible && !busy.value) return reload();
   }
   function close() {
     visible = false;
@@ -151,19 +212,33 @@ export function useRecord<T extends { id: string }>(
   onHide(close);
   onUnload(close);
   watch(
-    () => user.draftScope,
+    () => [context.value, user.viewEpoch, user.paused, user.switching, user.isLoggedIn],
     () => {
-      close();
-      review.value = '';
-      stale.value = false;
-      draft?.revoke(id);
-      row.value = undefined;
-      error.value = '登录已变更，请重新进入';
+      if (invalid) return;
+      if (!sameContext() || (!user.paused && !suspended.value && epoch !== user.viewEpoch)) {
+        invalid = true;
+        revoke();
+        error.value = '登录或权限已变更，请重新进入';
+      } else if (user.paused) {
+        generation++;
+        operation++;
+        suspended.value = true;
+        stale.value = true;
+        if (review.value || cardPending) review.value = 'refresh';
+        cardPending = false;
+        reading.value = writing.value = false;
+        leave();
+        if (!draft) row.value = undefined;
+        error.value = '服务暂时不可用，请重新核验后重试';
+      }
     },
+    { flush: 'sync' },
   );
   return {
     row,
     stale,
+    suspended,
+    retrySession,
     busy,
     error,
     run,

@@ -1,13 +1,18 @@
 <template>
   <view v-if="notice" class="space">
-    <view class="bar" :class="{ ready: notice.state === 'PENDING_CONFIRM' }">
-      <text>{{ labels[notice.state] }}</text>
-    </view>
+    <navigator
+      class="bar"
+      :class="{ ready: notice.state === 'PENDING_CONFIRM' }"
+      :url="detailUrl('B', notice.id)"
+    >
+      <text>{{ labels[notice.state] }}</text><text>查看 ›</text>
+    </navigator>
   </view>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useProgress } from '@/pages/report/progress';
+import { detailUrl } from '@/pages/report/model';
 const props = defineProps<{ exclude?: string }>();
 const progress = useProgress();
 const notice = computed(
@@ -16,7 +21,7 @@ const notice = computed(
 const labels = {
   PROCESSING: 'AI 正在拆解巡查，可继续录入',
   PENDING_CONFIRM: '巡查已拆好，点击确认',
-  FAILED: '巡查解析失败，可重试或补卡',
+  FAILED: '巡查解析失败，可手动补卡',
   LATER: '巡查仍在处理，请稍后查看',
 };
 </script>

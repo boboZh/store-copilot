@@ -261,6 +261,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
           type: 'MEMO_CARD';
           tagItemId: string;
           floorStores: string[];
+          ownStores: string[];
           managedStores: string[];
           pinned: boolean;
         }
@@ -298,7 +299,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
             AND k.workstream = 'A' AND (
               (k.code = 'HANDOVER' AND p.store_id = ANY(${filter.floorStores}::uuid[]))
               OR (k.code NOT IN ('HANDOVER', 'OTHER') AND p.store_id = ANY(${filter.managedStores}::uuid[]))
-              OR (k.code <> 'HANDOVER' AND p.creator_membership_id = ${membershipId}::uuid)
+              OR (k.code <> 'HANDOVER' AND p.store_id = ANY(${filter.ownStores}::uuid[]) AND p.creator_membership_id = ${membershipId}::uuid)
             )
           GROUP BY p.id
           HAVING bool_or(k.code = 'COMPLAINT' AND c.risk_level = 'FOOD_SAFETY_REDLINE') = ${filter.pinned}
@@ -365,7 +366,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   // Confirmation must claim the session before inspecting any cards. A transfer
   // locks the store first, so the second lock here must never wait for it.
-  async claimInspection(id: string) {
+  async claimInspection(id: string,revision:bigint) {
     const tx = this.#transactions.getStore()?.client as Prisma.TransactionClient | undefined;
     if (!tx) throw new Error('确认巡查需要交互事务');
     const tenant = requestContext.requireTenant();
@@ -374,7 +375,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       const updated = await tx.$queryRaw<{ store_id: string }[]>`
         UPDATE inspection_sessions SET ai_status='CONFIRMED', confirmed_at=NOW(), updated_at=NOW()
         WHERE tenant_id=${tenant} AND id=${id}::uuid AND supervisor_membership_id=${owner}::uuid
-          AND ai_status='PENDING_CONFIRM'
+          AND ai_status='PENDING_CONFIRM' AND revision=${revision}
         RETURNING store_id`;
       if (updated.length !== 1) return false;
       const locked = await tx.$queryRaw<{ id: string }[]>`

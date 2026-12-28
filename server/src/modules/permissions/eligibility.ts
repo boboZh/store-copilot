@@ -121,13 +121,14 @@ export async function localCandidates(
   duty: Duty,
   stores: readonly string[],
   verified?: VerifiedMembers,
+  limited?: readonly string[],
 ): Promise<Person[]> {
   const tenantId = requestContext.requireTenant();
   if (verified && verified.tenantId !== tenantId) unconfirmed();
   const ids = [...new Set(stores)];
   if ('source' in duty && duty.source === 'INSPECTION' && ids.length !== 1) return [];
   const operations = 'source' in duty ? duty.operations : duty;
-  if (!ids.length || !operations.length) return [];
+  if (!ids.length || !operations.length || limited?.length === 0) return [];
   const targets = await tx.store.findMany({
     where: { id: { in: ids }, status: 'ACTIVE', region: { status: 'ACTIVE' } },
     select: { id: true, region: { select: { path: true } } },
@@ -135,7 +136,9 @@ export async function localCandidates(
   if (targets.length !== ids.length) return [];
   const grants = await tx.memberGrant.findMany({
     where: {
-      ...(verified && { membershipId: { in: [...verified.members.keys()] } }),
+      ...((verified || limited) && {
+        membershipId: { in: verified ? [...verified.members.keys()] : [...limited!] },
+      }),
       status: 'ACTIVE',
       profile: { accessStatus: 'ACTIVE', removedAt: null },
       tenant: { seedVersion: 1 },

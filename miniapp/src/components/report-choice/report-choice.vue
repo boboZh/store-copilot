@@ -11,7 +11,7 @@
         ><text>巡查方式</text><text>{{ modes[modeIndex].name }} ›</text></view
       >
     </picker>
-    <view v-else>
+    <view v-else-if="canAssign">
       <picker
         :disabled="disabled"
         :range="receiverNames"
@@ -37,7 +37,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue';
-import { report, type Person } from '@/api/report';
+import { report, type TaskPerson } from '@/api/report';
 import { useUserStore, useAppStore } from '@/stores';
 const props = defineProps<{ stream: 'A' | 'B'; choice: string; disabled: boolean }>();
 const emit = defineEmits<{ select: [value: string]; invalid: [value: boolean] }>();
@@ -51,7 +51,8 @@ const modes = [
   { id: 'ONSITE', name: '现场巡查' },
   { id: 'REMOTE', name: '远程巡查' },
 ];
-const receivers = ref<Person[]>([]);
+const canAssign = computed(() => user.can('memo.create') && user.can('memo.handover.assign'));
+const receivers = ref<TaskPerson[]>([]);
 const receiverError = ref(false);
 const modeIndex = computed(() =>
   Math.max(
@@ -60,15 +61,16 @@ const modeIndex = computed(() =>
   ),
 );
 const receiverIndex = computed(
-  () => receivers.value.findIndex((p) => p.user_id === props.choice) + 1,
+  () => receivers.value.findIndex((p) => p.membership_id === props.choice) + 1,
 );
 const receiverNames = computed(() => ['不指定', ...receivers.value.map((p) => p.name)]);
 async function loadReceivers() {
-  if (props.stream !== 'A' || !app.isConnected) return;
+  if (!canAssign.value || props.stream !== 'A' || !app.isConnected) return;
   receiverError.value = false;
   try {
+    const epoch = user.viewEpoch;
     const list = await report.receivers(user.currentStoreId);
-    receivers.value = list;
+    if (epoch === user.viewEpoch && canAssign.value) receivers.value = list;
   } catch {
     receiverError.value = true;
   }
@@ -77,12 +79,13 @@ function chooseMode(e: { detail: { value: string | number } }) {
   setChoice(modes[Number(e.detail.value)].id);
 }
 function chooseReceiver(e: { detail: { value: string | number } }) {
-  setChoice(receivers.value[Number(e.detail.value) - 1]?.user_id ?? '');
+  setChoice(receivers.value[Number(e.detail.value) - 1]?.membership_id ?? '');
 }
 watch(
-  () => app.isConnected,
+  () => [app.isConnected, user.viewEpoch, canAssign.value],
   (online) => {
-    if (online) void loadReceivers();
+    receivers.value = [];
+    if (online[0]) void loadReceivers();
   },
 );
 

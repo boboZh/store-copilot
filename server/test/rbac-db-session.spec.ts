@@ -252,12 +252,21 @@ it('validates the HTTP client, expected headers and idempotent close, rejecting 
     expect(me.statusCode).toBe(200);
     const profile = me.json().data;
     const first = { ...headers, 'x-session-ref': profile.session_ref, 'x-context-version': '1' };
+    const dictionary = () => app.inject({ url: '/report/tags?workstream=A', headers: first });
+    expect(profile.current_role_id).toBeNull();
+    const tags = await dictionary();
+    expect(tags.statusCode).toBe(200);
+    expect(tags.headers['x-context-version']).toBe('1');
+    expect(tags.json().data.length).toBeGreaterThan(0);
+    expect(tags.payload).not.toContain('prompt_hint');
+    expect((await app.inject({ url: '/memos', headers: first })).statusCode).toBe(403);
     const put = (h: Record<string, string>, payload: object = { role_id: roles[0].id }) =>
       app.inject({ method: 'PUT', url: '/me/role', headers: h, payload });
     expect((await put(headers)).statusCode).toBe(409);
     expect((await put(first, { role_id: roles[0].id, user_id: id.sub })).statusCode).toBe(400);
     const chosen = await put(first);
     expect(chosen.headers['x-context-version']).toBe('2');
+    expect((await dictionary()).statusCode).toBe(409);
     expect((await put(first)).statusCode).toBe(409);
     const cookie = '__Host-store-session=' + 'a'.repeat(43);
     const csrf = (await app.inject({ url: '/bff/session', headers: { cookie } })).headers[

@@ -18,6 +18,51 @@ def body(operation):
 
 
 class ContractTests(unittest.TestCase):
+    def test_confirmation_envelopes(self):
+        op = API['paths']['/api/v1/confirmations']['post']
+        validate = OAS30Validator(API).evolve(schema=body(op))
+        uid = '00000000-0000-4000-8000-000000000001'
+        pair = dict(assignee_membership_id=uid,reviewer_membership_id=uid)
+        when = '2033-01-03T15:59:00Z'
+        for operation, source_id, payload in [
+            ('memo.convert',uid,dict(**pair, deadline_at=when,evidence_image_urls=[])),
+            ('inspection.confirm',uid,dict(decisions=[dict(**pair,card_id=uid)])),
+            ('action.plan.create',None,dict(**pair, client_msg_id=uid,store_id=uid,category_id=uid,
+                action_type='ACTION_PLAN',title='新计划',description='巡店',risk_level='NEUTRAL',
+                tag_item_ids=[],free_keywords=[],deadline_at=when,evidence_image_urls=[])),
+            ('sop.promote',None,dict(title='改进',description='汇总',tag_item_id=uid,version='a'*64))]:
+            data = dict(operation=operation, source_id=source_id, payload=payload)
+            validate.validate(data)
+            for extra in [dict(confirmation_id=uid),dict(assignee_user_id=uid)]:
+                self.assertFalse(validate.is_valid({**data,'payload':{**payload,**extra}}))
+        p = dict(membership_id=uid,name='林禾')
+        item = dict(assignee=p,reviewer=p,action_type='ACTION_PLAN',title='计划',description='巡店',
+                    source_ids=[],deadline_at=when)
+        OAS30Validator(API).evolve(schema=SCHEMAS['TaskPreview']).validate(dict(
+            confirmation_id=uid,expires_at=1900000000,summary=dict(items=[item],subscription_scenes=[])))
+
+    def test_default_people(self):
+        uid = '00000000-0000-4000-8000-000000000001'
+        validate = lambda name: OAS30Validator(API).evolve(schema=SCHEMAS[name])
+        p = dict(membership_id=uid, name='林禾')
+        pair = dict(assignee_membership_id=uid, reviewer_membership_id=None)
+        validate('DefaultSelection').validate(pair)
+        validate('DefaultSelection').validate(dict(**{**pair, 'reviewer_membership_id':uid}))
+        for bad in [dict(assignee_membership_id=uid), dict(**pair, assignee_user_id=uid), dict(**pair, revision='0')]:
+            self.assertFalse(validate('DefaultSelection').is_valid(bad))
+        validate('StoreDefaults').validate(dict(assignee=p,reviewer=None,revision='9007199254740993',
+                                                assignee_reason='UNKNOWN',reviewer_reason='UNSET'))
+        choices = dict(assignees=[p], reviewers=[])
+        validate('TaskCandidates').validate(choices)
+        self.assertFalse(validate('TaskCandidates').is_valid(dict(**choices, revision='1')))
+        validate('DefaultCandidates').validate(dict(**choices, default_assignee_membership_id=None,
+            default_reviewer_membership_id=None, assignee_reason='TYPE_MISMATCH', reviewer_reason='INVALID'))
+        for tail, verb in [('defaults','get'), ('defaults','put'), ('candidates','get')]:
+            op = API['paths']['/api/v1/stores/{id}/'+tail][verb]
+            headers = {x.get('$ref','').split('/')[-1] for x in op['parameters']}
+            self.assertTrue({'SessionRef', 'ContextVersion', 'ManagedId'} <= headers)
+            self.assertEqual('ManagementRevision' in headers, verb == 'put')
+
     def test_role_management(self):
         uid = '00000000-0000-4000-8000-000000000001'
         for tail, verbs in [('permissions', ['get']), ('roles', ['get', 'post']),
@@ -95,16 +140,16 @@ class ContractTests(unittest.TestCase):
 
     def test_action_plan_store_options(self):
         get = API["paths"]["/api/v1/stores/{id}/action-plan-options"]["get"]
-        self.assertEqual([(p["in"], p["name"]) for p in get["parameters"]], [("path", "id")])
+        self.assertEqual([(p["in"], p["name"]) for p in get["parameters"] if "in" in p], [("path", "id")])
         self.assertIn("403", get["responses"])
         response = get["responses"]["200"]["content"]["application/json"]["schema"]
         self.assertEqual(response["allOf"][1]["properties"]["data"]["$ref"],
                          "#/components/schemas/ActionPlanOptions")
         schema = SCHEMAS["ActionPlanOptions"]
         self.assertFalse(schema["additionalProperties"])
-        self.assertCountEqual(schema["required"], ["assignees", "default_assignee_user_id"])
+        self.assertCountEqual(schema["required"], ["assignees"])
         self.assertEqual(schema["properties"]["assignees"]["$ref"], "#/components/schemas/ReportPeople")
-        self.assertTrue(schema["properties"]["default_assignee_user_id"]["nullable"])
+        self.assertEqual(set(schema["properties"]), {"assignees"})
 
     def test_independent_action_plan_creation(self):
         post = API["paths"]["/api/v1/actions"]["post"]
@@ -114,22 +159,32 @@ class ContractTests(unittest.TestCase):
         validator = OAS30Validator({**schema, "properties": props},
                                    format_checker=OAS30Validator.FORMAT_CHECKER)
         uid = "00000000-0000-4000-8000-000000000001"
-        data = dict(client_msg_id="00000000-0000-4000-8000-000000000002",
+        data = dict(confirmation_id=uid,client_msg_id="00000000-0000-4000-8000-000000000002",
                     store_id=uid, category_id=uid, tag_item_ids=[], free_keywords=[],
                     risk_level="NEUTRAL", title="套餐推广", description="复查动销",
-                    action_type="ACTION_PLAN", assignee_user_id=uid, reviewer_user_id=uid,
+                    action_type="ACTION_PLAN", assignee_membership_id=uid, reviewer_membership_id=uid,
                     deadline_at="2027-01-02T10:00:00+08:00", evidence_image_urls=[])
         self.assertCountEqual(schema["required"], data)
         self.assertCountEqual(props, data)
         validator.validate(data)
         validator.validate(dict(data, client_msg_id="00000000-0000-4000-8000-000000000003"))
-        for field in ("client_msg_id", "deadline_at", "reviewer_user_id"):
+        for field in ("confirmation_id","client_msg_id", "deadline_at", "reviewer_membership_id"):
             self.assertFalse(validator.is_valid({k: v for k, v in data.items() if k != field}))
         for change in (dict(client_msg_id="bad"), dict(deadline_at=None), dict(source_id=uid),
                        dict(original_action_id=uid), dict(parent_id=uid), dict(action_type="NEW_STORE_PREP")):
             self.assertFalse(validator.is_valid({**data, **change}), change)
         for field in ("client_msg_id", "create_payload_hash"):
             self.assertNotIn(field, SCHEMAS["Action"]["properties"])
+
+    def test_task_visibility(self):
+        action = SCHEMAS['Action']
+        for key in ('allowed_operations','assignee_membership_id','reviewer_membership_id','subscription_scenes'):
+            self.assertIn(key,action['required'])
+        for key in ('assignee_user_id','reviewer_user_id','assignee_account_id','sop_snapshot'):
+            self.assertNotIn(key,action['properties'])
+        for suffix in ('','/{id}','/{id}/logs'):
+            op=API['paths']['/api/v1/actions'+suffix]['get']
+            self.assertIn('X-Context-Version',op['responses']['200']['headers'])
 
     def test_action_creation_key_scope(self):
         model = (ROOT / "schema.prisma").read_text().split("model ActionItem {")[1].split("}")[0]
@@ -157,8 +212,10 @@ class ContractTests(unittest.TestCase):
                 self.assertTrue({"403", "409"} <= post["responses"].keys())
                 response = post["responses"]["200"]["content"]["application/json"]["schema"]
                 ref = SCHEMAS[response["$ref"].split("/")[-1]]
-                self.assertEqual(ref["allOf"][1]["properties"]["data"]["$ref"],
-                                 "#/components/schemas/Action")
+                data=ref["allOf"][1]["properties"]["data"]
+                self.assertEqual(data["oneOf"][1]["$ref"],"#/components/schemas/CommittedReceipt")
+                data=data["oneOf"][0]
+                self.assertEqual(data["$ref"],"#/components/schemas/Action")
                 validator = OAS30Validator(body(post))
                 payload = {"image_urls": []} if name == "complete" else {}
                 validator.validate(dict(payload, content_text="已核实"))
@@ -176,7 +233,7 @@ class ContractTests(unittest.TestCase):
         options = SCHEMAS["ActionTransferOptions"]
         self.assertCountEqual(options["required"], ["version", "current_assignee", "assignees"])
         self.assertEqual(options["properties"]["assignees"]["$ref"], "#/components/schemas/ReportPeople")
-        self.assertCountEqual(options["properties"]["current_assignee"]["required"], ["user_id", "name"])
+        self.assertCountEqual(options["properties"]["current_assignee"]["required"], ["membership_id", "name"])
         self.assertFalse(options["additionalProperties"])
 
     def test_action_transfer_commit(self):
@@ -186,7 +243,7 @@ class ContractTests(unittest.TestCase):
         preview = SCHEMAS["ActionTransferOptions"]["properties"]["version"]
         self.assertEqual(schema["properties"]["version"]["pattern"], preview["pattern"])
         validator = OAS30Validator(schema)
-        request = dict(assignee_user_id="00000000-0000-4000-8000-000000000001",
+        request = dict(assignee_membership_id="00000000-0000-4000-8000-000000000001",
                        version="9007199254740993", content_text="调整分工")
         self.assertCountEqual(schema["required"], request)
         validator.validate(request)
@@ -196,7 +253,7 @@ class ContractTests(unittest.TestCase):
         for key in request:
             self.assertFalse(validator.is_valid({k: v for k, v in request.items() if k != key}))
         self.assertFalse(validator.is_valid(dict(request, content_text=" ")))
-        self.assertFalse(validator.is_valid(dict(request, reviewer_user_id=request["assignee_user_id"])))
+        self.assertFalse(validator.is_valid(dict(request, reviewer_membership_id=request["assignee_membership_id"])))
 
     def test_action_defer(self):
         post = API["paths"]["/api/v1/actions/{id}/defer"]["post"]
@@ -257,6 +314,9 @@ class ContractTests(unittest.TestCase):
             data = SCHEMAS[name]["allOf"][1]["properties"]["data"]
             if name == "getActionsResponse":
                 data = data["properties"]["items"]["items"]
+            if name.startswith('post'):
+                self.assertEqual(data["oneOf"][1]["$ref"], "#/components/schemas/CommittedReceipt")
+                data = data["oneOf"][0]
             self.assertEqual(data["$ref"], "#/components/schemas/Action", name)
         states = ["TODO", "IN_PROGRESS_OR_VERIFY", "DONE", "CLOSED"]
         self.assertCountEqual(SCHEMAS["ActionItemStatus"]["enum"], states)
@@ -282,7 +342,7 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(field["readOnly"])
             self.assertEqual(field["format"], "date-time")
         for name, key, identity in (("MemoCard", "tag_items", "id"), ("Card", "tag_items", "id"),
-                                    ("Action", "tag_items", "id"), ("Card", "target_people", "user_id")):
+                                    ("Action", "tag_items", "id"), ("Card", "target_people", "membership_id")):
             field = SCHEMAS[name]["properties"][key]
             self.assertIn(key, SCHEMAS[name]["required"])
             self.assertTrue(field["readOnly"])
@@ -317,11 +377,11 @@ class ContractTests(unittest.TestCase):
     def test_report_options(self):
         paths = API['paths']
         query = paths['/api/v1/report/tags']['get']['parameters']
-        self.assertEqual([q['name'] for q in query], ['workstream'])
+        self.assertEqual([q['name'] for q in query if 'name' in q], ['workstream'])
         self.assertEqual(query[0]['schema']['enum'], ['A', 'B'])
         for route in ['stores/{id}/handover-options', 'inspections/{id}/people']:
             self.assertEqual(paths['/api/v1/' + route]['get']['parameters'][0]['in'], 'path')
-        self.assertEqual(set(SCHEMAS['ReportPeople']['items']['properties']), {'user_id', 'name'})
+        self.assertEqual(set(SCHEMAS['ReportPeople']['items']['properties']), {'membership_id', 'name'})
         self.assertNotIn('prompt_hint', str(SCHEMAS['ReportTags']))
         self.assertIn('不区分生命周期', paths['/api/v1/inspections/{id}/confirm']['post']['description'])
 
@@ -349,7 +409,8 @@ class ContractTests(unittest.TestCase):
         self.assertTrue({"200", "403", "409"} <= create["responses"].keys())
         self.assertEqual(body(create)["$ref"], "#/components/schemas/MemoActionInput")
         validator = OAS30Validator(SCHEMAS["MemoActionInput"])
-        data = {"assignee_user_id": "00000000-0000-4000-8000-000000000001",
+        uid = "00000000-0000-4000-8000-000000000001"
+        data = {"assignee_membership_id": uid, "reviewer_membership_id": uid, "confirmation_id": uid,
                 "deadline_at": "2026-12-25T23:59:00+08:00", "evidence_image_urls": []}
         validator.validate(data)
         validator.validate({**data, "title": "维修", "description": "检查设备",
@@ -371,11 +432,16 @@ class ContractTests(unittest.TestCase):
 
     def test_memo_options_and_flags(self):
         uid = "00000000-0000-4000-8000-000000000001"
-        options = {"assignees": [{"user_id": uid, "name": "甲"}],
-                   "default_assignee_user_id": uid, "default_deadline_at": "2026-12-25T23:59:00+08:00"}
-        validator = OAS30Validator(SCHEMAS["MemoActionOptions"])
+        person = dict(membership_id=uid, name='甲')
+        options = dict(assignees=[person], reviewers=[person], default_assignee_membership_id=uid,
+                       default_reviewer_membership_id=None, assignee_reason='OK',reviewer_reason='UNSET',
+                       default_deadline_at='2026-12-25T23:59:00+08:00')
+        validator = OAS30Validator(API).evolve(schema=SCHEMAS["MemoActionOptions"])
         validator.validate(options)
-        self.assertFalse(validator.is_valid({**options, "assignees": []}))
+        validator.validate({**options, 'reviewers': []})
+        self.assertFalse(validator.is_valid({**options,'assignees':[dict(user_id=uid,name='甲')]}))
+        self.assertIn('allowed_operations',SCHEMAS['MemoCard']['required'])
+        self.assertIn('handover_target_membership_id',body(API['paths']['/api/v1/memos']['post'])['properties'])
         self.assertFalse(validator.is_valid({**options, "images": []}))
         for name, field in (("MemoCard", "canConvertToAction"), ("MemoCard", "is_pinned"),
                             ("Store", "loss_frequency_alert")):
@@ -571,8 +637,18 @@ class ContractTests(unittest.TestCase):
         patch = paths["/api/v1/inspections/{id}/cards/{cardId}"]["patch"]
         body_schema = body(patch)
         OAS30Validator(body_schema).validate(
-            {"assignee_user_id": "00000000-0000-4000-8000-000000000001"}
+            {"assignee_membership_id": "00000000-0000-4000-8000-000000000001"}
         )
+
+        for schema in [body_schema, SCHEMAS['CardInput'], SCHEMAS['Card']]:
+            self.assertNotIn('assignee_origin',schema['properties'])
+            self.assertNotIn('assignee_user_id',schema['properties'])
+            self.assertIn('target_membership_ids',schema['properties'])
+        self.assertNotIn('assignee_membership_id',SCHEMAS['CardInput']['required'])
+        self.assertEqual(len(body(confirm)['oneOf']),2)
+        self.assertIn('confirmation_id',SCHEMAS['ConfirmedInspection']['required'])
+        self.assertEqual(SCHEMAS['ConfirmedInspection']['properties']['decisions'],SCHEMAS['InspectionDispatch']['properties']['decisions'])
+        self.assertEqual(set(SCHEMAS['InspectionPeople']['required']),{'targets','assignees','reviewers'})
 
     def test_retry_and_notice(self):
         page = SCHEMAS["getNotificationsResponse"]["allOf"][1]["properties"]["data"]

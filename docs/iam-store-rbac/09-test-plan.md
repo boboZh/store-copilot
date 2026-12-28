@@ -92,11 +92,11 @@ M0 已按专项补充指示同步 `base-platform.yaml` 中受邀产品说明并�
 | T03 五态与消费 | 扩展 iam-state、iam-internal、iam-v1、iam-cache-timeout、test-phone，注入 BLOCKED、REVOKED、乱码、缺项、证书失败、同版本新关系、晚到旧快照 | 按 C03–C06 拒绝或回源，UNKNOWN 不清授权；断订保留原记录，恢复不复活旧会话 | M4-S01、M4-S02，AC11、AC17–AC20、AC23、AC35 |
 | T04 登录与会话 | bff-callback、bff-session、bff-rotation、bff-storage、admin-web/tests/iam.test.mjs、miniapp/test/auth.test.cjs，重复读取不变版，控制两次响应释放次序并切换角色 A→B→A，IAM 切企成功后断开关闭确认再重试，旧 AT 直提必须失败 | 旧版本即使同权限也拒绝，旧成功不能覆盖先到的禁用，同 AT 的明确撤销仍清理，其他端和账号正常 | M4-S03–M4-S05，AC03、AC07、AC27 |
 | T05 角色委派和管理 | admin-access、organization-boundaries 加 Web 路由测试。直接调用所有管理端点，尝试夹带权限、授权本人、改跨区共享定义、转委派，另一个事务改持有人，比较同样仅展示 A 店的完整授权与跨界裁剪授权的只读动作和直接提交结果，检查只读字段不可写，比较仅自身 MANAGE 和另有引用的软删 | 仅允许集合内修改，不泄漏其他分支，撤权后旧预览无效，管理员不能从产品内授予 IAM 身份 | M5-S01–M5-S06，AC08、AC24–AC26、AC29 |
-| T06 人选与确认 | memo-review、memo-concurrent-replay、inspection-review、inspection-claim 及新增四类创建测试。对每个字段分别令缺配、不适用、无候选、提交前失效，再双击提交；仅写无读验证回执和重放不泄露详情，分别只授评价或派单直查人选 | 预览无单，只有确认成功才写，重复一份，失败不替换人或覆盖配置。归档不生成任务，AI 不压过人工 | M6-S01–M6-S04、M6-S07、M8-S01，AC04–AC06、AC12、AC30–AC33、AC36–AC38 |
+| T06 人选与确认 | memo-review、memo-concurrent-replay、inspection-review、inspection-claim 及新增四类创建测试。对每个字段分别令缺配、不适用、无候选、提交前失效，再双击提交；仅写无读验证回执和重放不泄露详情，分别只授评价或派单直查人选 | 预览无单，只有确认成功才写，重复一份，失败不替换人或覆盖配置。归档不生成任务。语音或文本明确指定与页面选择同效，改选后刷新、重进保留，失效须重选，未指定才套用适用的默认值 | M6-S01–M6-S04、M6-S07、M8-S01，AC04–AC06、AC12、AC30–AC33、AC36–AC38 |
 | T07 任务与交接 | report-lists、report-history、report-outcomes、transfers 加 PG 两连接。201 项最后一项改 revision，重放旧预览、强制门店锁冲突；交接后执行、复核、打回、延期 | 整批回滚，NOWAIT 冲突可恢复；证据、原截止、最新提交和打回标志正确，原关系失权 | M6-S05–M6-S07、M7-S01，AC06、AC16、AC24、AC32、AC33 |
 | T08 生命周期 | 新增 departures 集成测试，离职开始与派入双向抢锁，IAM 核验后移除，补办前重入，原关系查快照，停用店和处理中巡查阻塞 | 无遗漏余项；办理离职后不再新增派入，旧关系清理不会停新关系。无成员扫描和催办提醒 | M7-S02–M7-S04，AC09–AC23 |
 | T09 多来源与周边 | 新增 SOP 端到端，跨店建议按权限缩减，再从通用详情、日志、转派、PC 交接和导出链接读取 | 每条路径都要求覆盖全部来源。单店巡查与多店提报区分。撤销后重复下载拒绝 | M7-S01、M8-S01、M8-S03，AC07、AC24、AC38 |
-| T10 异步与离线 | ai-context、ai-output、ai-batch、ai-worker、ai-watchdog、voice-gateway、queue-correction、voice-offline。核对无评价或派单权限时 AI 入参不带对应候选，模拟断线、超时、迟到轮次、撤后重授、换企业 | 无越权落库、重放或误出队；保留原文、既有快照、重试预算和清图约束 | M8-S02–M8-S04，AC07、AC21、AC28、AC30 |
+| T10 异步与离线 | ai-context、ai-output、ai-batch、ai-worker、ai-watchdog、voice-gateway、queue-correction、voice-offline。核对无评价或派单权限时 AI 入参不带对应候选，验证 AI 仅提取明确指定的人选，不猜测。模拟断线、超时、迟到轮次、撤后重授、换企业 | 无越权落库、重放或误出队；保留原文、既有快照、重试预算和清图约束 | M8-S02–M8-S04，AC07、AC21、AC28、AC30 |
 | T11 通知 | 新增通知数据库与模拟发送测试。去掉评价资格、订阅意愿，模拟 08:59、09:00、09:30、跨日、并发领取、重投及 43101 | 无权者不入选；收件箱与未读一致；仅三类微信，免扰、真实发送日去重与共享 QPS 生效 | M8-S05、M8-S06，AC21、AC34 |
 | T12 回归 | 运行 S/W/M/D/K，检查控制器、Fastify WebSocket、Worker、SQL、配置、部署样例及旧契约引用。重测历史计划第 7 节对应的语音、AI、隔离、任务、提醒 | 指纹与两份 schema 一致；历史业务行为除明确替代部分外均保持；M3-AC01 至 M3-AC06 按历史命名空间单列 | M9-S01、M9-S02、M9-I01，AC01–AC38 |
 

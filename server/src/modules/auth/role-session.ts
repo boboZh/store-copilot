@@ -106,6 +106,10 @@ export class RoleSessions {
   select(id: Authenticated, expected: Expected, roleId: string) {
     return this.resolve(id, { kind: 'select', expected, roleId }).then((result) => result.profile);
   }
+  async productContext(id: Authenticated, expected: Expected) {
+    const { profile } = await this.resolve(id, { kind: 'authorize', expected });
+    if (profile.access === 'NONE') denied();
+  }
   async subject(id: Authenticated, expected: Expected) {
     const { actor } = await this.resolve(id, { kind: 'authorize', expected });
     if (!actor) denied();

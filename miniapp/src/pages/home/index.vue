@@ -51,19 +51,26 @@
         :key="userStore.viewEpoch"
       />
       <view v-if="progress.canInspect || memos || userStore.can('memo.handover.read')" class="card">
-        <view v-if="progress.canInspect" class="entry" @tap="unavailable">
+        <navigator
+          v-if="progress.canInspect"
+          class="entry"
+          url="/pages/inspections/index?pending=1"
+        >
           <text>待确认巡查</text
           ><text v-if="progress.count" class="count">{{ progress.count }}</text>
           <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
-        </view>
-        <view v-if="progress.canInspect" class="entry" @tap="unavailable"
-          ><text>我的巡查</text><text>全部记录 ›</text></view
+        </navigator>
+        <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index"
+          ><text>我的巡查</text><text>全部记录 ›</text></navigator
         >
-        <view v-if="memos" class="entry" @tap="unavailable"
-          ><text>随手记事</text><text>查看本店 ›</text></view
+        <navigator v-if="memos" class="entry" url="/pages/memos/index"
+          ><text>随手记事</text><text>查看本店 ›</text></navigator
         >
-        <view v-if="userStore.can('memo.handover.read')" class="entry" @tap="unavailable"
-          ><text>门店班次交接板</text><text>查看交接 ›</text></view
+        <navigator
+          v-if="userStore.can('memo.handover.read')"
+          class="entry"
+          url="/pages/memos/index?handover=1"
+          ><text>门店班次交接板</text><text>查看交接 ›</text></navigator
         >
       </view>
     </template>

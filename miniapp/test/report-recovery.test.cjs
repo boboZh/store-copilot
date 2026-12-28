@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { setup, tick } = require('./report-helper.cjs');
+const { setup, tick, input } = require('./report-helper.cjs');
 
 test('首页联网返回刷新督导门店角标，保留巡查摘要，忽略过期身份错误', async () => {
   const { load, user, app, progress, hooks, toasts } = setup();
@@ -95,4 +95,610 @@ test('消息角标无权限不读，撤权后迟到计数不可见', async () =>
   response.resolve({ unread_count: 8 });
   await tick();
   assert.equal(bell.unread.value, undefined);
+});
+
+test('记事归类回执丢失后按 MANUAL 关闭表单，旧点击不会重复计损', async () => {
+  const { open, report, failure } = setup();
+  let writes = 0;
+  report.memo = async () => ({
+    id: 'record',
+    ai_status: writes ? 'MANUAL' : 'FAILED',
+    cards: writes ? [{ id: 'loss' }] : [],
+    content_text: '西瓜报损',
+  });
+  report.classify = async () => {
+    writes++;
+    throw failure(502);
+  };
+  const page = await open('memos');
+  await page.classify(input);
+  assert.equal(page.row.value.ai_status, 'MANUAL');
+  assert.equal(page.manual.value, false);
+  assert.ok(page.finishReview());
+  await page.classify(input);
+  assert.equal(writes, 1);
+});
+
+for (const kind of ['memos']) {
+  test(kind + ' 回读失败保留编辑状态，成功核对未保存后才可继续提交', async () => {
+    const { open, report, failure } = setup();
+    let reads = 0;
+    let writes = 0;
+    report.inspection = report.memo = async () => {
+      if (++reads === 2) throw failure(0);
+      return { id: 'record', ai_status: 'FAILED', content_text: '西瓜报损', cards: [] };
+    };
+    report.add = report.classify = async () => {
+      if (++writes === 1) throw failure(408);
+      throw failure(400);
+    };
+    const page = await open(kind);
+    const write = page.classify || page.save;
+    const before = page.row.value;
+    await write(input);
+    assert.equal(page.row.value, before);
+    assert.ok(page.manual?.value || page.editing?.value === 'new');
+    assert.equal(page.review.value, 'refresh');
+    assert.equal(page.finishReview(), false);
+    await write(input);
+    assert.equal(writes, 1);
+    await page.reload();
+    await write(input);
+    assert.equal(writes, 1);
+    assert.ok(page.finishReview());
+    await write(input);
+    assert.equal(writes, 2);
+    assert.equal(page.review.value, '');
+    assert.equal(page.error.value, '请求失败');
+    assert.equal(reads, 3);
+  });
+}
+
+test('核对期间离页丢弃过期读取，返回后权限撤销清空数据', async () => {
+  const { open, report, failure, hooks } = setup();
+  const record = { id: 'record', ai_status: 'FAILED', cards: [], content_text: '记事' };
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  report.memo = async () => {
+    reads++;
+    if (reads === 1) return record;
+    if (reads === 2) return pending.promise;
+    throw failure(403);
+  };
+  report.classify = async () => {
+    throw failure(0);
+  };
+  const page = await open('memos');
+  const writing = page.classify(input);
+  await tick();
+  hooks.hide();
+  hooks.show();
+  await tick();
+  pending.resolve(record);
+  await writing;
+  assert.equal(reads, 3);
+  assert.equal(page.row.value, undefined);
+  assert.equal(page.review.value, '');
+  assert.equal(page.busy.value, false);
+});
+
+test('巡查补卡超时后回读新卡，阻止连点和串行重发，核对后仍能主动新增同内容卡片', async () => {
+  const { open, report, failure } = setup();
+  const cards = [{ id: 'existing', ...input }];
+  report.inspection = async () => ({
+    id: 'record',
+    ai_status: 'PENDING_CONFIRM',
+    cards: [...cards],
+  });
+  report.add = async (id, data) => {
+    cards.push({ ...data, id: 'card' + cards.length });
+    if (cards.length === 2) throw failure(0);
+  };
+  const page = await open('inspections');
+  await Promise.all([page.save(input), page.save(input)]);
+  assert.equal(page.review.value, 'check');
+  assert.equal(page.row.value.cards.length, 2);
+  await page.save(input);
+  assert.equal(cards.length, 2);
+  page.closeReview();
+  assert.equal(page.editing.value, '');
+  page.edit('new');
+  await page.save(input);
+  assert.equal(page.row.value.cards.length, 3);
+});
+
+for (const kind of ['inspections']) {
+  test(kind + ' 回读失败保留编辑状态，成功核对未保存后才可继续提交', async () => {
+    const { open, report, failure } = setup();
+    let reads = 0;
+    let writes = 0;
+    report.inspection = report.memo = async () => {
+      if (++reads === 2) throw failure(0);
+      return { id: 'record', ai_status: 'FAILED', content_text: '西瓜报损', cards: [] };
+    };
+    report.add = report.classify = async () => {
+      if (++writes === 1) throw failure(408);
+      throw failure(400);
+    };
+    const page = await open(kind);
+    const write = page.classify || page.save;
+    const before = page.row.value;
+    await write(input);
+    assert.equal(page.row.value, before);
+    assert.ok(page.manual?.value || page.editing?.value === 'new');
+    assert.equal(page.review.value, 'refresh');
+    assert.equal(page.finishReview(), false);
+    await write(input);
+    assert.equal(writes, 1);
+    await page.reload();
+    await write(input);
+    assert.equal(writes, 1);
+    assert.ok(page.finishReview());
+    await write(input);
+    assert.equal(writes, 2);
+    assert.equal(page.review.value, '');
+    assert.equal(page.error.value, '请求失败');
+    assert.equal(reads, 3);
+  });
+}
+
+for (const operation of ['编辑', '剔除']) {
+  test('巡查' + operation + '丢回执后，必须回读并核对才能按实际卡片派单', async () => {
+    const { open, report, failure } = setup();
+    let reads = 0;
+    let writes = 0;
+    let confirms = 0;
+    const original = { id: 'existing', ...input, card_status: 'PENDING_CONFIRM' };
+    let saved = original;
+    report.inspection = async () => {
+      if (++reads === 2) throw failure(0);
+      return { id: 'record', ai_status: 'PENDING_CONFIRM', cards: [saved] };
+    };
+    report.edit = async (id, cardId, patch) => {
+      assert.equal(id, 'record');
+      assert.equal(cardId, original.id);
+      writes++;
+      saved = { ...original, ...patch };
+      throw failure(502);
+    };
+    report.confirm = async () => {
+      confirms++;
+    };
+    const page = await open('inspections');
+    page.cancel();
+    if (operation === '编辑') {
+      page.edit(original.id);
+      await page.save({ ...input, summary: '编辑后的摘要' });
+    } else await page.discard(original.id);
+    assert.equal(page.review.value, 'refresh');
+    assert.equal(page.row.value.cards[0], original);
+    assert.equal(page.finishReview(), false);
+    await page.confirm();
+    assert.equal(confirms, 0);
+    await page.reload();
+    assert.equal(page.review.value, 'check');
+    if (operation === '编辑') assert.equal(page.cards.value[0].summary, '编辑后的摘要');
+    else assert.equal(page.cards.value.length, 0);
+    await page.confirm();
+    assert.equal(confirms, 0);
+    await page.discard(original.id);
+    assert.equal(writes, 1);
+    page.closeReview();
+    await page.confirm();
+    assert.equal(confirms, 1);
+  });
+}
+
+function recoverySession() {
+  const fixture = setup();
+  const { load, user, modules } = fixture;
+  Object.assign(user, {
+    profile: {
+      membershipId: 'reviewer',
+      currentRoleId: 'role',
+      sessionRef: 'login',
+      contextVersion: '1',
+      grantId: 'grant',
+      access: 'AUTHORIZED',
+      permissions: ['action.plan.create'],
+      stores: [{ storeId: 'store' }],
+    },
+    token: 'token',
+    viewEpoch: 1,
+    paused: false,
+    pause() {
+      user.paused = true;
+      user.viewEpoch++;
+    },
+    checkScope(scope) {
+      assert.equal(scope, user.draftScope);
+    },
+    checkView(epoch) {
+      assert.equal(epoch, user.viewEpoch);
+      assert.equal(user.paused, false);
+    },
+    accessToken: async () => user.token,
+    reloadProfile: async () => {
+      user.paused = false;
+    },
+  });
+  modules['@/api/profile'] = { contextHeaders: () => ({}) };
+  modules['./transport'] = {};
+  modules['@/utils/request'] = load('utils/request.ts');
+  modules.vue = { ...modules.vue, onBeforeUnmount() {}, onMounted() {}, onUnmounted() {} };
+  return fixture;
+}
+
+async function memoDetail({ load, report, hooks }) {
+  const card = { id: 'card', summary: '记事', canConvertToAction: true };
+  report.readMemo = async () => ({ id: 'record', store_id: 'store', cards: [card] });
+  report.memo = (id) => report.readMemo(id);
+  const page = load(
+    'pages/memos/detail.vue',
+    'row,busy,stale,converting,suspended,retrySession,reload,uncertain,review,finishReview',
+  );
+  hooks.load({ id: 'record' });
+  hooks.show();
+  await tick();
+  page.converting.value = card.id;
+  return page;
+}
+
+test('暂停时保留转单，复验并回读通过后才显示，迟到的旧响应不能撤销恢复结果', async () => {
+  const fixture = recoverySession();
+  const { report, user, failure } = fixture;
+  const page = await memoDetail(fixture);
+  const old = Promise.withResolvers();
+  report.readMemo = () => old.promise;
+  const earlier = page.reload();
+  user.pause();
+  assert.ok(page.suspended.value);
+  assert.equal(page.converting.value, 'card');
+  report.readMemo = async () => {
+    assert.equal(user.paused, false);
+    assert.ok(page.suspended.value);
+    throw failure(0);
+  };
+  await page.retrySession();
+  assert.ok(page.suspended.value);
+  report.readMemo = async () => ({ ...page.row.value, content_text: '最新' });
+  await page.retrySession();
+  assert.equal(page.suspended.value, false);
+  old.reject(failure(403));
+  await earlier;
+  assert.equal(page.row.value.content_text, '最新');
+  assert.equal(page.converting.value, 'card');
+});
+
+test('暂停期间会话、任职、门店、角色、授权、版本变化或回读无权均清空表单', async () => {
+  for (const field of [
+    'sessionRef',
+    'membershipId',
+    'currentRoleId',
+    'grantId',
+    'contextVersion',
+    'currentStoreId',
+    'denied',
+  ]) {
+    const fixture = recoverySession();
+    const { user, report, failure } = fixture;
+    const page = await memoDetail(fixture);
+    user.pause();
+    user.reloadProfile = async () => {
+      if (field === 'currentStoreId') user.currentStoreId = 'other';
+      else if (field !== 'denied') user.profile[field] = 'changed';
+      user.paused = false;
+    };
+    let reads = 0;
+    report.readMemo = async () => {
+      reads++;
+      throw failure(403);
+    };
+    await page.retrySession();
+    assert.equal(page.converting.value, '', field);
+    assert.equal(page.row.value, undefined, field);
+    assert.equal(reads, field === 'denied' ? 1 : 0, field);
+  }
+});
+
+test('转单超时保留人工改选、文字、期限及补图，未核对不允许预览，已有待办后清空', async () => {
+  const fixture = recoverySession();
+  const { load, report, modules, failure } = fixture;
+  const page = await memoDetail(fixture);
+  modules['@/features/voice/images'] = {};
+  modules['@/api/files'] = {};
+  const people = ['a', 'b'].map((membership_id) => ({ membership_id }));
+  report.options = async () => ({
+    assignees: people,
+    reviewers: people,
+    default_deadline_at: '默认',
+  });
+  const previews = [];
+  report.preview = async (_, id, payload) => {
+    previews.push(payload);
+    return { confirmation_id: 'first', expires_at: Date.now() };
+  };
+  report.convert = async () => {
+    throw failure(0);
+  };
+  const form = load(
+    'pages/memos/ConvertForm.vue',
+    'load,confirm,submit,title,description,owner,reviewer,deadline,extra,preview',
+    {
+      defineProps: () => ({
+        card: page.row.value.cards[0],
+        get disabled() {
+          return page.busy.value || page.stale.value || !!page.review.value;
+        },
+      }),
+      defineEmits: () => (name) => {
+        assert.equal(name, 'uncertain');
+        page.uncertain();
+      },
+    },
+  );
+  await form.load();
+  form.title.value = '自拟标题';
+  form.description.value = '人工说明';
+  form.owner.value = form.reviewer.value = 'b';
+  form.deadline.value = '新日期';
+  form.extra.value = [{ path: '补图', key: 'photo' }];
+  await form.confirm();
+  await form.submit();
+  await tick();
+  assert.equal(page.review.value, 'check');
+  assert.equal(page.converting.value, 'card');
+  assert.equal(form.preview.value, undefined);
+  await form.confirm();
+  assert.equal(previews.length, 1);
+  assert.ok(page.finishReview());
+  await tick();
+  await form.confirm();
+  assert.equal(previews.length, 2);
+  assert.deepEqual(previews[1], previews[0]);
+  report.readMemo = async () => ({
+    ...page.row.value,
+    cards: [{ ...page.row.value.cards[0], action_item_id: 'new' }],
+  });
+  await page.uncertain();
+  assert.equal(page.converting.value, '');
+});
+
+async function nextPlan(fixture, selected = []) {
+  const { load, modules, report, hooks } = fixture;
+  const item = {
+    id: 'record',
+    allowed_operations: ['action.plan.create'],
+    action_type: 'ACTION_PLAN',
+    status: 'DONE',
+    logs: [{ meta: { operation: 'REVIEW_COMPLETE' }, content_text: '结论' }],
+    title: '计划',
+    description: '内容',
+    store_id: 'store',
+    free_keywords: [],
+    category_id: 'category',
+    tag_items: selected,
+    reviewer_membership_id: 'reviewer',
+  };
+  modules['@/api/actions'] = {};
+  modules['./responsibility'] = {};
+  modules['./verification'] = {};
+  modules['./presentation'] = { useClock: () => ({ value: Date.now() }), reviewDue: () => false };
+  modules['./read'] = { readAction: async () => ({ ...item }) };
+  const page = load(
+    'pages/todo/detail.vue',
+    'row,blocked,suspended,retrySession,showNext,nextIntent',
+  );
+  hooks.load({ id: 'record' });
+  hooks.show();
+  await tick();
+  page.nextIntent.value = '结论';
+  let id = 0;
+  modules['./submission-id'] = { submissionId: async () => String(++id) };
+  report.preview = async () => ({ confirmation_id: 'confirmation', summary: { items: [] } });
+  const form = load(
+    'pages/todo/NextPlan.vue',
+    'title,assignee,date,save,uncertain,pending,locked,error',
+    {
+      defineProps: () => ({
+        get item() {
+          return page.row.value;
+        },
+        get suspended() {
+          return page.suspended.value;
+        },
+        get disabled() {
+          return page.blocked.value;
+        },
+      }),
+      defineEmits: () => () => {},
+    },
+  );
+  await tick();
+  form.assignee.value = 'actor';
+  form.date.value = '2027-02-01T00:00:00+08:00';
+  form.title.value = '改过的标题';
+  return { page, form };
+}
+
+for (const status of [429, 503]) {
+  test('下一轮经请求拦截器暂停 ' + status + '，恢复后仅按原确认及原提交标识重放', async () => {
+    const fixture = recoverySession();
+    const { modules, report, failure } = fixture;
+    const bodies = [];
+    let tagReads = 0;
+    report.tags = async () => {
+      tagReads++;
+      return [{ id: 'category', items: [] }];
+    };
+    modules['./transport'].send = async (options) => {
+      if (options.method === 'GET') return { assignees: [{ membership_id: 'actor' }] };
+      bodies.push(options.data);
+      if (bodies.length === 1) throw failure(status);
+      return { id: 'created' };
+    };
+    const { page, form } = await nextPlan(fixture);
+    await form.save();
+    await form.save();
+    await tick();
+    assert.ok(page.suspended.value);
+    assert.ok(page.showNext.value);
+    assert.ok(form.uncertain.value);
+    await page.retrySession();
+    await tick();
+    assert.equal(page.suspended.value, false);
+    assert.ok(page.showNext.value);
+    assert.ok(form.locked.value);
+    assert.equal(form.title.value, '改过的标题');
+    assert.equal(bodies.length, 1);
+    await form.save();
+    assert.equal(bodies.length, 2);
+    assert.deepEqual(bodies[1], bodies[0]);
+    assert.equal(tagReads, 1);
+  });
+}
+
+test('下一轮预览后重验已选标签，改名或失效均不能用旧预览提交', async () => {
+  for (const latest of [[], [{ id: 'tag', name: '改名' }], [{ id: 'tag', name: '原名' }]]) {
+    const fixture = recoverySession();
+    const { report, modules } = fixture;
+    const selected = [{ id: 'tag', name: '原名' }];
+    let reads = 0;
+    report.tags = async () => [{ id: 'category', items: ++reads === 1 ? selected : latest }];
+    modules['./transport'].send = async () => ({ assignees: [{ membership_id: 'actor' }] });
+    const { form } = await nextPlan(fixture, selected);
+    await form.save();
+    assert.equal(reads, 2);
+    assert.equal(!!form.pending.value, latest[0]?.name === '原名');
+    if (!form.pending.value) assert.match(form.error.value, /标签/);
+  }
+});
+
+test('下一轮预览中暂停，保留改选并复查候选，迟到预览不能替换新的确认', async () => {
+  const fixture = recoverySession();
+  const { modules, report, user } = fixture;
+  let queries = 0;
+  modules['./transport'].send = async () => {
+    queries++;
+    return { assignees: [{ membership_id: 'actor' }] };
+  };
+  const { page, form } = await nextPlan(fixture);
+  const old = Promise.withResolvers();
+  const ids = [];
+  report.preview = async (_, source, body) => {
+    ids.push(body.client_msg_id);
+    return ids.length === 1 ? old.promise : { confirmation_id: 'fresh' };
+  };
+  const first = form.save();
+  await tick();
+  user.pause();
+  await tick();
+  await page.retrySession();
+  await tick();
+  assert.equal(form.pending.value, undefined);
+  assert.equal(form.assignee.value, 'actor');
+  assert.equal(queries, 2);
+  await form.save();
+  old.resolve({ confirmation_id: 'old' });
+  await first;
+  assert.deepEqual(ids, ['1', '1']);
+  assert.equal(form.pending.value.preview.confirmation_id, 'fresh');
+});
+
+for (const status of [429, 503]) {
+  test('列表遇 ' + status + ' 显示暂停，复验成功从首页重查，离开页面不重发', async () => {
+    const { modules, load, hooks, user, failure } = recoverySession();
+    modules['@dcloudio/uni-app'].onReachBottom = () => {};
+    const { useList } = load('pages/report/use-list.ts');
+    const calls = [];
+    modules['./transport'].send = async (options) => {
+      calls.push(options.data.cursor);
+      if (options.data.cursor) throw failure(status);
+      return { items: [{ id: 'new' }], next_cursor: 'more' };
+    };
+    const list = useList((cursor) => modules['@/utils/request'].http.get('/actions', { cursor }));
+    hooks.show();
+    await tick();
+    await list.load(true);
+    await tick();
+    assert.equal(user.paused, true);
+    assert.deepEqual(list.rows.value, []);
+    assert.equal(list.next.value, null);
+    assert.match(list.error.value, /重试|核验/);
+    await list.load();
+    assert.equal(user.paused, false);
+    assert.equal(list.error.value, '');
+    assert.deepEqual(list.rows.value, [{ id: 'new' }]);
+    assert.deepEqual(calls, [undefined, 'more', undefined]);
+    user.pause();
+    await tick();
+    const waiting = Promise.withResolvers();
+    user.reloadProfile = () => waiting.promise;
+    const pending = list.load();
+    hooks.hide();
+    user.paused = false;
+    waiting.resolve();
+    await pending;
+    assert.equal(calls.length, 3);
+    assert.deepEqual(list.rows.value, []);
+  });
+}
+
+test('列表首次加载失败时保留暂停提示，复验切换门店后不再使用旧请求', async () => {
+  const { modules, load, hooks, user, failure } = recoverySession();
+  modules['@dcloudio/uni-app'].onReachBottom = () => {};
+  const { useList } = load('pages/report/use-list.ts');
+  let reads = 0;
+  modules['./transport'].send = async () => {
+    reads++;
+    throw failure(503);
+  };
+  const list = useList(() => modules['@/utils/request'].http.get('/inspections'));
+  hooks.show();
+  await tick();
+  assert.equal(user.paused, true);
+  assert.match(list.error.value, /重试|核验/);
+  user.reloadProfile = async () => {
+    user.currentStoreId = 'other';
+    user.viewEpoch++;
+    user.paused = false;
+  };
+  await list.load();
+  assert.equal(reads, 1);
+  assert.deepEqual(list.rows.value, []);
+  assert.ok(list.error.value);
+});
+
+test('转派候选持续不可用时，初次进入和复验后可独立办理延期', async () => {
+  const { load, modules, user, failure } = recoverySession();
+  const item = {
+    id: 'record',
+    action_type: 'COMPLIANCE_FIX',
+    allowed_operations: ['action.transfer', 'action.defer'],
+    canDefer: true,
+  };
+  let requests = 0;
+  modules['./transport'].send = async () => {
+    requests++;
+    throw failure(503);
+  };
+  const mount = () =>
+    load('pages/todo/ResponsibilityEditor.vue', 'open,mode', {
+      defineProps: () => ({ item }),
+      defineEmits: () => () => {},
+    });
+  const page = mount();
+  await tick();
+  assert.equal(requests, 0);
+  await page.open('transfer');
+  await tick();
+  assert.equal(requests, 1);
+  assert.equal(user.paused, true);
+  await user.reloadProfile();
+  const restored = mount();
+  await tick();
+  await restored.open('defer');
+  assert.equal(restored.mode.value, 'defer');
+  assert.equal(user.paused, false);
+  assert.equal(requests, 1);
 });

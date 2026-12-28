@@ -841,6 +841,109 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/stores/{id}/defaults:
+    get:
+      operationId: getStoreDefaults
+      description: 查看默认人快照，核验未确认时保留原值并标记 UNKNOWN。
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StoreDefaults'
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      operationId: setStoreDefaults
+      description: 全量保存两个字段，首次设置使用版本 0，缺少查看权仅返回提交回执。
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      - {$ref: '#/components/parameters/ManagementRevision'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DefaultSelection'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/StoreDefaults'}
+                      - {$ref: '#/components/schemas/CommittedReceipt'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/stores/{id}/candidates:
+    get:
+      operationId: getStoreCandidates
+      description: DEFAULT 只传用途，使用管理修改权。MEMO 和 INSPECTION 必传实际来源及任务类型，按端与来源操作校验。巡查非整改和无查看权的管理选人省略默认配置字段。
+      security:
+      - Bearer: []
+      - SessionCookie: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      - {$ref: '#/components/parameters/ManagedId'}
+      - name: purpose
+        in: query
+        required: true
+        schema: {type: string, enum: [DEFAULT, MEMO, INSPECTION]}
+      - name: action_type
+        in: query
+        schema: {$ref: '#/components/schemas/ActionItemType'}
+      - name: source_id
+        in: query
+        schema: {$ref: '#/components/schemas/ManagedUuid'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      oneOf:
+                      - {$ref: '#/components/schemas/TaskCandidates'}
+                      - {$ref: '#/components/schemas/DefaultCandidates'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/members:
     get:
       operationId: getMembers
@@ -1493,8 +1596,13 @@ paths:
       summary: 当前租户按工作流读取启用标签，无门店与管理角色限制
       parameters:
         - {in: query, name: workstream, required: true, schema: {type: string, enum: [A, B]}}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1515,8 +1623,13 @@ paths:
       summary: 按本店记事访问权查询在职交接接收人
       parameters:
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1526,7 +1639,8 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ReportPeople'
+                        type: array
+                        items: {$ref: '#/components/schemas/TaskPerson'}
         '503':
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
@@ -1534,11 +1648,17 @@ paths:
   /api/v1/inspections/{id}/people:
     get:
       operationId: getInspectionPeople
-      summary: 仅当前有权负责人查询本次巡查执行人与被评价人
+      summary: 按实际任务类型查询执行与复核名单，省略类型时仅查询评价对象
       parameters:
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+        - {in: query, name: action_type, required: false, schema: {$ref: '#/components/schemas/ActionItemType'}}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1553,6 +1673,38 @@ paths:
           $ref: '#/components/responses/AuthStateUnavailable'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/confirmations:
+    post:
+      operationId: previewTaskConfirmation
+      description: 仅预览，五分钟内在对应操作提交同内容及 confirmation_id。来源尚未接入时拒绝。单条 SOP 的 source_id 与 biz_id 一致，聚合时为空。
+      security:
+      - Bearer: []
+      parameters:
+      - {$ref: '#/components/parameters/SessionRef'}
+      - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskConfirmationInput'}
+      responses:
+        '200':
+          description: 成功，no-store
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  required: [data]
+                  properties:
+                    data: {$ref: '#/components/schemas/TaskPreview'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/memos:
     get:
       operationId: getMemos
@@ -1600,8 +1752,13 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1614,6 +1771,9 @@ paths:
     post:
       operationId: postMemos
       summary: 租户内按 client_msg_id 幂等提交
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1630,6 +1790,8 @@ paths:
                   minLength: 1
                   format: uuid
                 image_urls:
+                  uniqueItems: true
+                  maxItems: 9
                   type: array
                   items:
                     type: string
@@ -1637,7 +1799,7 @@ paths:
                 content_text:
                   type: string
                   minLength: 1
-                handover_target_user_id:
+                handover_target_membership_id:
                   type: string
                   minLength: 1
                   format: uuid
@@ -1648,6 +1810,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1675,8 +1840,13 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1721,6 +1891,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1758,6 +1930,9 @@ paths:
                 - risk_level
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1780,8 +1955,13 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1795,14 +1975,19 @@ paths:
     get:
       operationId: getMemoCardActionOptions
       summary: 转为待办确认表单的本店候选人与默认值
-      description: 仅有权发起的用户可读。门店由卡片确定，按账号去重。无可用人选或已创建返回 409。不返回原图或原文。
+      description: 仅有权发起的用户可读。门店由卡片确定，按任职去重。无可用人选返回空列表，已创建返回 409。不返回原图或原文。
       parameters:
         - in: path
           name: id
           required: true
           schema: {type: string, format: uuid, minLength: 1}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1834,6 +2019,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1842,6 +2029,9 @@ paths:
               $ref: '#/components/schemas/MemoActionInput'
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1906,8 +2096,13 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1920,6 +2115,9 @@ paths:
     post:
       operationId: postInspections
       summary: 幂等提交，方式为 null 时才允许 AI 回填
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -1957,6 +2155,9 @@ paths:
                 - inspect_mode
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1976,8 +2177,14 @@ paths:
     get:
       operationId: getInspectionsPendingConfirmSummary
       summary: 待确认摘要
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -1999,8 +2206,13 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2049,6 +2261,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2057,6 +2271,9 @@ paths:
               $ref: '#/components/schemas/CardInput'
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2085,6 +2302,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody: &editCard_requestBody
         required: true
         content:
@@ -2125,12 +2344,12 @@ paths:
                     - NEW_STORE_PREP
                     - null
                   nullable: true
-                assignee_user_id:
+                assignee_membership_id:
                   type: string
                   minLength: 1
                   format: uuid
                   nullable: true
-                target_user_ids:
+                target_membership_ids:
                   type: array
                   items:
                     type: string
@@ -2154,6 +2373,9 @@ paths:
               minProperties: 1
       responses: &editCard_responses
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2174,7 +2396,7 @@ paths:
     post:
       operationId: postInspectionsIdConfirm
       summary: 事务 CAS 确认，仅有效生单卡派单，重复返回 409，行动计划必须指定复盘日
-      description: 仅限仍有本店权限的当前负责人。不区分生命周期，未指定时优先在职店长，无店长时仅允许当前管辖督导自留。交接后不回派原提交人。指定人失效或无合格兜底人时整批回滚，修改卡片后重试。
+      description: 仅限有本店权限的当前负责人，不区分生命周期。指定执行人含从用户原话明确提取或页面手选，以最新保存为准，失效须重选。仅未指定时按整改默认值预选。非整改由当前负责人复核。生单卡逐一二次确认，纯归档仅传空 decisions。
       parameters:
         - in: path
           name: id
@@ -2183,8 +2405,25 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/ConfirmedInspection'
+                - type: object
+                  additionalProperties: false
+                  required: [decisions]
+                  properties:
+                    decisions: {type: array, maxItems: 0, items: {type: object}}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2201,12 +2440,17 @@ paths:
   /api/v1/stores/{id}/action-plan-options:
     get:
       operationId: getStoreActionPlanOptions
-      summary: 按门店查询行动计划新建表单的执行人和默认值
-      description: id 是门店 ID。限当前租户内有该店访问权且在该店担任行动计划复核人的账号，不按岗位限制复核。候选包含本店在职店长、店员、兼职和管辖督导，按账号去重。优先在职店长，无店长时默认有接单资格的管辖复核督导本人，否则留空手选。无可用人选时不可创建。
+      summary: 按门店查询下一轮行动计划执行候选
+      description: 仅本店实际计划复核人含刚完成者可查。按任职去重，须显式选人，无默认值。
       parameters:
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2225,8 +2469,8 @@ paths:
   /api/v1/actions:
     get:
       operationId: getActions
-      summary: 执行与督导视图
-      description: 执行端按食安红线、已打回、已超期、截止时间升序排列。整改打回和超期可同时展示。筹备提交后列表与详情显示待复核，督导视图将本人待复核的筹备列入 ATTENTION，其他复核人可在 MINE 办理。
+      summary: 本人执行、复核和关注视图
+      description: 限当前任职执行或复核的未结项，依次按食安红线、已打回、截止升序和 ID 分页，空期限最后。关注视图排除 SOP。详情和日志另允许创建人。提报建议须有池读权和所有来源店范围。
       parameters:
         - in: query
           name: store_id
@@ -2286,8 +2530,13 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2300,7 +2549,10 @@ paths:
     post:
       operationId: postActions
       summary: 新建下一轮行动计划
-      description: 复盘后通过新建表单创建独立 ACTION_PLAN。复验租户、门店访问权、该店行动计划复核职责与执行人资格。禁止原计划 ID 或父子关联。仅按租户、创建人及 client_msg_id 防重复，同键同参经鉴权后返回首次创建的新单，同键异参返回 409。不同键允许内容完全相同。门店不提供独立新建入口。
+      description: 复盘后本人显式选人并经预览确认，创建独立 ACTION_PLAN。复验租户、门店访问权、该店行动计划复核职责与执行人资格。禁止原计划 ID 或父子关联。仅按租户、创建人及 client_msg_id 防重复，同键同参经鉴权后返回首次创建的新单，同键异参返回 409。不同键允许内容完全相同。门店不提供独立新建入口。
+      parameters:
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2309,6 +2561,9 @@ paths:
               $ref: '#/components/schemas/ActionInput'
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2334,8 +2589,13 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2369,8 +2629,13 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2393,6 +2658,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2409,6 +2676,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2435,6 +2705,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2458,6 +2730,9 @@ paths:
                 - image_urls
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2484,6 +2759,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2506,6 +2783,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2532,6 +2812,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2548,6 +2830,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2574,6 +2859,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2590,6 +2877,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2607,11 +2897,16 @@ paths:
     get:
       operationId: getActionsIdTransferOptions
       summary: 按当前待办预览单条转派
-      description: 仅限未闭环任务的当前复核人，且须为管辖督导或经交接接任复核的本店执行总监。候选为本店在职店长、店员、兼职及管辖督导，按账号去重，排除当前执行人。复核人有接单资格时可自留。
+      description: 当前复核任职有转派权限，窄权限还需要本单同店复核接任凭证。按任务类型和全部来源店核人，排除现执行人，合格复核人可自留。
       parameters:
         - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功，无候选时 assignees 为空数组
           content:
             application/json:
@@ -2643,6 +2938,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2659,16 +2956,19 @@ paths:
                   type: string
                   minLength: 1
                   pattern: '\S'
-                assignee_user_id:
+                assignee_membership_id:
                   type: string
                   minLength: 1
                   format: uuid
               required:
                 - version
                 - content_text
-                - assignee_user_id
+                - assignee_membership_id
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2695,6 +2995,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2711,6 +3013,9 @@ paths:
                 - content_text
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2737,6 +3042,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2759,6 +3066,9 @@ paths:
                 - image_urls
       responses:
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -2785,6 +3095,8 @@ paths:
             type: string
             minLength: 1
             format: uuid
+        - {$ref: '#/components/parameters/SessionRef'}
+        - {$ref: '#/components/parameters/ContextVersion'}
       requestBody:
         required: true
         content:
@@ -2815,6 +3127,9 @@ paths:
         '400':
           $ref: '#/components/responses/Failure'
         '200':
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
           description: 成功
           content:
             application/json:
@@ -3139,6 +3454,282 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    TaskPreview:
+      type: object
+      additionalProperties: false
+      required: [confirmation_id, expires_at, summary]
+      properties:
+        confirmation_id: {$ref: '#/components/schemas/ManagedUuid'}
+        expires_at: {type: integer, format: int64}
+        summary:
+          type: object
+          additionalProperties: false
+          required: [items, subscription_scenes]
+          properties:
+            subscription_scenes:
+              type: array
+              uniqueItems: true
+              items: {type: string, enum: [FOOD_SAFETY_DISPATCH, VERIFY_PENDING, OVERDUE_ALERT]}
+            items:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [action_type, title, description, assignee, reviewer, deadline_at, source_ids]
+                properties:
+                  action_type: {$ref: '#/components/schemas/ActionItemType'}
+                  title: {type: string, minLength: 1}
+                  description: {type: string, minLength: 1}
+                  assignee: {$ref: '#/components/schemas/TaskPerson'}
+                  reviewer: {$ref: '#/components/schemas/TaskPerson'}
+                  deadline_at: {type: string, format: date-time, nullable: true}
+                  source_ids:
+                    type: array
+                    uniqueItems: true
+                    items: {$ref: '#/components/schemas/ManagedUuid'}
+    TaskConfirmationInput:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [operation, source_id, payload]
+        properties:
+          operation: {type: string, enum: [memo.convert]}
+          source_id: {$ref: '#/components/schemas/ManagedUuid'}
+          payload: {$ref: '#/components/schemas/MemoConversion'}
+      - type: object
+        additionalProperties: false
+        required: [operation, source_id, payload]
+        properties:
+          operation: {type: string, enum: [inspection.confirm]}
+          source_id: {$ref: '#/components/schemas/ManagedUuid'}
+          payload: {$ref: '#/components/schemas/InspectionDispatch'}
+      - type: object
+        additionalProperties: false
+        required: [operation, source_id, payload]
+        properties:
+          operation: {type: string, enum: [action.plan.create]}
+          source_id: {type: string, nullable: true, enum: [null]}
+          payload: {$ref: '#/components/schemas/PlanCreation'}
+      - type: object
+        additionalProperties: false
+        required: [operation, source_id, payload]
+        properties:
+          operation: {type: string, enum: [sop.promote]}
+          source_id: {type: string, nullable: true, format: uuid}
+          payload: {$ref: '#/components/schemas/SopPromotion'}
+    InspectionDispatch:
+      type: object
+      additionalProperties: false
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [card_id, assignee_membership_id, reviewer_membership_id]
+            properties:
+              card_id: {$ref: '#/components/schemas/ManagedUuid'}
+              assignee_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+              reviewer_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+    ConfirmedInspection:
+      type: object
+      additionalProperties: false
+      required: [decisions, confirmation_id]
+      properties:
+        confirmation_id: {$ref: '#/components/schemas/ManagedUuid'}
+        decisions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [card_id, assignee_membership_id, reviewer_membership_id]
+            properties:
+              card_id: {$ref: '#/components/schemas/ManagedUuid'}
+              assignee_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+              reviewer_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+    SopPromotion:
+      type: object
+      additionalProperties: false
+      properties:
+        biz_type:
+          type: string
+          enum:
+            - MEMO_CARD
+            - ACTION_ITEM
+        biz_id:
+          type: string
+          minLength: 1
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        tag_item_id: {type: string, format: uuid}
+        version: {type: string, pattern: '^[a-f0-9]{64}$'}
+      required: [title, description]
+      oneOf:
+        - required: [biz_type, biz_id]
+          not:
+            anyOf:
+              - required: [tag_item_id]
+              - required: [version]
+        - required: [tag_item_id, version]
+          not:
+            anyOf:
+              - required: [biz_type]
+              - required: [biz_id]
+    MemoConversion:
+      type: object
+      additionalProperties: false
+      required: [assignee_membership_id, reviewer_membership_id, deadline_at, evidence_image_urls]
+      properties:
+        title: {type: string, minLength: 1}
+        description: {type: string, minLength: 1}
+        assignee_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        reviewer_membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        deadline_at: {type: string, format: date-time}
+        evidence_image_urls:
+          type: array
+          uniqueItems: true
+          items: {type: string, minLength: 1}
+    PlanCreation:
+      type: object
+      additionalProperties: false
+      properties:
+        client_msg_id:
+          type: string
+          format: uuid
+          description: 每次独立创建生成新的 UUID，同一次提交重试复用。与旧任务 ID 和网络请求追踪号无关。
+        store_id:
+          type: string
+          minLength: 1
+          format: uuid
+        category_id:
+          type: string
+          minLength: 1
+          format: uuid
+        tag_item_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            format: uuid
+          uniqueItems: true
+        free_keywords:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        action_type:
+          type: string
+          enum: [ACTION_PLAN]
+        assignee_membership_id:
+          type: string
+          minLength: 1
+          format: uuid
+        reviewer_membership_id:
+          description: 当前复盘人本人，服务端按登录身份复验。
+          type: string
+          minLength: 1
+          format: uuid
+        deadline_at:
+          type: string
+          minLength: 1
+          format: date-time
+          description: 本轮复盘日期，必须重新选择。
+        evidence_image_urls:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+        - client_msg_id
+        - store_id
+        - category_id
+        - tag_item_ids
+        - free_keywords
+        - risk_level
+        - title
+        - description
+        - action_type
+        - assignee_membership_id
+        - reviewer_membership_id
+        - deadline_at
+        - evidence_image_urls
+    TaskPerson:
+      type: object
+      additionalProperties: false
+      required: [membership_id, name]
+      properties:
+        membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: '\S'}
+    OptionalTaskPerson:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [membership_id, name]
+      properties:
+        membership_id: {$ref: '#/components/schemas/ManagedUuid'}
+        name: {type: string, minLength: 1, pattern: '\S'}
+    DefaultReason:
+      type: string
+      enum: [OK, UNSET, INVALID, UNAVAILABLE, TYPE_MISMATCH, UNKNOWN]
+    OptionalMembershipId:
+      type: string
+      format: uuid
+      nullable: true
+      pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    StoreDefaults:
+      type: object
+      additionalProperties: false
+      required: [revision, assignee, reviewer, assignee_reason, reviewer_reason]
+      properties:
+        revision: {type: string, pattern: '^[0-9]+$'}
+        assignee: {$ref: '#/components/schemas/OptionalTaskPerson'}
+        reviewer: {$ref: '#/components/schemas/OptionalTaskPerson'}
+        assignee_reason: {$ref: '#/components/schemas/DefaultReason'}
+        reviewer_reason: {$ref: '#/components/schemas/DefaultReason'}
+    DefaultSelection:
+      type: object
+      additionalProperties: false
+      required: [assignee_membership_id, reviewer_membership_id]
+      properties:
+        assignee_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        reviewer_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+    TaskCandidates:
+      type: object
+      additionalProperties: false
+      required: [assignees, reviewers]
+      properties:
+        assignees: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        reviewers: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+    DefaultCandidates:
+      type: object
+      additionalProperties: false
+      required: [assignees, reviewers, default_assignee_membership_id, default_reviewer_membership_id, assignee_reason, reviewer_reason]
+      properties:
+        assignees: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        reviewers: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        default_assignee_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        default_reviewer_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        assignee_reason: {$ref: '#/components/schemas/DefaultReason'}
+        reviewer_reason: {$ref: '#/components/schemas/DefaultReason'}
     Scope:
       oneOf:
       - type: object
@@ -3843,6 +4434,7 @@ components:
           minLength: 1
           format: uuid
           nullable: true
+        allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
         canConvertToAction:
           type: boolean
           readOnly: true
@@ -3882,6 +4474,7 @@ components:
         - summary
         - routing_target
         - action_item_id
+        - allowed_operations
         - canConvertToAction
         - is_pinned
         - canAck
@@ -3938,21 +4531,16 @@ components:
       items:
         type: object
         additionalProperties: false
-        required: [user_id, name]
+        required: [membership_id, name]
         properties:
-          user_id: {type: string, format: uuid}
+          membership_id: {type: string, format: uuid}
           name: {type: string, minLength: 1}
     ActionPlanOptions:
       type: object
       additionalProperties: false
-      required: [assignees, default_assignee_user_id]
+      required: [assignees]
       properties:
         assignees: {$ref: '#/components/schemas/ReportPeople'}
-        default_assignee_user_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: 非空时须属于 assignees。默认人选失效时刷新重选。
     ActionTransferOptions:
       type: object
       additionalProperties: false
@@ -3965,19 +4553,24 @@ components:
         current_assignee:
           type: object
           additionalProperties: false
-          required: [user_id, name]
+          required: [membership_id, name]
           properties:
-            user_id: {type: string, format: uuid}
+            membership_id: {type: string, format: uuid}
             name: {type: string, minLength: 1}
         assignees: {$ref: '#/components/schemas/ReportPeople'}
     InspectionPeople:
       type: object
       additionalProperties: false
-      required: [assignees, targets, default_assignee_user_id]
+      description: 默认值及原因仅整改返回。未指定类型时执行和复核名单为空。
+      required: [assignees, reviewers, targets]
       properties:
-        assignees: {$ref: '#/components/schemas/ReportPeople'}
-        targets: {$ref: '#/components/schemas/ReportPeople'}
-        default_assignee_user_id: {type: string, format: uuid, nullable: true}
+        targets: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        assignees: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        reviewers: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        default_assignee_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        default_reviewer_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        assignee_reason: {$ref: '#/components/schemas/DefaultReason'}
+        reviewer_reason: {$ref: '#/components/schemas/DefaultReason'}
     ReportTags:
       type: array
       items:
@@ -4033,12 +4626,12 @@ components:
             - NEW_STORE_PREP
             - null
           nullable: true
-        assignee_user_id:
+        assignee_membership_id:
           type: string
           minLength: 1
           format: uuid
           nullable: true
-        target_user_ids:
+        target_membership_ids:
           type: array
           items:
             type: string
@@ -4063,8 +4656,7 @@ components:
         - summary
         - generate_action
         - suggested_action_type
-        - assignee_user_id
-        - target_user_ids
+        - target_membership_ids
         - deadline_at
         - evidence_image_urls
     Card:
@@ -4118,7 +4710,7 @@ components:
             - NEW_STORE_PREP
             - null
           nullable: true
-        assignee_user_id:
+        assignee_membership_id:
           type: string
           minLength: 1
           format: uuid
@@ -4126,15 +4718,15 @@ components:
         target_people:
           type: array
           readOnly: true
-          description: 与 target_user_ids 同序，展示建立评价关联时的姓名快照。
+          description: 与 target_membership_ids 同序，展示建立评价关联时的姓名快照。
           items:
             type: object
             additionalProperties: false
-            required: [user_id, name]
+            required: [membership_id, name]
             properties:
-              user_id: {type: string, format: uuid}
+              membership_id: {type: string, format: uuid}
               name: {type: string, minLength: 1}
-        target_user_ids:
+        target_membership_ids:
           type: array
           items:
             type: string
@@ -4179,8 +4771,8 @@ components:
         - summary
         - generate_action
         - suggested_action_type
-        - assignee_user_id
-        - target_user_ids
+        - assignee_membership_id
+        - target_membership_ids
         - target_people
         - deadline_at
         - evidence_image_urls
@@ -4216,6 +4808,7 @@ components:
             - REMOTE
             - null
           nullable: true
+        allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
         supervisor_name_snapshot:
           type: string
           minLength: 1
@@ -4243,6 +4836,7 @@ components:
         - ai_batch_started_at
         - store_id
         - inspect_mode
+        - allowed_operations
         - supervisor_name_snapshot
         - raw_text
         - images
@@ -4252,35 +4846,25 @@ components:
     MemoActionOptions:
       type: object
       additionalProperties: false
-      required: [assignees, default_assignee_user_id, default_deadline_at]
+      required: [assignees, reviewers, default_assignee_membership_id, default_reviewer_membership_id, assignee_reason, reviewer_reason, default_deadline_at]
       properties:
-        assignees:
-          type: array
-          minItems: 1
-          uniqueItems: true
-          items:
-            type: object
-            additionalProperties: false
-            required: [user_id, name]
-            properties:
-              user_id: {type: string, format: uuid, minLength: 1}
-              name: {type: string, minLength: 1}
-        default_assignee_user_id:
-          type: string
-          format: uuid
-          description: 必须属于 assignees。优先在职店长，否则取有效管辖督导列表第一人。
-        default_deadline_at:
-          type: string
-          format: date-time
-          description: 北京时间次日 23:59。
+        assignees: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        reviewers: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/TaskPerson'}}
+        default_assignee_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        default_reviewer_membership_id: {$ref: '#/components/schemas/OptionalMembershipId'}
+        assignee_reason: {$ref: '#/components/schemas/DefaultReason'}
+        reviewer_reason: {$ref: '#/components/schemas/DefaultReason'}
+        default_deadline_at: {type: string, format: date-time, description: 北京时间次日 23:59。}
     MemoActionInput:
       type: object
       additionalProperties: false
-      required: [assignee_user_id, deadline_at, evidence_image_urls]
+      required: [confirmation_id, assignee_membership_id, reviewer_membership_id, deadline_at, evidence_image_urls]
       properties:
+        confirmation_id: {type: string, format: uuid}
+        reviewer_membership_id: {type: string, format: uuid}
         title: {type: string, minLength: 1, description: 省略时使用当前卡片摘要}
         description: {type: string, minLength: 1, description: 省略时使用当前卡片摘要}
-        assignee_user_id:
+        assignee_membership_id:
           type: string
           format: uuid
           minLength: 1
@@ -4295,6 +4879,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        confirmation_id: {type: string, format: uuid}
         client_msg_id:
           type: string
           format: uuid
@@ -4330,11 +4915,11 @@ components:
         action_type:
           type: string
           enum: [ACTION_PLAN]
-        assignee_user_id:
+        assignee_membership_id:
           type: string
           minLength: 1
           format: uuid
-        reviewer_user_id:
+        reviewer_membership_id:
           description: 当前复盘人本人，服务端按登录身份复验。
           type: string
           minLength: 1
@@ -4350,6 +4935,7 @@ components:
             type: string
             minLength: 1
       required:
+        - confirmation_id
         - client_msg_id
         - store_id
         - category_id
@@ -4359,8 +4945,8 @@ components:
         - title
         - description
         - action_type
-        - assignee_user_id
-        - reviewer_user_id
+        - assignee_membership_id
+        - reviewer_membership_id
         - deadline_at
         - evidence_image_urls
     Action:
@@ -4412,11 +4998,11 @@ components:
           minLength: 1
         action_type:
           $ref: '#/components/schemas/ActionItemType'
-        assignee_user_id:
+        assignee_membership_id:
           type: string
           minLength: 1
           format: uuid
-        reviewer_user_id:
+        reviewer_membership_id:
           type: string
           minLength: 1
           format: uuid
@@ -4430,10 +5016,12 @@ components:
           items:
             type: string
             minLength: 1
+        allowed_operations: {type: array, uniqueItems: true, items: {type: string}}
+        subscription_scenes: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Scene'}}
         canDefer:
           type: boolean
           readOnly: true
-          description: 当前用户有该店访问权，且为未闭环整改、行动计划或筹备的当前复核人。提交延期时服务端重新校验。
+          description: 当前任职有延期权和该店访问权，且为未闭环整改、行动计划或筹备的当前复核人。提交延期时服务端重新校验。
         canPromoteToSop:
           type: boolean
         hitHighFrequency:
@@ -4503,10 +5091,12 @@ components:
         - title
         - description
         - action_type
-        - assignee_user_id
-        - reviewer_user_id
+        - assignee_membership_id
+        - reviewer_membership_id
         - deadline_at
         - evidence_image_urls
+        - allowed_operations
+        - subscription_scenes
         - canDefer
         - canPromoteToSop
         - hitHighFrequency
@@ -4909,7 +5499,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Memo'
+              oneOf:
+                - $ref: '#/components/schemas/Memo'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getMemosIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4930,7 +5522,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/MemoCard'
+              oneOf:
+                - $ref: '#/components/schemas/MemoCard'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postMemoCardsIdAckResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4944,7 +5538,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getInspectionsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -4971,7 +5567,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Inspection'
+              oneOf:
+                - $ref: '#/components/schemas/Inspection'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getInspectionsPendingConfirmSummaryResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -5005,14 +5603,18 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Card'
+              oneOf:
+                - $ref: '#/components/schemas/Card'
+                - $ref: '#/components/schemas/CommittedReceipt'
     patchInspectionsIdCardsCardIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Card'
+              oneOf:
+                - $ref: '#/components/schemas/Card'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postInspectionsIdConfirmResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -5062,7 +5664,9 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     getActionsIdResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -5096,63 +5700,81 @@ components:
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdSubmitVerifyResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdSubmitPrepResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdApproveResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdRejectResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdTransferResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdCloseResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdCompleteResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     postActionsIdDeferResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
         - type: object
           properties:
             data:
-              $ref: '#/components/schemas/Action'
+              oneOf:
+                - $ref: '#/components/schemas/Action'
+                - $ref: '#/components/schemas/CommittedReceipt'
     SopSuggestion:
       type: object
       additionalProperties: false

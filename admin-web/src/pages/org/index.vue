@@ -84,7 +84,7 @@
 					</el-tag>
 				</template>
 			</el-table-column>
-			<el-table-column label="操作" width="223">
+			<el-table-column label="操作" min-width="288">
 				<template #default="{ row }">
 					<el-button link type="primary" v-if="has('store.update')" @click="openStore(row as Store)">
 						编辑
@@ -99,6 +99,18 @@
 						@click="openMove(row as Store)"
 					>
 						调区
+					</el-button>
+					<el-button
+						v-if="
+							has('store.default.read') &&
+							row.status === 'ACTIVE' &&
+							profile.stores.some(s => s.id === row.id)
+						"
+						link
+						type="primary"
+						@click="defaultsStore = row as Store"
+					>
+						默认责任人
 					</el-button>
 					<el-button v-if="has('grant.read')" link type="primary" @click="inspected = row as Store">
 						人员角色
@@ -181,6 +193,7 @@
 				/>
 			</el-select>
 		</GcDialog>
+		<DefaultsDialog v-if="defaultsStore" :store="defaultsStore" @close="defaultsStore = undefined" />
 		<ScopeDialog v-if="inspected" :store="inspected" @close="inspected = undefined" />
 	</GcPage>
 </template>
@@ -195,6 +208,7 @@ import { identity } from '@/utils/identity'
 import { regionTree, canCreateRegion, canMove } from './scope-changes'
 import { regionLabels } from '../role/access'
 import { organization, reason, useList, stages, type Region, type Store, type Status } from '@/api/organization'
+import DefaultsDialog from './DefaultsDialog.vue'
 import ScopeDialog from './ScopeDialog.vue'
 import RecordsTable from './RecordsTable.vue'
 import './management.scss'
@@ -202,6 +216,7 @@ import './management.scss'
 const profile = userModule().profile!
 const api = organization(profile)
 const has = (op: string) => profile.permissions.includes(op)
+const defaultsStore = ref<Store>()
 const inspected = ref<Store>()
 const { data, loading, error, reload } = useList(
 	async () => {
@@ -360,11 +375,15 @@ async function move() {
 }
 async function removeRegion(r: Region) {
 	if (
-		!(await ElMessageBox.confirm('确认删除区域「' + regionNames.value.get(r.id) + '」？仅可删除空区域。', '删除区域', {
-			type: 'warning',
-			confirmButtonText: '删除',
-			cancelButtonText: '取消',
-		}).catch(() => false))
+		!(await ElMessageBox.confirm(
+			'确认删除区域「' + regionNames.value.get(r.id) + '」？仅可删除空区域。',
+			'删除区域',
+			{
+				type: 'warning',
+				confirmButtonText: '删除',
+				cancelButtonText: '取消',
+			},
+		).catch(() => false))
 	)
 		return
 	try {

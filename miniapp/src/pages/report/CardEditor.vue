@@ -59,24 +59,25 @@
       </button>
     </view>
     <template v-if="people">
-      <text class="label">评价对象 · 可多选</text>
-      <text v-if="!people.targets.length" class="note">本店暂无可选人员</text>
-      <view class="choices">
-        <button
-          v-for="p in people.targets"
-          :key="p.user_id"
-          class="chip"
-          :disabled="busy"
-          :class="{ selected: form.target_user_ids.includes(p.user_id) }"
-          @tap="form.target_user_ids = toggle(form.target_user_ids, p.user_id)"
-        >
-          {{ form.target_user_ids.includes(p.user_id) ? '✓ ' : '' }}{{ p.name }}
-        </button>
-      </view>
-      <button v-if="invalidTargets" class="btn" :disabled="busy" @tap="removeInvalid">
-        移除已失效的评价对象
-      </button>
-      <label class="row dispatch">
+      <template v-if="canEvaluate"
+        ><text class="label">评价对象 · 可多选</text>
+        <text v-if="!people.targets.length" class="note">本店暂无可选人员</text>
+        <view class="choices">
+          <button
+            v-for="p in people.targets"
+            :key="p.membership_id"
+            class="chip"
+            :disabled="busy"
+            :class="{ selected: form.target_membership_ids.includes(p.membership_id) }"
+            @tap="form.target_membership_ids = toggle(form.target_membership_ids, p.membership_id)"
+          >
+            {{ form.target_membership_ids.includes(p.membership_id) ? '✓ ' : '' }}{{ p.name }}
+          </button>
+        </view>
+        <button v-if="invalidTargets" class="btn" :disabled="busy" @tap="removeInvalid">
+          移除已失效的评价对象
+        </button> </template
+      ><label class="row dispatch">
         <text class="label">确认后生成待办</text>
         <switch
           color="#006e61"
@@ -99,28 +100,31 @@
             {{ actionNames[kind] }}
           </button>
         </view>
-        <text class="label">责任人</text>
-        <view class="choices">
-          <button
-            class="chip"
-            :disabled="busy"
-            :class="{ selected: !form.assignee_user_id }"
-            @tap="form.assignee_user_id = null"
-          >
-            默认 · {{ person(people.assignees, people.default_assignee_user_id) || '需指定' }}
-          </button>
-          <button
-            v-for="p in people.assignees"
-            :key="p.user_id"
-            class="chip"
-            :disabled="busy"
-            :class="{ selected: form.assignee_user_id === p.user_id }"
-            @tap="form.assignee_user_id = p.user_id"
-          >
-            {{ p.name }}
-          </button>
-        </view>
-        <Deadline
+        <text class="label">执行人</text
+        ><text v-if="!roster && saveDisabled && !error" class="note">正在加载执行人…</text
+        ><text v-else-if="!roster" class="note">保存后在派单时核对执行人</text
+        ><template v-else>
+          <view class="choices">
+            <button
+              class="chip"
+              :disabled="busy"
+              :class="{ selected: !form.assignee_membership_id }"
+              @tap="choose(null)"
+            >
+              未指定
+            </button>
+            <button
+              v-for="p in roster.assignees"
+              :key="p.membership_id"
+              class="chip"
+              :disabled="busy"
+              :class="{ selected: form.assignee_membership_id === p.membership_id }"
+              @tap="choose(p.membership_id)"
+            >
+              {{ p.name }}
+            </button>
+          </view> </template
+        ><Deadline
           :value="form.deadline_at"
           :disabled="busy"
           clearable
@@ -160,6 +164,8 @@ import Photos from './Photos.vue';
 const props = defineProps<{
   tags: Category[];
   people?: People;
+  rosters?: Partial<Record<ActionItemType, People>>;
+  canEvaluate?: boolean;
   card?: InspectionCard;
   images?: Photo[];
   first?: boolean;
@@ -167,17 +173,29 @@ const props = defineProps<{
   busy: boolean;
   error: string;
 }>();
-const emit = defineEmits<{ save: [data: CardInput]; cancel: [] }>();
+const emit = defineEmits<{
+  save: [data: CardInput];
+  cancel: [];
+  roster: [type: ActionItemType | null];
+}>();
 const risks = Object.keys(riskNames) as RiskLevel[];
 const types = Object.keys(actionNames) as ActionItemType[];
 const form = ref(draft(props.card, props.first ? props.images?.map((p) => p.object_key) : []));
+const roster = computed(() =>
+  form.value.suggested_action_type ? props.rosters?.[form.value.suggested_action_type] : undefined,
+);
+let changed = false;
+function choose(id: string | null) {
+  form.value.assignee_membership_id = id;
+  changed = true;
+}
 const words = ref(form.value.free_keywords.join('\n'));
 const group = computed(() => props.tags.find((t) => t.id === form.value.category_id));
 const staleTags = computed(() =>
   form.value.tag_item_ids.some((id) => !group.value?.items.some((t) => t.id === id)),
 );
 const invalidTargets = computed(() =>
-  form.value.target_user_ids.some((id) => !person(props.people?.targets ?? [], id)),
+  form.value.target_membership_ids.some((id) => !person(props.people?.targets ?? [], id)),
 );
 const problem = computed(() => {
   const f = form.value;
@@ -188,8 +206,9 @@ const problem = computed(() => {
   if (f.generate_action && !f.suggested_action_type) return '请选择待办类型';
   if (
     f.generate_action &&
-    f.assignee_user_id &&
-    !person(props.people?.assignees ?? [], f.assignee_user_id)
+    f.assignee_membership_id &&
+    roster.value &&
+    !person(roster.value.assignees, f.assignee_membership_id)
   )
     return '原责任人已失效，请重新选择';
   return '';
@@ -199,17 +218,19 @@ function category(id: string) {
   form.value.category_id = id;
 }
 function removeInvalid() {
-  form.value.target_user_ids = form.value.target_user_ids.filter((id) =>
+  form.value.target_membership_ids = form.value.target_membership_ids.filter((id) =>
     person(props.people?.targets ?? [], id),
   );
 }
 function changeAction(e: Event) {
   form.value.generate_action = (e as CustomEvent<{ value: boolean }>).detail.value;
+  emit('roster', form.value.generate_action ? form.value.suggested_action_type : null);
 }
 function selectActionType(kind: ActionItemType) {
   const card = form.value;
   if (kind === 'ACTION_PLAN' && card.suggested_action_type !== kind) card.deadline_at = null;
   card.suggested_action_type = kind;
+  emit('roster', kind);
 }
 function save() {
   if (props.busy || props.saveDisabled || problem.value) return;
@@ -225,10 +246,12 @@ function save() {
     ],
   };
   if (!data.generate_action) {
-    data.assignee_user_id = null;
     data.deadline_at = null;
     data.suggested_action_type = null;
   }
+  // 关闭生单不等于点选“未指定”，不把未启用的派单人选转换为清空指令。
+  if (!changed || (!data.generate_action && data.assignee_membership_id !== null))
+    delete data.assignee_membership_id;
   emit('save', data);
 }
 </script>

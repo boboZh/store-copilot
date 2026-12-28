@@ -237,3 +237,22 @@ test('接任巡查读权单独可用，切换视角清除摘要和计时器，�
   assert.equal(progress.count, undefined);
   assert.equal(progress.notices.length, 0);
 });
+
+test('巡查详情首次读取 403 即撤销已有悬浮提示和轮询', async () => {
+  const { report, progress, advance, failure, load, hooks } = clock();
+  let reads = 0;
+  report.inspection = async () => {
+    reads++;
+    throw failure(403);
+  };
+  progress.begin('record', 'B', start);
+  const page = load('pages/inspections/detail.vue', 'row, error');
+  hooks.load({ id: 'record' });
+  hooks.show();
+  await tick();
+  assert.equal(page.row.value, undefined);
+  assert.ok(page.error.value);
+  assert.equal(progress.notices.length, 0);
+  await advance(70000);
+  assert.equal(reads, 1);
+});

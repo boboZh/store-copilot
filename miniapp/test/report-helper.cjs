@@ -11,6 +11,7 @@ function setup() {
   const hooks = {};
   const app = { isConnected: true };
   const user = vue.reactive({
+    can: () => true,
     draftScope: 'session',
     isLoggedIn: true,
     currentStoreId: 'store',
@@ -20,7 +21,7 @@ function setup() {
   const progress = { observe: () => () => {}, refresh: async () => {}, dismiss() {} };
   const report = {
     tags: async () => [{ id: 'category' }],
-    people: async () => ({ assignees: [], targets: [] }),
+    people: async () => ({ assignees: [], reviewers: [], targets: [] }),
   };
   const toasts = [];
   const modules = {
@@ -65,13 +66,26 @@ function setup() {
   const failure = (statusCode) =>
     new modules['@/types/api'].RequestError({ statusCode, code: 50000, message: '请求失败' });
   async function open(kind) {
+    if (kind === 'inspections') {
+      const read = report.inspection;
+      report.inspection = async (...params) => ({
+        allowed_operations: [
+          'card.create',
+          'card.update',
+          'card.discard',
+          'confirm',
+          'evaluate',
+        ].map((v) => 'inspection.' + v),
+        ...(await read(...params)),
+      });
+    }
     const methods =
       kind === 'memos'
         ? 'classify, manual, converting, choices'
-        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError';
+        : 'save, edit, editing, closeReview, discard, cancel, confirm, cards, targets, optionsError, choose, choices, preview, blocked';
     const page = load(
       'pages/' + kind + '/detail.vue',
-      'review, finishReview, reload, row, error, busy, stale, retry, ready, ' + methods,
+      'review, finishReview, reload, row, error, busy, stale, ready, ' + methods,
     );
     hooks.load({ id: 'record' });
     hooks.show();

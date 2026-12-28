@@ -13,6 +13,7 @@ export async function uploadPrivateImage(
   business: ImageBusiness,
   contentType: string,
   bytes: ArrayBuffer,
+  target?: { store_id: string; operation: string; resource_id: string | null },
 ): Promise<string> {
   if (
     !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(contentType) ||
@@ -27,6 +28,7 @@ export async function uploadPrivateImage(
   const checkSession = () => user.checkScope(session);
   checkSession();
   const ticket = await http.post<UploadTicket>('/files/presign', {
+    ...target,
     biz_type: business,
     content_type: contentType,
     size_bytes: bytes.byteLength,

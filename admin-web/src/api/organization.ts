@@ -76,6 +76,14 @@ export function organization(profile: Profile) {
 				: request.post('/v1/' + resource, data, { headers }),
 		setStatus: (resource: 'regions' | 'stores', id: string, status: Status) =>
 			request.patch('/v1/' + resource + '/' + id + '/status', { status }, { headers }),
+		saveDefaults: (
+			id: string,
+			revision: string,
+			data: { assignee_membership_id: string | null; reviewer_membership_id: string | null },
+		) =>
+			request.put('/v1/stores/' + id + '/defaults', data, {
+				headers: { ...headers, 'If-Match': '"' + revision + '"' },
+			}),
 		moveStore: (id: string, region_id: string) =>
 			request.patch('/v1/stores/' + id + '/region', { region_id }, { headers }),
 		removeRegion: (id: string) => request.delete('/v1/regions/' + id, { headers }),

@@ -1,0 +1,87 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { BusinessException } from '../../common/exceptions/business.exception';
+import { ErrorCode } from '../../common/exceptions/error-code.enum';
+import { requestContext } from '../../common/context/request-context';
+import { PrismaService } from '../../infra/prisma/prisma.service';
+import { Evidence, ReportWork, project } from '../memos/report-work';
+import { denied } from '../permissions/authorization-errors';
+import { Submission } from './inputs';
+import { InspectionReader } from './inspection-reader';
+
+@Injectable()
+export class InspectionsService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly work: ReportWork,
+    private readonly reader: InspectionReader,
+    private readonly files: Evidence,
+  ) {}
+  async submit(input: Submission) {
+    const a = requestContext.requireSubject();
+    const {
+      store_id: storeId,
+      client_msg_id: clientMsgId,
+      raw_text: rawText,
+      image_urls: imageUrls,
+      inspect_mode: inspectMode,
+    } = input;
+    const replay = () =>
+      this.db.$transaction(
+        async (tx) => {
+          await this.work.store(tx, 'inspection.create', storeId);
+          const row = await tx.inspectionSession.findFirst({ where: { clientMsgId } });
+          if (!row) return null;
+          if (row.submittedByMembershipId !== a.membershipId) denied();
+          if (
+            row.storeId !== storeId ||
+            row.rawText !== rawText ||
+            row.submittedInspectMode !== inspectMode ||
+            JSON.stringify(row.imageUrls) !== JSON.stringify(imageUrls)
+          )
+            throw new ConflictException('相同提交标识的巡查内容不一致');
+          if (row.supervisorMembershipId !== a.membershipId)
+            throw new BusinessException(ErrorCode.INSPECTION_TRANSFERRED, '巡查已移交', 409);
+          return row.id;
+        },
+        { isolationLevel: 'RepeatableRead' },
+      );
+    let id = await replay();
+    if (!id) {
+      try {
+        await this.files.verify('INSPECTION', imageUrls, storeId, 'inspection.create', null);
+        id = await this.work.write('inspection.create', storeId, [], async (tx, store, name) => {
+          const row = await tx.inspectionSession.create({
+            data: {
+              tenantId: a.tenantId,
+              clientMsgId,
+              storeId,
+              storeLifecycleSnapshot: store.lifecycleStage,
+              imageUrls,
+              rawText,
+              inspectMode,
+              submittedInspectMode: inspectMode,
+              supervisorMembershipId: a.membershipId,
+              supervisorAccountId: a.accountId,
+              supervisorNameSnapshot: name,
+              submittedByMembershipId: a.membershipId,
+              submittedByAccountId: a.accountId,
+              submittedByNameSnapshot: name,
+              aiRoleId: a.roleId,
+              aiGrantId: a.grantId!,
+              aiOperation: 'inspection.create',
+              aiActorMembershipId: a.membershipId,
+              aiActorAccountId: a.accountId,
+              aiActorNameSnapshot: name,
+            },
+          });
+          return row.id;
+        });
+      } catch (error) {
+        id = await replay();
+        if (!id) throw error;
+      }
+    }
+    const session = id;
+    return project([session], () => this.reader.detail(session));
+  }
+}

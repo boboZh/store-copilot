@@ -2,32 +2,33 @@
   {
     "path": "miniapp/src/pages/memos/ConvertForm.vue",
     "sha256": "7ef21f10de0d3d966d2d981d98520800a8e262dd11d8d44932f5d3bfe19d9723",
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "miniapp/src/pages/memos/action.vue",
     "sha256": "0e8bd3450d90e92ce3fd1631fc83995742c07184d8e29b0992b86062ad6708d0",
-    "restore": "M6-S03"
+    "split": true,
+    "restored": "M6-S05"
   },
   {
     "path": "miniapp/src/pages/memos/detail.vue",
     "sha256": "253ad199a995ad31f1a75d62fdcbd0099777fd1c7da05923bb34758a94c363aa",
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "miniapp/src/pages/memos/index.vue",
     "sha256": "a2838ddbbbb7a68b9872ed0c9cbafc159f42ab3dc555243b6fd7d55937a7e68c",
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "miniapp/src/pages/inspections/detail.vue",
     "sha256": "b71fee29e80315411ed7b8572126dddbf97999fe839969b4e9725f8577ea6d17",
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "miniapp/src/pages/inspections/index.vue",
     "sha256": "e38e8acaad171319020e35272b7944bfc0bf4de81180a09b94a2acf163021004",
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "miniapp/src/pages/notifications/index.vue",
@@ -67,17 +68,18 @@
   {
     "path": "miniapp/src/pages/todo/NextPlan.vue",
     "sha256": "6e98878b38c2c97272c4d87e6f82758d20ace48eba497b8c9215a39c16a64dfa",
-    "restore": "M6-S07"
+    "restored": "M6-S07"
   },
   {
     "path": "miniapp/src/pages/todo/ProgressEditor.vue",
     "sha256": "f5551228b47aa76970928d1b05e53a618e01017e8634abb79d743af8bc4a7bbf",
-    "restore": "M6-S07"
+    "split": true,
+    "restore": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/todo/ResponsibilityEditor.vue",
     "sha256": "2a80b77123284d2f9404d70edd674774c831da78927dd3adb32accfc516708af",
-    "restore": "M6-S07"
+    "restored": "M6-S07"
   },
   {
     "path": "miniapp/src/pages/todo/SopPool.vue",
@@ -92,22 +94,24 @@
   {
     "path": "miniapp/src/pages/todo/VerificationEditor.vue",
     "sha256": "316c2773b5d318dbe2a00b2c2c58dca02128c10b04e238c0732a75d8fb1ea18e",
-    "restore": "M6-S06"
+    "restored": "M6-S06"
   },
   {
     "path": "miniapp/src/pages/todo/detail.vue",
     "sha256": "e915134c71b97771e9ffa98789afff47a8eee1283867a67cf3ab9efb6e3ba287",
-    "restore": "M6-S05"
+    "split": true,
+    "restored": "M6-S07"
   },
   {
     "path": "miniapp/src/pages/todo/index.vue",
     "sha256": "245549b14a22dd9140798e053711d221f98fef113ed797e46cafe52d2ed59713",
-    "restore": "M6-S05"
+    "split": true,
+    "restore": "M8-S01"
   },
   {
     "path": "miniapp/src/pages/todo/responsibility.ts",
     "sha256": "a7b4b7ed636ec430fa826228fa5c624ef22cd784a093291fc41a104a4c4c1c66",
-    "restore": "M6-S07"
+    "restored": "M6-S07"
   },
   {
     "path": "miniapp/src/pages/todo/sop-export.ts",
@@ -117,12 +121,12 @@
   {
     "path": "miniapp/src/pages/todo/submission-id.ts",
     "sha256": "dc54e530b1c6911cfd20023bbb09904b4b537d31a29dd351f9b64e11a3c4d175",
-    "restore": "M6-S06"
+    "restored": "M6-S06"
   },
   {
     "path": "miniapp/src/pages/todo/verification.ts",
     "sha256": "6b8a5e7d0d51c23f03c0a984bb7e2ae987dd112fb6c0a5a6a1f2faca4444f8c1",
-    "restore": "M6-S06"
+    "restored": "M6-S06"
   },
   {
     "path": "miniapp/test/queue-correction.test.cjs",
@@ -181,7 +185,6 @@
   {
     "path": "miniapp/test/report-detail.test.cjs",
     "sha256": "5b2b69b0562f9693b633ba98ad937f4b57024c3ac6fae979bddbf7d986d26bf7",
-    "restore": "M6-S03",
     "tests": [
       "巡查刷新人员失败时保留原卡编辑，重新加载候选后才接受提交",
       "旧卡改为行动计划后原截止日不充当复盘日，重复选中同类型保留已选日期",
@@ -190,18 +193,20 @@
       "转待办保留输入，刷新失败或上传中失去提交资格不会创建待办",
       "记事按记录所属门店限制手动交接，兼任店员时允许提交",
       "历史姓名和标签以快照为准，字典停用、改名或暂不可用时仍显示原名，编辑不回传快照"
-    ]
+    ],
+    "restored": "M6-S04",
+    "split": true
   },
   {
     "path": "miniapp/test/report-progress.test.cjs",
     "sha256": "4c0c6f510f913d0bffde6c9c4cf9bef3d36fa450ebe623fa627f29da19dc884a",
-    "restore": "M6-S04",
     "split": true,
     "tests": [
       "巡查详情首次读取 403 即撤销已有悬浮提示和轮询",
       "memos 手动重试根据接口返回的新批时间开始计时",
       "inspections 手动重试根据接口返回的新批时间开始计时"
-    ]
+    ],
+    "restore": "M8-S02"
   },
   {
     "path": "miniapp/test/voice-poc.test.cjs",
@@ -222,7 +227,6 @@
   {
     "path": "miniapp/test/report-recovery.test.cjs",
     "sha256": "66b3add740136fe0ba71cfbc894077867cd23f4593b28557f74cc9e74ac6bc8d",
-    "restore": "M6-S03",
     "split": true,
     "tests": [
       "巡查补卡超时后回读新卡，阻止连点和串行重发，核对后仍能主动新增同内容卡片",
@@ -236,7 +240,8 @@
       "inspections 重试解析丢回执后回读已有卡片，阻止按失败状态重复归类",
       "重试解析回执和回读均失败时，不能继续用旧状态提交，刷新后可恢复",
       "重试解析被拒绝时保留明确错误，撤权时立即清空详情"
-    ]
+    ],
+    "restore": "M8-S02"
   },
   {
     "path": "miniapp/test/auth.test.cjs",
@@ -256,8 +261,8 @@
   {
     "path": "miniapp/src/pages.json",
     "sha256": "27979d01d7c558edf3b35f79363c430a7a85bc26be1eeea610a1f28a99a7081d",
-    "restore": "M6-S03",
-    "split": true
+    "split": true,
+    "restore": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/mine/index.vue",
@@ -274,14 +279,14 @@
   {
     "path": "miniapp/src/pages/home/index.vue",
     "sha256": "c6c7b35f64599292a0fc37b80ff093df825f5d6322a187f191d9a05da547bd33",
-    "restore": "M6-S03",
-    "split": true
+    "split": true,
+    "restore": "M8-S03"
   },
   {
     "path": "miniapp/src/pages/home/HomeTasks.vue",
     "sha256": "35201de20a21635039d4a6ee5ceb25068d35fa49d708a4e343df974604fb061b",
-    "restore": "M6-S05",
-    "split": true
+    "split": true,
+    "restored": "M6-S05"
   },
   {
     "path": "miniapp/src/pages/home/NoticeBell.vue",
@@ -291,14 +296,14 @@
   },
   {
     "path": "miniapp/src/pages/todo/TaskList.vue",
-    "restore": "M6-S05",
     "sha256": "a76b5fbced9a2a6edc7ae40ad83ff1885f65ff9a02abed5a4f48c629185bc59e",
-    "split": true
+    "split": true,
+    "restored": "M6-S05"
   },
   {
     "path": "miniapp/src/components/inspection-progress/inspection-progress.vue",
-    "restore": "M6-S04",
     "sha256": "873582bf23dad0b3499d3f22c2eba5b49458e29d86f0602ed045187597a82a2d",
-    "split": true
+    "split": true,
+    "restored": "M6-S04"
   }
 ]

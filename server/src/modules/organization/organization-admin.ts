@@ -42,6 +42,17 @@ export class WebIdentity {
     return identity;
   }
 
+  async bindProduct(context: ExecutionContext) {
+    const identity = await this.authenticate(context);
+    const expected = expectedContext(context.switchToHttp().getRequest<FastifyRequest>());
+    await this.roles.productContext(identity, expected);
+    requestContext.setMember(identity.tenant_id, {
+      accountId: identity.sub,
+      membershipId: identity.membership_id,
+    });
+    return expected;
+  }
+
   async bind(context: ExecutionContext) {
     const identity = await this.authenticate(context);
     const expected = expectedContext(context.switchToHttp().getRequest<FastifyRequest>());

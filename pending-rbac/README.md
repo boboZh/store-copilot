@@ -27,3 +27,15 @@ M5-S04 迁回人员路由、页面和 organization.ts，使用 S3 的成员、�
 M5-S05 迁回 org 的 6 份界面、样式及逻辑文件、scope.test.mjs 和 organization.ts 的组织操作片段。原本人先增后删、他人先删后增两例改验单次整条授权替换的本人边界和逐行权限，实库并发见 rbac-db-grants。ScopeDialog 使用可见门店授权，移除固定督导与单店长限制。Web 待迁 8 份。
 
 M5-S06 迁回 tags 的 4 个实现和 tenant-rules/rules，Web 迁回标签页面、对话框、路由与 API 共 6 份。旧 TagAdmin 改用租户级动作与受保护事务，未注册旧名单策略。新增 rbac-db-tags 与 Web tag-dict.test，探针套件核对 3 条已开放读取路径。服务端待迁 83 份（17 套 173 项原测试），Web 2 份，均为普通交接相关。
+
+M6-S02 已核对 actions/responsibility 的原始哈希。实际责任快照及同角资格在原路径落地，原文件的转派、延期与日志逻辑保留原件标为 split，M6-S07 合并，禁止整份覆盖。无独立待迁测试，本卡新增 rbac-db-confirmations。
+
+M6-S03 按清单核对后恢复 memos 及 memo-review、memo-concurrent-replay 共 11 项。历史转派顺序改为核对首次确认摘要，原人和权限、并发及证据断言同时落在 rbac-db-memos。填报字典、指定交班候选先移入 memos.controller，S04 不重复注册。小程序恢复记事列表、详情、转单和 report-detail、report-recovery 中记事部分，兼任角色断言改为当前角色权限。原混合测试、路由和首页继续标 split，巡查 S04、关联任务入口 S05、重试 M8-S02 合并；原 action.vue 暂留 S05。未迁的 AI、语音及离线、附件、风险通知和 SOP 由 M8 按各自任务接入。
+
+M6-S04 恢复巡查服务、进度、列表、详情与编辑。原 inspection-claim、inspection-review 的 CAS、锁冲突、分类、日志和证据在原套件及 rbac-db-inspections 验证，固定岗位推断按 R6 替换为实际任职和双人选。report-detail 的巡查、report-recovery 的补卡/编辑/剔除和 report-progress 的撤权用例已合并。重试用例保留到 M8-S02，首页及路由继续拆分。M8-S05 将通知投递接入已保存的派单事件，避免重复写入。
+
+M6-S05 恢复 action-page、action-reader、GET 路由和输入、小程序任务列表、首页入口与只读详情。原 actions.service 的列表和日志合入 ActionReader，原 memos.controller 的任务详情仅在 ActionsController 注册。report-history 保留标签快照、复制和停用校验，历史姓名、重试批次与授权页在 rbac-db-inspections、rbac-db-memos 核验。report-lists 原分店、空命中、跨页置顶和巡查接任查询由两套实库测试与 rbac-db-actions 验证。report-outcomes 改用任职和原始提交。report-partial 保留日期和标签，转单事务移入 memo-concurrent-replay 和 rbac-db-memos。原混合路由、输入和详情按 S06、S07 继续合并，SOP 来源校验与日志读取复用 action-access 和 todo/read.ts。SOP 池、提报字段和订阅场景由 M8 接入。
+
+M6-S06 恢复 verification、控制器及服务的整改和筹备分支、小程序 VerificationEditor 和核对流程，读日志沿用 S05 的 todo/read.ts。混合操作留原件至 S07。verification-event 的站内及微信事件在本卡同事务写入，未知接收资格保持 PENDING，M8-S05 合并投递时勿重复建事件。独立表单标识工具按清单恢复，本卡流转不新增 submission_id。回归见 rbac-db-verification 与 tasks.test。
+
+M6-S07 恢复独立计划、进展、转派、延期及小程序下一轮表单和变更组件。责任快照留在 responsibility，转派与延期在 responsibility-changes，避免与确认服务循环依赖。原 action-plan-options 不再返回默认值。ProgressEditor 合入文本进展和复盘，语音段原件留 M8-S03。S02 故障注入使用单独的确认服务实例，生产接入与完整 HTTP 流程由 rbac-db-plans 覆盖。M6 清单无待迁项。

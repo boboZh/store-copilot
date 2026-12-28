@@ -49,8 +49,8 @@ export function afterDays(days: number) {
 export function toggle(selected: string[], key: string) {
   return selected.includes(key) ? selected.filter((id) => id !== key) : [...selected, key];
 }
-export function person(list: Person[], id: string | null) {
-  return list.find((p) => p.user_id === id)?.name;
+export function person(list: Person[], id?: string | null) {
+  return list.find((p) => p.membership_id === id)?.name;
 }
 export function classification(card: Classification): Classification {
   return {
@@ -76,9 +76,9 @@ export function draft(card?: InspectionCard, originals: string[] = []): CardInpu
     ...basic,
     generate_action: card?.generate_action ?? false,
     suggested_action_type: card?.suggested_action_type ?? null,
-    assignee_user_id: card?.assignee_user_id ?? null,
+    assignee_membership_id: card?.assignee_membership_id ?? null,
     deadline_at: card?.deadline_at ?? null,
-    target_user_ids: [...(card?.target_user_ids ?? [])],
+    target_membership_ids: [...(card?.target_membership_ids ?? [])],
     evidence_image_urls: [...(card?.evidence_image_urls ?? originals)],
   };
 }
@@ -107,4 +107,38 @@ export function batchStart(record: Inspection | Memo, fallback: number) {
 }
 export function detailUrl(stream: 'A' | 'B', id: string) {
   return (stream === 'A' ? '/pages/memos/detail' : '/pages/inspections/detail') + '?id=' + id;
+}
+
+// First entry can fall back to the stable first candidate. Refresh must never
+// replace a previous choice, even when a new default is available.
+export function initialChoice(
+  candidates: { membership_id: string }[],
+  configured?: string | null,
+  previous?: string,
+) {
+  if (previous !== undefined)
+    return candidates.some((p) => p.membership_id === previous) ? previous : '';
+  if (configured && candidates.some((p) => p.membership_id === configured)) return configured;
+  return candidates[0]?.membership_id ?? '';
+}
+
+export function defaultReason(
+  field: 'assignee' | 'reviewer',
+  reason: string | undefined,
+  task: '整改' | '筹备' | '',
+) {
+  const duty = field === 'assignee' ? '执行' : '复核';
+  const label = '默认' + duty + '人';
+  switch (reason) {
+    case 'UNSET':
+      return '当前门店未配置' + label;
+    case 'INVALID':
+      return '原' + label + '已无本店' + duty + '资格';
+    case 'UNAVAILABLE':
+      return label + '暂时不可用';
+    case 'TYPE_MISMATCH':
+      return label + '无本次' + task + '任务' + duty + '资格';
+    default:
+      return '';
+  }
 }

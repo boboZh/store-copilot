@@ -1,6 +1,12 @@
 <template>
   <view>
-    <view v-for="entry in cards" :key="entry.item.id" class="task">
+    <view
+      v-for="entry in cards"
+      :key="entry.item.id"
+      class="task"
+      :hover-class="user.can('action.read') ? 'navigator-hover' : 'none'"
+      @tap="openTask(entry.item.id)"
+    >
       <view class="row">
         <text class="kind">{{ actionNames[entry.item.action_type] }}</text>
         <text class="pill">{{ statusText(entry.item) }}</text>
@@ -44,6 +50,9 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ load: [more: boolean] }>();
 const user = useUserStore();
+function openTask(id: string) {
+  if (user.can('action.read')) uni.navigateTo({ url: '/pages/todo/detail?id=' + id });
+}
 const cards = computed(() =>
   props.rows.map((item) => ({
     item,

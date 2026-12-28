@@ -126,16 +126,20 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
     },
   );
 
-  it.each([
-    '/user-store-roles',
-    '/supervisor-scopes',
-    '/actions',
-    '/voice/stream',
-    '/health/unregistered',
-  ])('keeps unconverted entry %s closed', async (path) => {
-    const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
-    expect(response.statusCode).toBe(404);
-  });
+  it.each(['/actions', '/actions?view=INVALID', '/actions/record', '/actions/record/logs'])(
+    'requires verified identity on task read %s',
+    async (path) => {
+      const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
+      expect(response.statusCode).toBe(401);
+    },
+  );
+  it.each(['/user-store-roles', '/supervisor-scopes', '/voice/stream', '/health/unregistered'])(
+    'keeps unconverted entry %s closed',
+    async (path) => {
+      const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
+      expect(response.statusCode).toBe(404);
+    },
+  );
 
   it('checks Origin and session-bound CSRF before logout', async () => {
     const origin = 'https://admin.example.test';

@@ -4,6 +4,7 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  HttpException,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -20,6 +21,20 @@ export const PublicProbe = (): MethodDecorator => SetMetadata(entry, probe);
 export const RequireOperation = (operation: Operation): MethodDecorator =>
   SetMetadata(entry, operation);
 
+type OperationSelector = (request: FastifyRequest) => Operation;
+export const RequireSelectedOperation = (select: OperationSelector): MethodDecorator =>
+  SetMetadata(entry, select);
+
+export const RequireAnyRead = (...operations: Operation[]): MethodDecorator =>
+  SetMetadata(entry, operations);
+// Shared write endpoints resolve the exact operation again against the locked record.
+class WriteAlternatives {
+  constructor(readonly codes: Operation[]) {}
+}
+export const RequireAnyWrite = (...codes: Operation[]): MethodDecorator =>
+  SetMetadata(entry, new WriteAlternatives(codes));
+export const RequireContext = (): MethodDecorator => SetMetadata(entry, contextOnly);
+const contextOnly = Symbol('contextOnly');
 type FieldActions = Record<string, Operation>;
 export const RequireFieldOperation = (fields: FieldActions): MethodDecorator =>
   SetMetadata(entry, fields);
@@ -58,16 +73,32 @@ export class OperationGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') denied();
-    const declaration = this.reflector.get<
-      Operation | FieldActions | typeof probe | typeof identity | undefined
+    const metadata = this.reflector.get<
+      | Operation
+      | Operation[]
+      | WriteAlternatives
+      | typeof contextOnly
+      | FieldActions
+      | OperationSelector
+      | typeof probe
+      | typeof identity
+      | undefined
     >(entry, context.getHandler());
-    if (declaration === probe) return true;
+    if (metadata === probe) return true;
     const http = context.switchToHttp();
     const request = http.getRequest<FastifyRequest>();
     const response = http.getResponse<FastifyReply>();
     response.header('Cache-Control', 'no-store');
-    if (declaration === identity) return true;
-    if (!declaration || (typeof declaration !== 'object' && !operations.has(declaration))) denied();
+    if (metadata === identity) return true;
+    // Invalid static route declarations fail closed even before binding a subject.
+    if (!metadata || (typeof metadata === 'string' && !operations.has(metadata))) denied();
+    if (metadata === contextOnly) {
+      if (request.method !== 'GET') denied();
+      const expected = await this.web.bindProduct(context);
+      response.header('X-Session-Ref', expected.ref);
+      response.header('X-Context-Version', expected.version);
+      return true;
+    }
     if (!requestContext.hasSubject()) await this.web.bind(context);
     const actor = requestContext.requireSubject();
     const ref = request.headers['x-session-ref'];
@@ -80,6 +111,24 @@ export class OperationGuard implements CanActivate {
       version !== actor.contextVersion.toString()
     )
       changed();
+    response.header('X-Session-Ref', ref);
+    response.header('X-Context-Version', version);
+
+    const declaration = typeof metadata === 'function' ? metadata(request) : metadata;
+    if (!declaration) denied();
+    if (Array.isArray(declaration) || declaration instanceof WriteAlternatives) {
+      const write = declaration instanceof WriteAlternatives;
+      if (request.method !== (write ? 'POST' : 'GET')) denied();
+      for (const op of write ? declaration.codes : declaration) {
+        try {
+          await this.transactions.checkEntry(op, request.method);
+          return true;
+        } catch (error) {
+          if (!(error instanceof HttpException && error.getStatus() === 403)) throw error;
+        }
+      }
+      denied();
+    }
     const params = request.params as { id?: string } | undefined;
     const actions =
       typeof declaration === 'object'
@@ -93,8 +142,6 @@ export class OperationGuard implements CanActivate {
       const target = entryTarget(action, params?.id, request.body);
       await this.transactions.checkEntry(action, request.method, target.id, target.membershipId);
     }
-    response.header('X-Session-Ref', ref);
-    response.header('X-Context-Version', version);
     return true;
   }
 }

@@ -8,6 +8,13 @@
         <button class="chip" :class="{ selected: following }" @tap="select(true)">跟进中</button>
       </view>
       <text v-else class="heading">我的待办</text>
+      <navigator
+        v-if="user.can('action.read')"
+        class="link"
+        open-type="switchTab"
+        url="/pages/todo/index"
+        >查看待办 ›</navigator
+      >
     </view>
     <TaskList
       :rows="rows"

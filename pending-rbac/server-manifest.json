@@ -318,7 +318,7 @@
       "server/src/modules/tags/tag-relations.service.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/src/modules/actions/action-plan.ts",
@@ -333,7 +333,7 @@
       "server/src/modules/permissions/store-access.service.ts",
       "server/src/modules/tags/tag-relations.service.ts"
     ],
-    "restore": "M6-S07"
+    "restored": "M6-S07"
   },
   {
     "path": "server/src/modules/actions/action-reader.ts",
@@ -351,7 +351,7 @@
       "server/src/modules/tags/tag-history.ts",
       "server/src/modules/transfers/transfer-inputs.ts"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/src/modules/actions/actions.controller.ts",
@@ -362,7 +362,8 @@
       "server/src/modules/auth/me.controller.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M6-S05"
+    "split": true,
+    "restored": "M6-S07"
   },
   {
     "path": "server/src/modules/actions/actions.service.ts",
@@ -387,7 +388,8 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S07"
+    "split": true,
+    "restored": "M6-S07"
   },
   {
     "path": "server/src/modules/actions/copy-tags.ts",
@@ -403,7 +405,8 @@
     "imports": [
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M6-S05"
+    "split": true,
+    "restored": "M6-S07"
   },
   {
     "path": "server/src/modules/actions/responsibility.ts",
@@ -420,7 +423,8 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S02"
+    "restored": "M6-S07",
+    "split": true
   },
   {
     "path": "server/src/modules/actions/verification.ts",
@@ -434,7 +438,7 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S06"
+    "restored": "M6-S06"
   },
   {
     "path": "server/src/modules/ai/ai-batch.ts",
@@ -670,7 +674,7 @@
     "imports": [
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspection-access.ts",
@@ -681,7 +685,7 @@
       "server/src/modules/memos/memo-people.ts",
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspection-confirmation.ts",
@@ -694,7 +698,7 @@
       "server/src/modules/inspections/inspection-editor.ts",
       "server/src/modules/notifications/dispatch.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspection-editor.ts",
@@ -708,7 +712,7 @@
       "server/src/modules/tags/tag-relations.service.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspection-reader.ts",
@@ -724,7 +728,7 @@
       "server/src/modules/tags/tag-history.ts",
       "server/src/modules/tags/tag-relations.service.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspection-writer.ts",
@@ -737,7 +741,7 @@
       "server/src/modules/tags/tag-relations.service.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspections.controller.ts",
@@ -753,7 +757,7 @@
       "server/src/modules/organization/inputs.ts",
       "server/src/modules/tags/tags.service.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/inspections/inspections.service.ts",
@@ -770,7 +774,7 @@
       "server/src/modules/inspections/inspection-reader.ts",
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/src/modules/members/member-directory.ts",
@@ -822,7 +826,7 @@
       "server/src/modules/permissions/store-access.service.ts",
       "server/src/modules/transfers/work-store-lock.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memo-inputs.ts",
@@ -830,7 +834,7 @@
     "imports": [
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memo-people.ts",
@@ -840,7 +844,7 @@
       "server/src/modules/transfers/transfer-inputs.ts",
       "server/src/modules/transfers/transfer-people.service.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memo-reader.ts",
@@ -858,7 +862,7 @@
       "server/src/modules/tags/tag-history.ts",
       "server/src/modules/tags/tag-relations.service.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memo-writer.ts",
@@ -871,7 +875,7 @@
       "server/src/modules/notifications/memo-alerts.ts",
       "server/src/modules/tags/tag-relations.service.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memos.controller.ts",
@@ -885,7 +889,7 @@
       "server/src/modules/memos/memos.service.ts",
       "server/src/modules/organization/inputs.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/memos/memos.service.ts",
@@ -903,7 +907,7 @@
       "server/src/modules/memos/memo-writer.ts",
       "server/src/modules/permissions/store-access.service.ts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/src/modules/notifications/daily.ts",
@@ -1891,7 +1895,7 @@
       "does not try a blocking update after a lock conflict",
       "serializes tag configuration writers while allowing concurrent category foreign keys"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/test/inspection-review.spec.ts",
@@ -1923,7 +1927,7 @@
       "confirmation uses a single snapshot of store roles maps a raw SQL concurrency failure 40001 to 409",
       "confirmation uses a single snapshot of store roles maps a raw SQL concurrency failure 55P03 to 409"
     ],
-    "restore": "M6-S04"
+    "restored": "M6-S04"
   },
   {
     "path": "server/test/memo-concurrent-replay.spec.ts",
@@ -1941,7 +1945,7 @@
       "concurrent memo conversion stops after the second serialization failure",
       "concurrent memo conversion keeps retries disabled by default and preserves relation conflicts"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/test/memo-review.spec.ts",
@@ -1959,7 +1963,7 @@
       "new card keyword lock order counts each keyword once per card and orders the whole batch before writing",
       "new card keyword lock order acquires the store lock before counting any words on manual and AI loss cards"
     ],
-    "restore": "M6-S03"
+    "restored": "M6-S03"
   },
   {
     "path": "server/test/organization-boundaries.spec.ts",
@@ -2038,7 +2042,7 @@
       "copies INSPECTION_CARD snapshots to actions and leaves nulls to the insert trigger",
       "retains existing inspection relations on edit without bypassing tag validation"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/test/report-lists.spec.ts",
@@ -2057,7 +2061,7 @@
       "resumes the tagged pinned group and resets the cursor before reading ordinary matches",
       "limits inspection hydration to the authorized page and shares receipt scope with the summary"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/test/report-outcomes.spec.ts",
@@ -2072,7 +2076,7 @@
       "checks permission, author and original payload before reporting a transfer",
       "only rejects an unavailable receiver on a new memo, never on an identical replay"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/test/report-partial.spec.ts",
@@ -2087,7 +2091,7 @@
       "rejects a partial edit if the original tag is now disabled",
       "checks memo conversion permissions and reviewer in one serializable transaction"
     ],
-    "restore": "M6-S05"
+    "restored": "M6-S05"
   },
   {
     "path": "server/test/request-id.spec.ts",
