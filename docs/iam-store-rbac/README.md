@@ -1,6 +1,8 @@
 # 智能填报 · 双端统一授权专项
 
-**2026-12-28 单条转派**　[R6 与 AC39–AC44](../store-rbac-requirements.md#单条转派执行人) · [目标矩阵](03-permission-matrix.md#单条转派目标矩阵) · [升级要求](02-database-design.md#单条转派目录升级) · [F5](06-business-flow-design.md#单条转派) · [S4](07-api-design.md#单条转派接口)。需求和接口说明已确认，权限目录升级、运行实现和业务验收待完成。
+**2026-12-29 M9**　[Store 回归记录](m9-regression.md) · [83 项授权核对](m9-operation-checks.md) · [跨仓联验记录](../../../integration/docs/iam-store-rbac/11-m9-verification.md)。正式环境和真机体验待验。
+
+**2026-12-28 单条转派**　[R6 与 AC39–AC44](../store-rbac-requirements.md#单条转派执行人) · [目标矩阵](03-permission-matrix.md#单条转派目标矩阵) · [升级要求](02-database-design.md#单条转派目录升级) · [F5](06-business-flow-design.md#单条转派) · [S4](07-api-design.md#单条转派接口)。目录版本 3 及单条转派已实现，隔离迁移和逐项自测见[开发进度](../../roadmap.md)。
 
 **2026-12-28 工单 26**　[微信订阅消息实现方案](../../../integration/docs/iam-store-rbac/08-wechat-subscription.md) · [C07](../../../integration/docs/iam-store-rbac/02-identity-contract.md) · [WX-03、WX-04](08-development-plan.md) · [WX-05 验收](../../../integration/docs/iam-store-rbac/05-integration-acceptance.md)。以下 M0 状态为历史基线，实际进度见[开发进度](../../roadmap.md)。
 

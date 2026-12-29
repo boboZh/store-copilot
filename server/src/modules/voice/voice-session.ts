@@ -1,6 +1,7 @@
 import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
+import { BusinessException } from '../../common/exceptions/business.exception';
 import { DashScopeStream, type AsrOptions } from './dashscope-stream';
 
 // 调试与正式路由共用 Fastify 的 upgrade 监听器，鉴权和热词配置各自独立。
@@ -15,6 +16,21 @@ interface SessionLimits {
   authorize?: () => Promise<void>;
   recordingMs?: number;
   onClose?: () => void;
+}
+
+const FIRST_BATCH_MS = 400;
+const BATCH_INTERVAL_MS = 1000;
+
+function authorizationFailure(error: unknown) {
+  if (error instanceof BusinessException && error.getStatus() === 503) {
+    const retry = (error.details as { retry_after?: unknown } | undefined)?.retry_after;
+    const when =
+      typeof retry === 'number' && Number.isSafeInteger(retry) && retry > 0
+        ? `${retry} 秒后`
+        : '稍后';
+    return `语音权限服务暂不可用，请保留文字，${when}重试`;
+  }
+  return '语音权限核验失败，请保留文字并重新进入';
 }
 
 export function serveVoice(client: WebSocket, options: AsrOptions, limits: SessionLimits) {
@@ -33,6 +49,18 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
   let ending = false;
   let draining = false;
   let timer: NodeJS.Timeout | undefined;
+  let nextBatchAt = 0;
+
+  // 首批尽早出字。持续录音每秒最多发起一次批次核验，给同服务的其他请求留出额度。
+  function scheduleBatch() {
+    if (closed || ending || draining || timer || !pending.length) return;
+    const delay = Math.max(FIRST_BATCH_MS, Math.ceil(nextBatchAt - performance.now()));
+    timer = setTimeout(() => {
+      timer = undefined;
+      void drain();
+    }, delay);
+  }
+
   async function drain() {
     if (closed || draining) return;
     draining = true;
@@ -41,6 +69,7 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
         const batch = pending;
         pending = [];
         if (batch.length) {
+          nextBatchAt = performance.now() + BATCH_INTERVAL_MS;
           await limits.authorize?.();
           if (closed || expired()) return;
           for (const frame of batch) {
@@ -48,16 +77,19 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
             stream.push(frame);
             bytes -= frame.length;
           }
+          // 核验中收到的帧另起一批。仅在收尾时立即核验剩余帧和 finish。
+          if (!ending) break;
         } else if (ending) {
           await limits.authorize?.();
           if (!closed && !expired()) stream.finish();
           return;
         }
       }
-    } catch {
-      fail('语音权限核验失败，请保留文字并重新进入');
+    } catch (error) {
+      fail(authorizationFailure(error));
     } finally {
       draining = false;
+      scheduleBatch();
     }
   }
 
@@ -102,11 +134,7 @@ export function serveVoice(client: WebSocket, options: AsrOptions, limits: Sessi
       if (!frame.length || frame.length % 2 || bytes > 256000)
         return fail('无效音频或等待核验超时');
       pending.push(frame);
-      if (!timer && !draining)
-        timer = setTimeout(() => {
-          timer = undefined;
-          void drain();
-        }, 400);
+      scheduleBatch();
       return;
     }
     try {

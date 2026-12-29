@@ -76,6 +76,17 @@ it.each(['40001', '40P01'])('recognizes raw SQL serialization conflicts %s', (co
   ).toBe(true);
 });
 
+function recipientGrant(membershipId: string, inApp: boolean) {
+  const codes = ['action.read', 'action.rectify.execute', 'sop.task.receive'];
+  if (inApp) codes.push('notification.read');
+  return {
+    membershipId,
+    profile: { accountId: a },
+    role: { rolePermissions: codes.map((permissionCode) => ({ permissionCode })) },
+    grantScopes: [{ kind: 'TENANT' }],
+  };
+}
+
 async function events(
   recipient: string,
   eligible: boolean,
@@ -87,16 +98,7 @@ async function events(
     notificationLog: { create },
     store: { findMany: async () => [{ region: { path: '/west/' } }] },
     memberGrant: {
-      findMany: async (q: { where: { role: { AND: unknown[] } } }) =>
-        eligible || !JSON.stringify(q.where.role.AND).includes('notification.read')
-          ? [
-              {
-                membershipId: recipient,
-                profile: { accountId: a },
-                grantScopes: [{ kind: 'TENANT' }],
-              },
-            ]
-          : [],
+      findMany: async () => [recipientGrant(recipient, eligible)],
     },
   } as unknown as Models;
   await requestContext.runForTenant(a, () =>
@@ -139,22 +141,11 @@ it('checks assignees once per store, duty and channel but dispatches per action'
   const stores = jest.fn(async (query: { where: { id: { in: string[] } } }) =>
     query.where.id.in.map((id) => ({ id, region: { path: `/${id}/` } })),
   );
-  const group = (...ids: string[]) =>
-    ids.map((membershipId) => ({
-      membershipId,
-      profile: { accountId: a },
-      grantScopes: [{ kind: 'TENANT' }],
-    }));
+  const group = (...ids: string[]) => ids.map((id) => recipientGrant(id, true));
   const grants = jest
     .fn()
     .mockResolvedValueOnce(group(a, 'other'))
-    .mockResolvedValueOnce([
-      {
-        membershipId: a,
-        profile: { accountId: a },
-        grantScopes: [{ kind: 'TENANT' }],
-      },
-    ])
+    .mockResolvedValueOnce(group(a))
     .mockResolvedValueOnce(group(a))
     .mockResolvedValueOnce([])
     .mockResolvedValueOnce(group(a))
@@ -202,13 +193,11 @@ it('checks assignees once per store, duty and channel but dispatches per action'
   ]);
   const rectify = ['action.read', 'action.rectify.execute'];
   const suggestion = ['action.read', 'sop.task.receive'];
-  expect(grants.mock.calls.map(([query]) => query.where.role.AND)).toEqual(
-    [rectify, suggestion, rectify]
-      .flatMap((ops) => [['notification.read', ...ops], ops])
-      .map((ops) =>
-        ops.map((permissionCode) => ({ rolePermissions: { some: { permissionCode } } })),
-      ),
-  );
+  expect(
+    grants.mock.calls.map(
+      ([query]) => query.select.role.select.rolePermissions.where.permissionCode.in,
+    ),
+  ).toEqual([rectify, suggestion, rectify].flatMap((ops) => [['notification.read', ...ops], ops]));
   const sent = create.mock.calls.map(([{ data }]) => [data.bizId, data.membershipId, data.channel]);
   expect(sent).toEqual([
     ['first', a, 'IN_APP'],

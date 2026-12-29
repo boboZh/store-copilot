@@ -1,5 +1,5 @@
 <template>
-  <view class="sheet">
+  <view class="sheet record-list">
     <inspection-progress />
     <view class="panel">
       <text class="heading">{{ user.currentStore?.storeName }}</text>
@@ -22,14 +22,30 @@
         ><text>{{ row.creator_name_snapshot }}</text
         ><text class="note">{{ beijing(row.created_at) }} ›</text></view
       >
-      <text v-if="row.cards[0]?.is_pinned" class="pill danger">置顶 · 食安红线客诉</text>
+      <status-badge
+        v-if="row.cards[0]?.is_pinned"
+        tone="danger"
+        icon="triangle-alert"
+        label="置顶 · 食安红线客诉"
+      />
       <text v-if="!row.cards.length" class="copy">{{ row.content_text }}</text>
       <view v-for="c in row.cards" :key="c.id">
         <text class="copy">{{ c.summary }}</text>
-        <text v-if="c.canAck" class="pill">交接给我 · 待已阅</text>
+        <status-badge
+          v-if="c.canAck"
+          tone="warning"
+          icon="clipboard-list"
+          label="交接给我 · 待已阅"
+        />
         <text v-else-if="c.handover_acked_at" class="note">已阅</text>
       </view>
-      <text class="note">{{ states[row.ai_status] }} · {{ row.cards.length }} 张卡片</text>
+      <view class="row"
+        ><status-badge
+          :label="states[row.ai_status]"
+          :tone="aiBadges[row.ai_status].tone"
+          :icon="aiBadges[row.ai_status].icon"
+        /><text class="note">{{ row.cards.length }} 张卡片</text></view
+      >
     </navigator>
     <text v-if="error" class="alert">{{ error }}</text>
     <text v-else-if="!rows.length && !busy" class="note">{{
@@ -46,7 +62,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '@/stores';
 import { report } from '@/api/report';
 import { useList } from '../report/use-list';
-import { detailUrl, beijing, states } from '../report/model';
+import { detailUrl, beijing, aiBadges, states } from '../report/model';
 const handover = ref(false);
 onLoad((q) => {
   handover.value = q?.handover === '1';

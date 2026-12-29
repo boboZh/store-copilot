@@ -94,7 +94,7 @@ export class ActionsService {
       if (!row) revisionConflict('待办已变化，请刷新');
       if (row.actionType !== 'ACTION_PLAN' || !open(row))
         throw new ConflictException('仅未结行动计划可追加进展');
-      const allowed = await capabilities(tx, row, await currentPermissions(tx), false, new Date());
+      const allowed = capabilities(row, await currentPermissions(tx), false, new Date());
       if (!allowed.includes('action.plan.progress')) denied('BUSINESS_CONDITION_DENIED');
       await tx.actionItemLog.create({
         data: { ...operator(name), actionItemId: id, logType: 'PROGRESS', contentText },

@@ -9,16 +9,34 @@
     >
       <view class="row">
         <text class="kind">{{ actionNames[entry.item.action_type] }}</text>
-        <text class="pill">{{ statusText(entry.item) }}</text>
+        <status-badge
+          :label="entry.badge.label"
+          :tone="entry.badge.tone"
+          :icon="entry.badge.icon"
+        />
       </view>
       <text class="title">{{ entry.item.title }}</text>
       <text class="note">{{ entry.store }} · {{ entry.item.assignee_name_snapshot }} 执行</text>
       <view class="choices">
-        <text v-if="entry.item.risk_level === 'FOOD_SAFETY_REDLINE'" class="pill danger"
-          >食安红线</text
-        >
-        <text v-if="entry.item.is_rejected" class="pill danger">已打回</text>
-        <text :class="entry.due.overdue ? 'late' : 'time'">{{ entry.due.text }}</text>
+        <status-badge
+          v-if="entry.item.risk_level === 'FOOD_SAFETY_REDLINE'"
+          tone="danger"
+          label="食安红线"
+          icon="triangle-alert"
+        />
+        <status-badge
+          v-if="entry.item.is_rejected"
+          tone="danger"
+          label="已打回"
+          icon="clipboard-x"
+        />
+        <status-badge
+          v-if="entry.due.overdue"
+          tone="danger"
+          icon="calendar-clock"
+          :label="entry.due.text"
+        />
+        <text v-else class="time">{{ entry.due.text }}</text>
       </view>
     </view>
     <text v-if="error" class="alert">{{ error }}</text>
@@ -39,7 +57,7 @@ import { computed } from 'vue';
 import { useUserStore } from '@/stores';
 import type { Action } from '@/api/report';
 import { actionNames } from '../report/model';
-import { due, statusText } from './presentation';
+import { due, taskBadge } from './presentation';
 const props = defineProps<{
   rows: Action[];
   busy: boolean;
@@ -58,6 +76,7 @@ const cards = computed(() =>
     item,
     store: user.stores.find((s) => s.storeId === item.store_id)?.storeName || '门店信息待刷新',
     due: due(item, props.now),
+    badge: taskBadge(item),
   })),
 );
 </script>
@@ -68,14 +87,14 @@ const cards = computed(() =>
   padding: 28rpx 32rpx;
   margin: 20rpx 0;
   border-radius: 32rpx;
+  border: 1rpx solid $sc-border-color;
   box-shadow: 0 6rpx 24rpx rgba(20, 46, 43, 0.04);
   overflow-wrap: anywhere;
 }
 .kind,
-.time,
-.late {
+.time {
   font-size: 26rpx;
-  color: #526b67;
+  color: $sc-text-secondary;
 }
 .kind {
   font-weight: 600;
@@ -85,11 +104,7 @@ const cards = computed(() =>
   display: block;
   margin-top: 12rpx;
   font-size: 34rpx;
-  font-weight: 650;
-  color: #142e2b;
-}
-.late {
   font-weight: 600;
-  color: #ad2c27;
+  color: #142e2b;
 }
 </style>

@@ -62,7 +62,7 @@ async function bootstrap(): Promise<void> {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('Store Copilot API')
       .setDescription('门店智能填报与督导协同系统核心服务端 API')
-      .setVersion('0.1.0')
+      .setVersion('0.2.0')
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);

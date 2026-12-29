@@ -283,7 +283,7 @@ async function submit() {
 </script>
 <style scoped>
 .departure {
-	color: #23453f;
+	color: var(--qc-ink);
 	overflow-wrap: anywhere;
 	padding: 0 2px 18px;
 	font-size: 14px;
@@ -299,14 +299,14 @@ h2 {
 }
 .tools {
 	margin: 4px 0 16px;
-	color: #536d65;
+	color: var(--qc-muted);
 }
 .tools .el-input {
 	max-width: 320px;
 }
 header {
 	padding: 18px 20px;
-	background: #f0f8f5;
+	background: var(--qc-subtle);
 	border-radius: 10px;
 	justify-content: space-between;
 }
@@ -319,18 +319,18 @@ h3 {
 	font-size: 16px;
 }
 p {
-	color: #536d65;
+	color: var(--qc-muted);
 	line-height: 1.6;
 	margin: 6px 0;
 }
 article {
-	border: 1px solid #dce8e4;
+	border: 1px solid var(--qc-line);
 	padding: 16px 18px 10px;
 	border-radius: 10px;
 	margin: 12px 0;
 }
 small {
-	color: #64766f;
+	color: var(--qc-muted);
 	margin-right: auto;
 	font-size: 13px;
 }
@@ -340,10 +340,10 @@ dl {
 	gap: 12px;
 	margin: 14px 0;
 	padding: 12px 0;
-	border-block: 1px solid #edf1ef;
+	border-block: 1px solid var(--qc-line);
 }
 dt {
-	color: #64766f;
+	color: var(--qc-muted);
 	font-size: 13px;
 }
 dd {
@@ -352,10 +352,10 @@ dd {
 	font-weight: 600;
 }
 .blockers {
-	color: #985010;
+	color: var(--qc-warning);
 }
 .el-table {
-	--el-table-header-bg-color: #f3f8f6;
-	--el-table-header-text-color: #3d5951;
+	--el-table-header-bg-color: var(--qc-subtle);
+	--el-table-header-text-color: var(--qc-muted);
 }
 </style>

@@ -1,4 +1,4 @@
-// Pending modules expose their permission boundary, never their legacy forms.
+// Menu visibility and direct navigation share the same entry requirements.
 export const managementEntries = [
 	{ path: '/org', title: '组织与门店', any: ['region.read', 'store.read', 'store.default.read'] },
 	{ path: '/member', title: '人员与角色', any: ['member.read', 'grant.read', 'departure.preview'] },

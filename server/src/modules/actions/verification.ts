@@ -1,7 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { ActionItem, ActionItemStatus } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
 import { Operation } from '../permissions/catalog';
+import { denied } from '../permissions/authorization-errors';
 import { open, reviewDue } from './action-access';
 
 export type Verification =
@@ -18,8 +19,7 @@ export function verificationOperation(
 ): { op: Operation; status: ActionItemStatus } {
   const submitting = input.type === 'SUBMIT_VERIFY' || input.type === 'SUBMIT_PREP';
   const id = requestContext.requireSubject().membershipId;
-  if ((submitting ? row.assigneeMembershipId : row.reviewerMembershipId) !== id)
-    throw new ForbiddenException('仅实际执行人可提交，实际复核人可办理复核或销项');
+  if ((submitting ? row.assigneeMembershipId : row.reviewerMembershipId) !== id) denied();
   if (!open(row)) throw new ConflictException('待办已闭环');
   const prep = row.actionType === 'NEW_STORE_PREP';
   const fix = row.actionType === 'COMPLIANCE_FIX';

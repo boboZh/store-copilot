@@ -172,8 +172,4 @@ image {
 .btn {
   flex: 1;
 }
-.btn.danger:not([disabled]) {
-  color: #ad2c27;
-  background: #ffebea;
-}
 </style>

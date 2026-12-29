@@ -4,10 +4,8 @@
     <view v-if="row" class="panel">
       <view class="row"
         ><text class="heading">{{ row.title }}</text
-        ><text class="pill">{{
-          row.status === 'IN_PROGRESS_OR_VERIFY' ? statusText(row) : labels[row.status]
-        }}</text></view
-      >
+        ><status-badge v-if="badge" :label="badge.label" :tone="badge.tone" :icon="badge.icon"
+      /></view>
       <text class="copy">{{ row.description }}</text>
       <text class="label">执行人 · {{ row.assignee_name_snapshot }}</text>
       <text class="note">复核人 · {{ row.reviewer_name_snapshot }}</text>
@@ -19,22 +17,18 @@
   </view>
 </template>
 <script setup lang="ts">
-import { statusText } from '../todo/presentation';
+import { computed } from 'vue';
+import { taskBadge } from '../todo/presentation';
 import { report } from '@/api/report';
 import { useRecord } from '../report/use-record';
 import { beijing } from '../report/model';
 import Photos from '../report/Photos.vue';
-const labels = {
-  TODO: '待执行',
-  IN_PROGRESS_OR_VERIFY: '处理中',
-  DONE: '已完成',
-  CLOSED: '已关闭',
-};
 const { row, error, reload } = useRecord(
   report.action,
   () => {},
   () => {},
 );
+const badge = computed(() => row.value && taskBadge(row.value));
 </script>
 <style lang="scss" scoped>
 @use '../report/report.scss';

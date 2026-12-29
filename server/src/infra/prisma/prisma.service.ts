@@ -161,9 +161,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       const { seedVersion } = await this.lockTenantAuthz('update');
       await this.#fixedSql.run(true, async () => {
         if (seedVersion === 0) {
-          await tx.$queryRaw`SELECT public.seed_builtin_v2(${tenantId})`;
-        } else if (seedVersion === 2) {
-          await tx.$queryRaw`SELECT public.verify_builtin_v2(${tenantId})`;
+          await tx.$queryRaw`SELECT public.seed_builtin_v3(${tenantId})`;
+        } else if (seedVersion === 3) {
+          await tx.$queryRaw`SELECT public.verify_builtin_v3(${tenantId})`;
         } else {
           throw new Error('不支持的租户初始化版本');
         }

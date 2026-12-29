@@ -1,13 +1,18 @@
 <template>
 	<main>
 		<section>
-			<img src="@/assets/images/logo.png" alt="" width="48" height="48" />
-			<h1>Store Copilot</h1>
-			<p>请使用个人账号，通过短信或密码登录。可在统一登录页找回密码，IAM 专用管理员账号无法登录业务系统。</p>
+			<img src="@/assets/images/qingchu-inspection.svg" alt="青楚巡店" width="126" height="34" />
+			<h1>登录管理后台</h1>
+			<p>
+				请使用短信验证码或密码登录。
+				<br />
+				忘记密码？可在统一登录页找回。
+			</p>
 			<el-alert v-if="message" type="error" :title="message" :closable="false" />
 			<button type="button" :disabled="remaining > 0" @click="login">
 				{{ remaining > 0 ? remaining + ' 秒后可重新登录' : '使用个人账号登录' }}
 			</button>
+			<p class="notice">IAM 专用管理员账号无法登录业务系统。</p>
 		</section>
 	</main>
 </template>
@@ -71,41 +76,72 @@ main {
 	height: 100%;
 	display: grid;
 	place-items: center;
-	background: linear-gradient(145deg, #e8efff, #f8f9fc);
+	overflow: auto;
+	padding: 20px 16px;
+	background: #f2f6f5;
+	color: #142e2b;
 }
 section {
-	width: min(380px, 92vw);
-	padding: 42px 36px;
+	width: min(100%, 420px);
+	padding: clamp(24px, 6vw, 40px);
 	background: white;
+	border: 1px solid #d6e2df;
 	border-radius: 16px;
-	text-align: center;
-	box-shadow: 0 12px 40px #28478b14;
+	box-shadow: 0 8px 24px #103d370a;
+}
+img {
+	display: block;
+	object-fit: contain;
 }
 h1 {
-	font-size: 26px;
-	margin: 16px 0 8px;
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.4;
+	margin: 32px 0 8px;
 }
 p {
-	color: #626b82;
-	margin-bottom: 28px;
+	color: #526b67;
+	line-height: 1.7;
+	margin: 0;
+	text-wrap: balance;
+}
+.notice {
+	margin-top: 16px;
+	font-size: 13px;
+	text-align: center;
+}
+.el-alert {
+	margin-top: 16px;
+	--el-alert-bg-color: #ffecee;
+	--el-color-error: #b12c36;
 }
 button {
-	width: 100%;
-	border: 0;
-	font: inherit;
-	cursor: pointer;
 	display: block;
-	padding: 14px;
-	background: #4269df;
+	width: 100%;
+	min-height: 48px;
+	margin-top: 24px;
+	border: 0;
+	border-radius: 10px;
+	font: inherit;
+	font-size: 16px;
+	font-weight: 600;
+	cursor: pointer;
+	background: #006e61;
 	color: white;
-	border-radius: 7px;
-	margin-top: 16px;
+}
+button:enabled:hover {
+	background: #00594f;
+}
+button:enabled:active {
+	background: #064a43;
+}
+button:focus-visible {
+	outline: 3px solid #00796c;
+	outline-offset: 3px;
 }
 button:disabled {
 	cursor: not-allowed;
-	opacity: 0.65;
-}
-button:enabled:hover {
-	background: #3156ca;
+	background: #e5ebe9;
+	color: #5c6d68;
 }
 </style>

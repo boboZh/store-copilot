@@ -59,7 +59,7 @@ async function authority(tx: Models, job: Round) {
         removedAt: null,
         accessStatus: { not: 'DISABLED' },
       },
-      tenant: { seedVersion: 2 },
+      tenant: { seedVersion: 3 },
       role: { status: 'ACTIVE', deletedAt: null, kind: { not: 'ADMIN' } },
     },
     include: {

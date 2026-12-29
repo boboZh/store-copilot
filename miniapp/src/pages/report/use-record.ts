@@ -6,15 +6,21 @@ import { validId } from '@/api/auth';
 import { RequestError } from '@/types/api';
 import { message, denied } from './model';
 
+export type UnloadedResult = 'committed' | 'uncertain' | 'interrupted' | 'forbidden';
+
 export function useRecord<T extends { id: string }>(
   read: (id: string) => Promise<T>,
   receive: (record: T) => void | Promise<void>,
   leave: () => void,
-  draft?: { active: () => boolean; revoke: (id: string) => void },
+  draft?: {
+    active: () => boolean;
+    revoke: (id: string, contextChanged: boolean) => void;
+    forbidden?: () => void;
+  },
 ) {
   const user = useUserStore();
   // 暂停只允许更新本地视图代次，不能换用另一份会话、授权或门店。
-  const context = computed(() => {
+  function contextKey() {
     const p = user.profile;
     return JSON.stringify([
       user.draftScope,
@@ -31,13 +37,16 @@ export function useRecord<T extends { id: string }>(
       p?.permissions?.slice().sort(),
       p?.stores?.map((s) => s.storeId).sort(),
     ]);
-  });
+  }
+  const context = computed(contextKey);
   let original = context.value;
+  let pendingExit: { exit: () => void; onUnloaded?: (result: UnloadedResult) => void } | undefined;
   let pending: { tenant: string; scope: string; context?: string } | undefined;
   let epoch = user.viewEpoch,
     invalid = false,
     operation = 0,
-    cardPending = false;
+    unloaded = false;
+  let cardPending: { onUncertain?: () => void } | undefined;
   const row = shallowRef<T>(),
     writing = ref(false),
     reading = ref(false),
@@ -89,18 +98,24 @@ export function useRecord<T extends { id: string }>(
     return receive(data);
   }
   function revoke() {
+    pendingExit = undefined;
     generation++;
     operation++;
-    cardPending = false;
+    cardPending = undefined;
     writing.value = false;
     suspended.value = false;
     reading.value = false;
     review.value = '';
     stale.value = false;
     leave();
-    draft?.revoke(id);
+    draft?.revoke(id, invalid);
     row.value = undefined;
     error.value = '记录不可用或权限已变更，请重新进入';
+  }
+  function rejectAccess(e: unknown) {
+    const shouldExit = current() && e instanceof RequestError && e.statusCode === 403;
+    revoke();
+    if (shouldExit) draft?.forbidden?.();
   }
   async function run(task: (valid: () => boolean) => Promise<void>) {
     if (!current() || busy.value || stale.value || review.value) return;
@@ -112,7 +127,7 @@ export function useRecord<T extends { id: string }>(
       await task(valid);
     } catch (e) {
       if (!valid()) return;
-      if (denied(e)) revoke();
+      if (denied(e)) rejectAccess(e);
       error.value = message(e);
     } finally {
       if (request === operation) writing.value = false;
@@ -148,35 +163,73 @@ export function useRecord<T extends { id: string }>(
     });
   }
   // 卡片写入结果不明时，先回读并核对，避免重复新增或按旧卡片派单。
-  function writeCard(write: () => Promise<unknown>, saved: () => void) {
+  function writeCard<Result>(
+    write: () => Promise<Result>,
+    saved: () => void,
+    outcome?: {
+      shouldExit: (result: Result) => boolean;
+      exit: () => void;
+      onUncertain: () => void;
+      onUnloaded?: (result: UnloadedResult) => void;
+    },
+  ) {
     return run(async (valid) => {
-      cardPending = true;
+      cardPending = { onUncertain: outcome?.onUncertain };
+      function canUseResult() {
+        if (!unloaded || !outcome?.onUnloaded) return valid();
+        // 卸载后计算属性可能已停止追踪。直接比对当前身份，暂停作废的结果只能提示核对。
+        if (!sameContext() || contextKey() !== original) return false;
+        if (user.paused || epoch !== user.viewEpoch) {
+          outcome.onUnloaded('interrupted');
+          return false;
+        }
+        return valid();
+      }
+      let result: Result;
       try {
-        const result = await write();
-        if (!valid()) return;
-        cardPending = false;
-        if (
-          result &&
-          typeof result === 'object' &&
-          'receipt_only' in result &&
-          result.receipt_only
-        ) {
-          if (current()) {
-            saved();
-            leave();
-            row.value = undefined;
-            error.value = '已提交';
-          }
+        result = await write();
+      } catch (e) {
+        if (!canUseResult()) return;
+        cardPending = undefined;
+        if (unloaded && outcome?.onUnloaded && e instanceof RequestError && e.statusCode === 403) {
+          outcome.onUnloaded('forbidden');
           return;
         }
-      } catch (e) {
-        if (!valid()) return;
-        cardPending = false;
         if (e instanceof RequestError && [400, 401, 403, 404, 409, 422, 429].includes(e.statusCode))
           throw e;
         if (!row.value) return;
+        if (unloaded && outcome?.onUnloaded) {
+          outcome.onUnloaded('uncertain');
+          return;
+        }
+        outcome?.onUncertain();
         review.value = 'refresh';
         if (current()) await reload();
+        return;
+      }
+      if (!canUseResult()) return;
+      cardPending = undefined;
+      if (unloaded && outcome?.onUnloaded) {
+        outcome.onUnloaded('committed');
+        return;
+      }
+      if (outcome?.shouldExit(result)) {
+        // A committed write may have removed the viewer's last duty.
+        // Clear the old actions even if the page is currently in the background.
+        leave();
+        row.value = undefined;
+        error.value = '已提交';
+        if (current()) outcome.exit();
+        else pendingExit = outcome;
+        return;
+      }
+      if (result && typeof result === 'object' && 'receipt_only' in result && result.receipt_only) {
+        if (current()) {
+          saved();
+          leave();
+          row.value = undefined;
+          error.value = '已提交';
+        }
         return;
       }
       saved();
@@ -186,6 +239,14 @@ export function useRecord<T extends { id: string }>(
   function finishReview() {
     if (!current() || busy.value || review.value !== 'check') return false;
     review.value = '';
+    return true;
+  }
+  function finishPendingExit() {
+    if (!pendingExit || !current()) return false;
+    const { exit } = pendingExit;
+    pendingExit = undefined;
+    error.value = '已提交';
+    exit();
     return true;
   }
   async function reload() {
@@ -211,6 +272,11 @@ export function useRecord<T extends { id: string }>(
           pending = undefined;
         }
         epoch = user.viewEpoch;
+        // 已确认提交，只需重验原身份。转出后可能已经没有详情读权。
+        if (pendingExit) {
+          suspended.value = false;
+          if (finishPendingExit()) return;
+        }
       }
       const data = await read(id);
       if (request !== generation || !visible || !sameContext() || user.paused) return;
@@ -221,7 +287,7 @@ export function useRecord<T extends { id: string }>(
       if (request === generation && current() && review.value) review.value = 'check';
     } catch (e) {
       if (request === generation && visible && canReload()) {
-        if (denied(e)) revoke();
+        if (denied(e)) rejectAccess(e);
         else if (suspended.value || (row.value && (review.value || draft?.active()))) {
           // 回到前台读取失败时保留表单实例。回读成功前，旧卡片只能查看。
           stale.value = true;
@@ -249,11 +315,18 @@ export function useRecord<T extends { id: string }>(
   }
   onShow(() => {
     visible = true;
+    if (finishPendingExit()) return;
     if (!busy.value || interruptedRead || review.value === 'refresh') void reload();
     interruptedRead = false;
   });
   onHide(close);
-  onUnload(close);
+  onUnload(() => {
+    unloaded = true;
+    close();
+    if (sameContext() && !user.paused && epoch === user.viewEpoch)
+      pendingExit?.onUnloaded?.('committed');
+    pendingExit = undefined;
+  });
   watch(
     () => [
       context.value,
@@ -273,12 +346,14 @@ export function useRecord<T extends { id: string }>(
         revoke();
         error.value = '登录或权限已变更，请重新进入';
       } else if (user.paused && (!pending || !suspended.value)) {
+        // 断网通知可能先于请求失败到达，作废在途回调之前先记下待核对状态。
+        cardPending?.onUncertain?.();
         generation++;
         operation++;
         suspended.value = true;
         stale.value = true;
         if (review.value || cardPending) review.value = 'refresh';
-        cardPending = false;
+        cardPending = undefined;
         reading.value = writing.value = false;
         leave();
         if (!draft) row.value = undefined;
@@ -298,6 +373,7 @@ export function useRecord<T extends { id: string }>(
     reload,
     accept,
     current,
+    showing: (recordId: string) => id === recordId && current(),
     revoke,
     retryAnalysis,
     writeCard,

@@ -3,12 +3,25 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app';
 import type { Action } from '@/api/report';
 import { beijing } from '../report/model';
 
-export function statusText(row: Action) {
+const badges = {
+  TODO: { label: '待处理', tone: 'neutral', icon: 'clipboard-list' },
+  DONE: { label: '已完成', tone: 'success', icon: 'circle-check' },
+  CLOSED: { label: '已关闭', tone: 'neutral', icon: 'x' },
+} as const;
+
+export function taskBadge(row: Action) {
   if (row.status === 'IN_PROGRESS_OR_VERIFY') {
-    if (row.action_type === 'NEW_STORE_PREP') return '待复核';
-    return row.action_type === 'COMPLIANCE_FIX' ? '待验收' : '处理中';
+    if (row.action_type === 'NEW_STORE_PREP')
+      return { label: '待复核', tone: 'warning', icon: 'clipboard-check' } as const;
+    if (row.action_type === 'COMPLIANCE_FIX')
+      return { label: '待验收', tone: 'warning', icon: 'clipboard-check' } as const;
+    return { label: '处理中', tone: 'info', icon: 'info' } as const;
   }
-  return { TODO: '待处理', DONE: '已完成', CLOSED: '已关闭' }[row.status];
+  return badges[row.status];
+}
+
+export function statusText(row: Action) {
+  return taskBadge(row).label;
 }
 
 function shanghaiDay(time: number) {

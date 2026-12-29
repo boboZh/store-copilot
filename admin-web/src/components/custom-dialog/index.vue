@@ -63,50 +63,18 @@ function cancel() {
 }
 </script>
 
-<style lang="scss">
-.custom-dialog {
-	--el-dialog-margin-top: 120px;
-	.el-dialog__header {
-		padding: 0 16px 0 24px;
-		height: 56px;
-		line-height: 56px;
-		.el-dialog__title {
-			font-size: 20px;
-			color: #282c42;
-			font-weight: 600;
-		}
-		.el-dialog__headerbtn {
-			top: 0;
-			.el-dialog__close {
-				color: #acc2fd;
-			}
-		}
-	}
-	.el-dialog__body {
-		margin-right: 3px;
-		padding: 0px 32px;
-		overflow: auto;
-		max-height: calc(100vh - 300px);
-	}
-	.el-dialog__footer {
-		height: 70px;
-		padding: 20px 12px 20px 0px;
-		.dialog-footer {
-			display: flex;
-			align-items: center;
-			.footer-left {
-				flex: 1;
-				text-align: left;
-			}
-		}
-
-		.el-button {
-			height: 30px;
-			padding: 7px 12px;
-		}
-		.el-button + .el-button {
-			margin-left: 8px;
-		}
-	}
+<style scoped>
+.dialog-footer {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.footer-left {
+	flex: 1;
+	text-align: left;
+}
+.el-button + .el-button {
+	margin: 0;
 }
 </style>

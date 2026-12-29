@@ -119,7 +119,7 @@ const ready = computed(
     !props.disabled &&
     (!required.value || !!reason.value.trim()) &&
     (transferring.value
-      ? !!options.value && !!target.value
+      ? mayTransfer.value && !!options.value && !!target.value
       : mode.value === 'defer' &&
         mayDefer.value &&
         later.value &&
@@ -129,11 +129,7 @@ function label(person: Person) {
   return person.name + (person.membership_id === user.profile?.membershipId ? '（本人）' : '');
 }
 const names = computed(() => options.value?.assignees.map(label) ?? []);
-const mayTransfer = computed(() =>
-  props.item.allowed_operations.some(
-    (op) => op === 'action.transfer' || op === 'action.received.transfer',
-  ),
-);
+const mayTransfer = computed(() => props.item.allowed_operations.includes('action.transfer'));
 const loading = ref(false);
 let request = 0;
 watch(
@@ -177,11 +173,13 @@ async function open(kind: 'defer' | 'transfer') {
       }
       options.value = preview;
     } catch (e) {
-      if (request === current)
-        warning.value =
-          e instanceof RequestError && e.statusCode === 403
-            ? '转派权限已变化，请刷新待办'
-            : '暂时无法核对转派人选，请重试';
+      if (request !== current) return;
+      if (e instanceof RequestError && [403, 409].includes(e.statusCode)) {
+        emit('refresh');
+        uni.showToast({ title: '待办或权限已变化，请重新核对', icon: 'none' });
+      } else {
+        warning.value = '暂时无法核对转派人选，请重试';
+      }
       return;
     } finally {
       if (request === current) loading.value = false;

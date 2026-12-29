@@ -159,7 +159,7 @@ it('enforces scope shape and NULLS NOT DISTINCT, retaining separate USE and ASSI
 
 it('prevents direct seed writes, including changing the kind of a custom role', async () => {
   await expect(
-    raw.tenantAuthz.update({ where: { tenantId }, data: { seedVersion: 2 } }),
+    raw.tenantAuthz.update({ where: { tenantId }, data: { seedVersion: 3 } }),
   ).rejects.toThrow('Protected tenant control');
   await expect(
     raw.roleDefinition.updateMany({
@@ -324,7 +324,7 @@ describe('fixed v2 tenant initialization', () => {
       await second.onModuleDestroy();
     }
     await requestContext.runForTenant(t, async () => {
-      expect(await db.tenantAuthz.findFirstOrThrow()).toMatchObject({ seedVersion: 2 });
+      expect(await db.tenantAuthz.findFirstOrThrow()).toMatchObject({ seedVersion: 3 });
       const roles = await db.roleDefinition.findMany({ include: { rolePermissions: true } });
       expect(roles).toHaveLength(6);
       for (const [code, name] of Object.entries(builtins)) {
@@ -347,7 +347,7 @@ describe('fixed v2 tenant initialization', () => {
       await expect(db.tenantAuthz.updateMany({ data: { seedVersion: 1 } })).rejects.toThrow(
         'Protected tenant control',
       );
-      expect(permissions).toHaveLength(84);
+      expect(permissions).toHaveLength(83);
       for (const op of catalog) {
         expect(permissions.find((p) => p.code === op.code)).toMatchObject({
           name: op.name,
@@ -395,7 +395,7 @@ describe('fixed v2 tenant initialization', () => {
       await expect(db.tenantAuthz.updateMany({ data: { seedVersion: 0 } })).rejects.toThrow(
         'Protected tenant control',
       );
-      await expect(raw.$queryRaw`SELECT public.seed_builtin_v2(${t})`).rejects.toThrow(
+      await expect(raw.$queryRaw`SELECT public.seed_builtin_v3(${t})`).rejects.toThrow(
         'already initialized',
       );
       const tag = await db.tagItem.findFirstOrThrow({ where: { isDefaultOther: false } });

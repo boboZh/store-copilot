@@ -253,12 +253,17 @@ export function useVoiceInput(options: VoiceInputOptions) {
       task.onOpen?.(() => {
         if (session !== generation) task.close({});
       });
-      task.onError(() => {
-        if (session === generation) end('语音连接异常，请检查网络');
-      });
-      task.onClose(() => {
-        if (session === generation) end('连接提前关闭，请核对已转写文字');
-      });
+      // 微信可能只通知连接失败，不提供握手的 HTTP 状态码。
+      function disconnected(): void {
+        if (session !== generation) return;
+        end(
+          phase.value === 'connecting'
+            ? '暂时无法连接语音服务，请稍后重试或手动输入文字'
+            : '语音连接中断，请核对已转写文字并补录',
+        );
+      }
+      task.onError(disconnected);
+      task.onClose(disconnected);
       task.onMessage(({ data }) => {
         if (session !== generation) return;
         try {

@@ -481,7 +481,7 @@ async function nextPlan(fixture, selected = []) {
     reviewer_membership_id: 'reviewer',
   };
   modules['@/api/actions'] = {};
-  modules['./responsibility'] = {};
+  modules['./responsibility'] = { isTransferring: () => false };
   modules['./verification'] = {};
   modules['./presentation'] = { useClock: () => ({ value: Date.now() }), reviewDue: () => false };
   modules['./read'] = { readAction: async () => ({ ...item }) };

@@ -128,13 +128,13 @@ async function save() {
 <style scoped>
 .category {
 	padding: 12px 14px;
-	background: #f2f6ff;
+	background: var(--qc-selected);
 	border-radius: 6px;
-	color: #355fbe;
+	color: var(--qc-action);
 	margin: 0 0 16px;
 }
 p {
 	line-height: 1.6;
-	color: #66718e;
+	color: var(--qc-muted);
 }
 </style>

@@ -1,8 +1,8 @@
 <template>
 	<div class="keywords" v-loading="loading">
-		<el-table :data="rows" height="100%" empty-text="本类暂无待转正的自由词">
+		<el-table :data="rows" max-height="max(300px, calc(100vh - 450px))" empty-text="本类暂无待转正的自由词">
 			<el-table-column label="自由词" prop="keyword" min-width="210" />
-			<el-table-column label="出现频次" prop="hit_count" width="156" />
+			<el-table-column label="出现频次" align="right" prop="hit_count" width="156" />
 			<el-table-column v-if="!categoryId" label="类目编号" prop="category_id" min-width="250" />
 			<el-table-column v-if="access.promote" label="操作" width="126">
 				<template #default="{ row }">
@@ -48,16 +48,16 @@ onMounted(load)
 <style scoped>
 .keywords {
 	display: grid;
-	height: 100%;
-	grid-template-rows: minmax(0, 1fr) 48px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
 }
 footer {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	color: #69748c;
+	color: var(--qc-muted);
 }
 [role='alert'] {
-	color: #b42318;
+	color: var(--qc-danger);
 }
 </style>

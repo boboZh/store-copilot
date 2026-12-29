@@ -1,40 +1,60 @@
 @use './reset.css';
+@use './tokens.css';
 @use './element.scss';
 
-* {
-	box-sizing: border-box;
-	@include base-scrollbar;
-}
+*,
 ::after,
 ::before {
 	box-sizing: border-box;
 }
-
-a {
-	color: #567ced;
-	text-decoration: none;
-	cursor: pointer;
+* {
+	@include base-scrollbar;
 }
-
-img {
-	object-fit: cover;
-}
-
 body {
-	height: 100vh;
 	margin: 0;
 	overflow: hidden;
-	font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
-	font-size: 14px;
-	-webkit-font-feature-settings: 'tnum';
-	font-feature-settings: 'tnum';
-	font-variant: tabular-nums;
-	color: #3f435e;
-	background-color: #f4f5fb;
-	position: relative;
-
-	#app {
-		width: 100%;
-		height: 100%;
+	font: var(--qc-type-body);
+	font-variant-numeric: tabular-nums;
+	color: var(--qc-ink);
+	background: var(--qc-canvas);
+}
+#app {
+	height: 100%;
+}
+strong,
+b {
+	font-weight: 600;
+}
+a {
+	color: var(--qc-action);
+	text-decoration: none;
+	cursor: pointer;
+	&:hover {
+		color: var(--qc-hover);
+		text-decoration: underline;
 	}
+	&:active {
+		color: var(--qc-pressed);
+	}
+}
+:focus-visible:not(input, textarea) {
+	outline: 3px solid var(--qc-focus);
+	outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+.qc-panel {
+	min-width: 0;
+	padding: clamp(14px, 1.6vw, 20px);
+	background: var(--qc-surface);
+	border: 1px solid var(--qc-line);
+	border-radius: var(--qc-radius-panel);
 }

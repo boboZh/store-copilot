@@ -167,7 +167,9 @@ async function run(action: () => Promise<LoginStep>, tenant?: Tenant) {
       }
       if (switching.value) throw new Error('请从列表选择目标企业');
       if (binding.value) step.value = undefined;
-      await user.signIn(next, tenant, test, current);
+      const testTenants =
+        test && step.value?.status === 'TENANT_SELECTION_REQUIRED' ? step.value.tenants : undefined;
+      await user.signIn(next, tenant, test, current, testTenants);
     }
     if (active) uni.reLaunch({ url: '/pages/home/index' });
   } catch (error) {

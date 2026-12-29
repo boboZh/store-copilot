@@ -41,11 +41,11 @@ function direct(grant: Grant) {
 <style scoped>
 p {
 	margin: 14px 0;
-	color: #52665f;
+	color: var(--qc-muted);
 }
 a {
 	display: inline-block;
 	margin-top: 18px;
-	color: #08675a;
+	color: var(--qc-action);
 }
 </style>

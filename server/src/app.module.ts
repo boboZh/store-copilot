@@ -1,6 +1,6 @@
 import { DispatchPublisher } from './modules/notifications/notification-queue';
 import { SubscriptionsController } from './modules/notifications/subscriptions.controller';
-import {NotificationsController} from './modules/notifications/notifications.controller';
+import { NotificationsController } from './modules/notifications/notifications.controller';
 import { VoiceAccess } from './modules/voice/voice-gateway';
 import { FilesController } from './modules/files/files.controller';
 import { FilesService } from './modules/files/files.service';
@@ -82,7 +82,6 @@ import { AuthorizationService } from './modules/permissions/store-access.service
 import { OperationGuard } from './modules/permissions/operation.guard';
 import { ProtectedTransactions } from './modules/organization/write-transaction';
 
-// M3-S01: register business routes only as their dependency closure is restored.
 @Module({
   imports: [
     AiModule,

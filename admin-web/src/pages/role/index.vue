@@ -5,7 +5,7 @@
 			<el-button type="primary" v-if="has('role.create') && !error" @click="open()">新建角色</el-button>
 		</template>
 		<template #pageContainer>
-			<main>
+			<main class="qc-panel">
 				<el-alert v-if="error || failure" :title="error || failure" type="error" :closable="false" />
 				<el-table :data="data.roles" empty-text="暂无可见角色">
 					<el-table-column label="角色名称" min-width="170">
@@ -24,9 +24,7 @@
 					</el-table-column>
 					<el-table-column label="状态" width="100">
 						<template #default="{ row }">
-							<el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-								{{ row.status === 'ACTIVE' ? '启用' : '停用' }}
-							</el-tag>
+							<ActivationTag :active="row.status === 'ACTIVE'" />
 						</template>
 					</el-table-column>
 					<el-table-column label="操作" min-width="330">
@@ -160,6 +158,7 @@
 </template>
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import ActivationTag from '@/components/ActivationTag.vue'
 import GcPage from '@/components/custom-page/index.vue'
 import userModule from '@/store/user.module'
 import { identity } from '@/utils/identity'

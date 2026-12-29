@@ -4,7 +4,7 @@
     :aria-label="unread === undefined ? '查看消息' : '查看消息，未读 ' + unread + ' 条'"
     @tap="openInbox"
   >
-    <view class="icon"><view class="rim" /></view>
+    <image aria-hidden="true" class="icon" src="/static/icons/bell.png" />
     <text v-if="unread" class="number">{{ unread }}</text>
   </view>
 </template>
@@ -52,39 +52,8 @@ watch(
   box-shadow: 0 4rpx 18rpx #1060520c;
 }
 .icon {
-  position: relative;
-  width: 30rpx;
-  height: 30rpx;
-  border: 4rpx solid currentColor;
-  border-bottom: none;
-  border-radius: 24rpx 24rpx 0 0;
-  margin: 0 28rpx 6rpx;
-  box-sizing: border-box;
-}
-.icon::before,
-.icon::after,
-.rim {
-  content: '';
-  position: absolute;
-  background: currentColor;
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: 8rpx;
-}
-.icon::before {
-  top: -9rpx;
-  width: 6rpx;
-  height: 7rpx;
-}
-.rim {
-  bottom: 0;
-  width: 40rpx;
-  height: 4rpx;
-}
-.icon::after {
-  bottom: -8rpx;
-  width: 12rpx;
-  height: 5rpx;
+  width: 44rpx;
+  height: 44rpx;
 }
 .number {
   font-size: 22rpx;
@@ -92,7 +61,7 @@ watch(
   min-width: 32rpx;
   box-sizing: border-box;
   text-align: center;
-  background: #cd3931;
+  background: $sc-danger;
   color: white;
   border-radius: 36rpx;
   border: 3rpx solid white;

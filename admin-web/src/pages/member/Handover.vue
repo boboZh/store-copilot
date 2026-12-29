@@ -51,7 +51,7 @@
 				:key="d.kind"
 				:label="d.name"
 				:prop="d.field"
-				align="center"
+				align="right"
 				width="105"
 			/>
 			<el-table-column label="操作" width="115" fixed="right">
@@ -246,7 +246,7 @@ async function submit() {
 .identity {
 	overflow-wrap: anywhere;
 	line-height: 1.6;
-	background: #f3f8f6;
+	background: var(--qc-subtle);
 	padding: 14px 16px;
 	margin-bottom: 20px;
 	border-radius: 8px;
@@ -262,6 +262,6 @@ async function submit() {
 }
 p {
 	line-height: 1.8;
-	color: #56637c;
+	color: var(--qc-muted);
 }
 </style>

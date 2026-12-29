@@ -1,6 +1,6 @@
 # 操作权限与预置角色矩阵
 
-2026-12-28 已确认单条转派调整，运行目录待升级。这里是 Store 目录和种子**唯一取值表**。依据 [最新裁决](../open-questions.md)、[R1–R10](../store-rbac-requirements.md)、[工作项](../product-admin-changes.md)、[历史契约](../contracts/README.md) 和当前文件。读取 [业务规则](06-business-flow-design.md) 时仍须执行本表的操作与范围约束。
+2026-12-28 已确认单条转派调整，运行目录为版本 3。这里是 Store 目录和种子**唯一取值表**。依据 [最新裁决](../open-questions.md)、[R1–R10](../store-rbac-requirements.md)、[工作项](../product-admin-changes.md)、[历史契约](../contracts/README.md) 和当前文件。读取 [业务规则](06-business-flow-design.md) 时仍须执行本表的操作与范围约束。
 
 ## 如何读表
 
@@ -13,19 +13,15 @@
 
 ## 单条转派目标矩阵
 
-按 [R6](../store-rbac-requirements.md#单条转派执行人) 替换下方版本 2 的两条转派记录，其他权限行不变。目标目录共 **83 项、163 条内置关联**。按表头顺序仍为 38、17、17、24、41、26 项。转派只配置下列一项。
-
-| 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 同一生效角色有 action.read，当前执行人或复核人，仅 TODO。提报 SOP 另须 sop.read 和全部来源店 | — | — | — | — | ✓ | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | R6、F5、S4 |
+按 [R6](../store-rbac-requirements.md#单条转派执行人) 更新 [版本 2](../../server/prisma/migrations/202612280002_catalog_v2/migration.sql) 的两条转派记录，其他权限行不变。版本 3 共 **83 项、163 条内置关联**，按表头顺序仍为 38、17、17、24、41、26 项。转派只配置 [action.transfer](#转派与延期)，仅督导和执行总监预置。
 
 - 删除 `action.received.transfer`，不再检查同单同店 REVIEWER 交接凭证。自定义角色和委派范围中的旧码不自动换授。已有 `action.transfer` 按新规执行。[升级要求](02-database-design.md#单条转派目录升级)保留历史日志。
 - 转派权不赋予接单、复核、延期或池读权。预置执行总监没有执行资格和 `sop.read`，不能仅凭转派权接单或转派提报建议。店长可通过自定义角色获得权限。候选按 [F1、F5](06-business-flow-design.md) 复验，排除当前执行人，合格复核人可自留，执行人也可主动转给合格复核人。
-- 以下种子表仍供[版本 2 生成器](../../server/prisma/generate-catalog.mjs)复现现有基线。实施时须同步升级生成器与目录，不能用旧版两行判断目标权限。
+- [生成器](../../server/prisma/generate-catalog.mjs)读取以下版本 3 种子表。版本 2 迁移保持不变。
 
 ## 种子表
 
-版本 2（WX-03）生成基线共 84 项，按表头角色顺序分别配置 38、17、17、24、41、26 项，共 163 条内置关联。下方原版三项微信接收资格仅供升级核对，随目录迁移移出种子来源。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
+版本 3 目录共 83 项，按表头角色顺序分别配置 38、17、17、24、41、26 项，共 163 条内置关联。下方原版三项微信接收资格仅供升级核对，随目录迁移移出种子来源。按权限码去重，不把审批意见选项、接口数量或流程条件计入权限数。
 
 ### 组织与区域
 
@@ -166,12 +162,9 @@
 
 ### 转派与延期
 
-> 下面两条转派记录仅供版本 2 生成与迁移核对，已由[单条转派目标矩阵](#单条转派目标矩阵)替代。延期行继续有效。
-
 | 权限编码 | 权限名称 | 所属模块 | 适用端 | 数据范围要求 | 业务前置条件 | 产品管理员 | 兼职店员 | 店员 | 店长 | 督导 | 执行总监 | 对应接口 | 现有依据 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 仅版本 2 历史条件，当前复核人且未闭环。新规则见上方目标矩阵 | — | — | — | — | ✓ | — | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
-| `action.received.transfer` | 接任后转派执行职责 | 转派与延期 | 小程序 | S/M | 仅版本 2 历史条件，须本单复核接任凭证。升级时删除此项 | — | — | — | — | — | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | actions/responsibility、C0.1.16 |
+| `action.transfer` | 转派执行职责 | 转派与延期 | 小程序 | S/M | 同一生效角色有 action.read，当前执行人或复核人，仅 TODO。提报 SOP 另须 sop.read 和全部来源店 | — | — | — | — | ✓ | ✓ | `GET /actions/{id}/transfer-options、POST /actions/{id}/transfer` | R6、F5、S4 |
 | `action.defer` | 延期 | 转派与延期 | 小程序 | S | 当前复核人，未闭环且非SOP，保留首次期限 | — | — | — | ✓ | ✓ | ✓ | `POST /actions/{id}/defer` | actions/responsibility、C0.1.18 |
 
 ### 交接接收资格

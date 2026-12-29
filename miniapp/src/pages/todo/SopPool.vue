@@ -65,9 +65,19 @@
     </view>
     <view v-for="item in rows" :key="item.id" class="panel">
       <view class="row">
-        <text class="pill">{{
-          item.status === 'DONE' ? '已采纳' : item.status === 'CLOSED' ? '暂不采纳' : '待评审'
-        }}</text>
+        <status-badge
+          v-if="item.status === 'DONE'"
+          label="已采纳"
+          tone="success"
+          icon="circle-check"
+        />
+        <status-badge
+          v-else-if="item.status === 'CLOSED'"
+          label="暂不采纳"
+          tone="neutral"
+          icon="x"
+        />
+        <status-badge v-else label="待评审" tone="warning" icon="clipboard-list" />
         <button
           v-if="user.can('sop.export')"
           class="chip"

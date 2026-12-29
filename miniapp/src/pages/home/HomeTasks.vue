@@ -28,13 +28,14 @@
   </view>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useUserStore } from '@/stores';
 import { fetchActions } from '@/api/actions';
 import type { Action } from '@/api/report';
 
 import { denied, message } from '../report/model';
 import { useClock } from '../todo/presentation';
+import { transferRevision } from '../todo/responsibility';
 import TaskList from '../todo/TaskList.vue';
 const user = useUserStore();
 const attention = computed(() => user.can('action.attention.read'));
@@ -87,6 +88,7 @@ async function load(more = false) {
   }
 }
 onMounted(() => void load());
+watch(transferRevision, () => void load());
 onUnmounted(() => {
   revision++;
 });
@@ -98,19 +100,6 @@ onUnmounted(() => {
 }
 .link {
   font-size: 26rpx;
-}
-.pending {
-  min-height: 48px;
-  padding: 0 28rpx;
-  background: white;
-  border-radius: 24rpx;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-.count {
-  padding: 4rpx 16rpx;
-  border-radius: 32rpx;
-  color: white;
-  background: #ad2c27;
+  margin-left: auto;
 }
 </style>

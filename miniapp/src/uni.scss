@@ -1,19 +1,27 @@
-// Store Copilot 设计变量（uni-app 会自动将 uni.scss 注入各组件样式上下文）
-$sc-primary: #2563eb;
-$sc-primary-soft: #eff6ff;
-$sc-danger: #dc2626; // 食安红线 / 已超期警示红
-$sc-danger-soft: #fef2f2;
-$sc-warning: #d97706;
-$sc-success: #16a34a;
-
-$sc-text-primary: #0f172a;
-$sc-text-secondary: #475569;
-$sc-text-muted: #94a3b8;
-
-$sc-bg-page: #f5f7fa;
+// 青楚 V2.0 浅色主题。uni-app 自动注入到组件，独立 Sass 模块需显式 @use。
+$sc-primary: #006e61;
+$sc-primary-soft: #d5f6f0;
+$sc-pressed: #064a43;
+$sc-disabled: #e5ebe9;
+$sc-disabled-ink: #5c6d68;
+$sc-danger: #b12c36;
+$sc-danger-soft: #ffecee;
+$sc-warning: #8a4a06;
+$sc-warning-soft: #fff2d8;
+$sc-success: #16713f;
+$sc-success-soft: #e4f6e9;
+$sc-info: #205da4;
+$sc-info-soft: #e7f1ff;
+$sc-neutral: #526562;
+$sc-neutral-soft: #e9efed;
+$sc-text-primary: #142e2b;
+$sc-text-secondary: #526b67;
+$sc-text-muted: #607570;
+$sc-bg-page: #f2f6f5;
 $sc-bg-card: #ffffff;
-$sc-border-color: #e2e8f0;
-
+$sc-subtle: #f5f8f7;
+$sc-border-color: #d6e2df;
+$sc-control-border: #7a928d;
 $sc-radius-sm: 12rpx;
 $sc-radius-md: 20rpx;
-$sc-radius-lg: 28rpx;
+$sc-radius-lg: 32rpx;

@@ -26,6 +26,7 @@ interface Session {
   tenantId: string;
   tenantName: string;
   test: boolean;
+  testTenants?: Tenant[];
   storeId: string;
   role?: string;
   grantId?: string;
@@ -213,10 +214,11 @@ export const useUserStore = defineStore('user', () => {
       session.value = { ...session.value, storeId: '', role: undefined, grantId: undefined };
   }
 
-  function applyProfile(next: UserProfile, current: Session) {
+  function applyProfile(next: UserProfile, current: Session, switchingRole = false) {
     if (older(next.contextVersion, current.contextVersion))
       throw new StaleProfileError('角色版本已变化，请重新获取门店');
-    const view = preferredView(next, current);
+    // 主动换角色时只在新角色的授权列表内保留原店，普通复核仍隔离重新签发的授权。
+    const view = switchingRole ? selectView(next, current) : preferredView(next, current);
     const changed =
       current.contextVersion !== view.contextVersion ||
       current.role !== view.role ||
@@ -274,7 +276,13 @@ export const useUserStore = defineStore('user', () => {
     session.value = saved;
   }
 
-  async function signIn(pair: WechatSession, target?: Tenant, test = false, active = () => true) {
+  async function signIn(
+    pair: WechatSession,
+    target?: Tenant,
+    test = false,
+    active = () => true,
+    testTenants?: Tenant[],
+  ) {
     if (!validTokens(pair) || (test && !appConfig.testPhoneEnabled)) {
       throw new Error('登录凭证不完整，请重新登录');
     }
@@ -284,7 +292,7 @@ export const useUserStore = defineStore('user', () => {
     const next = await fetchProfile(pair.access_token);
     if (!active() || generation !== credentialGeneration.value || session.value)
       throw new Error('当前登录已变更');
-    activate(pair, next, expiresAt, target, test);
+    activate(pair, next, expiresAt, target, test, testTenants);
   }
 
   function activate(
@@ -293,6 +301,7 @@ export const useUserStore = defineStore('user', () => {
     expiresAt: number,
     target?: Tenant,
     test = false,
+    testTenants?: Tenant[],
   ) {
     const identity = tokenIdentity(pair);
     if (
@@ -315,6 +324,13 @@ export const useUserStore = defineStore('user', () => {
       tenantId: next.tenantId,
       tenantName: target?.tenant_name ?? '',
       test,
+      ...(test &&
+        testTenants && {
+          testTenants: testTenants.map(({ tenant_id, tenant_name }) => ({
+            tenant_id,
+            tenant_name,
+          })),
+        }),
       ...selectView(next),
     });
     transfer.value = undefined;
@@ -551,6 +567,8 @@ export const useUserStore = defineStore('user', () => {
 
   async function candidates() {
     const source = session.value!;
+    // 测试手机号登录不走 IAM，只有登录时返回的多企业候选可供选择。
+    if (source.test) return source.testTenants ?? [];
     const tenants = await withIam((t) => fetchTenants(t, source.userId, source.tenantId));
     checkScope(source.scopeId);
     const current = tenants.find((t) => t.tenant_id === source.tenantId);
@@ -666,7 +684,14 @@ export const useUserStore = defineStore('user', () => {
       next.clientId !== task.source.clientId
     )
       throw new Error('目标企业会话不匹配');
-    activate(task.pair, next, task.expiresAt, task.target, task.source.test);
+    activate(
+      task.pair,
+      next,
+      task.expiresAt,
+      task.target,
+      task.source.test,
+      task.source.testTenants,
+    );
   }
   function confirmTenant(active: () => boolean = () => true) {
     if (!transfer.value) throw new Error('没有待确认的企业切换');
@@ -757,7 +782,7 @@ export const useUserStore = defineStore('user', () => {
             : !older(s.contextVersion, next.contextVersion))
         )
           throw new Error('角色切换未确认，请刷新');
-        applyProfile(next, session.value!);
+        applyProfile(next, session.value!, s.role !== id);
       } catch (error) {
         if (
           s.scopeId === draftScope.value &&

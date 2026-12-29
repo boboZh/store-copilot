@@ -83,7 +83,7 @@ erDiagram
 
 ### 单条转派目录升级
 
-2026-12-28 确认，待实施。以版本 2 的 84 项为升级来源，按[目标矩阵](03-permission-matrix.md#单条转派目标矩阵)新增受控迁移，保留已执行的旧迁移。目标为 83 项权限、163 条内置关联，空库、新租户与存量升级后的预置向量一致。
+2026-12-28 已实现[目录版本 3](../../server/prisma/migrations/202612280004_catalog_v3/migration.sql)。以版本 2 的 84 项为升级来源，按[目标矩阵](03-permission-matrix.md#单条转派目标矩阵)新增受控迁移，保留已执行的旧迁移。目标为 83 项权限、163 条内置关联，空库、新租户与存量升级后的预置向量一致。
 
 1. 校验原目录、角色向量与授权版本。事务内移除 `delegated_permissions`、`role_permissions` 中的 `action.received.transfer` 引用，再删除该权限定义。仅向预置 DIRECTOR 补入 `action.transfer`，保留 SUPERVISOR 的原授权。
 2. 自定义角色及委派原有 `action.transfer` 保留，按新边界执行。仅有旧码的角色或委派不自动获得新权，需要时由管理员重新授予。不得附带授予其他权限。历史授权审计及 `TRANSFER` 日志（含 REVIEWER）原样保留。

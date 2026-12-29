@@ -3,7 +3,7 @@ import { ActionItem, Prisma } from '@prisma/client';
 import { ReportWork, project, revisionConflict } from '../memos/report-work';
 import { denied } from '../permissions/authorization-errors';
 import { ActionReader } from './action-reader';
-import { open, reviewerReceipt, reviewDue } from './action-access';
+import { open, transferAccess, reviewDue } from './action-access';
 import { verifiedSources } from './action-sources';
 import { operator, unchanged } from './verification';
 import { Assignees } from './assignees';
@@ -32,22 +32,20 @@ export class ResponsibilityChanges {
   private async responsible(tx: Models, id: string, transfer: boolean) {
     const row = await tx.actionItem.findFirstOrThrow({ where: { id } });
     const has = await currentPermissions(tx);
-    const op = transfer
-      ? has('action.transfer')
-        ? 'action.transfer'
-        : 'action.received.transfer'
-      : 'action.defer';
-    if (row.reviewerMembershipId !== requestContext.requireSubject().membershipId || !has(op))
-      denied();
-    if (op === 'action.received.transfer' && !(await reviewerReceipt(tx, row)))
-      denied('BUSINESS_CONDITION_DENIED');
-    if (!open(row)) throw new ConflictException('待办已闭环');
-    if (!transfer && row.actionType === 'SOP_SUGGESTION')
-      throw new ConflictException('该待办不支持延期');
+    const op = transfer ? 'action.transfer' : 'action.defer';
+    const access = transfer ? transferAccess(row, has) : undefined;
+    if (access === 'DENIED') denied();
+    if (!transfer) {
+      if (row.reviewerMembershipId !== requestContext.requireSubject().membershipId || !has(op))
+        denied();
+      if (!open(row)) throw new ConflictException('待办已闭环');
+      if (row.actionType === 'SOP_SUGGESTION') throw new ConflictException('该待办不支持延期');
+    }
     const stores = (await verifiedSources(tx, [row])).get(row.id);
     if (!stores || (row.sopSnapshot !== null && !has('sop.read')))
       denied('BUSINESS_CONDITION_DENIED');
     await this.work.stores(tx, op, stores);
+    if (access === 'CONFLICT') throw new ConflictException('仅待处理任务可转派，请刷新待办');
     return { row, stores, op } as const;
   }
   options(id: string) {

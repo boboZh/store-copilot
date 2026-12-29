@@ -9,8 +9,11 @@
       <view class="panel">
         <view class="row"
           ><text class="heading">{{ row.creator_name_snapshot }}</text
-          ><text class="pill">{{ states[row.ai_status] }}</text></view
-        >
+          ><status-badge
+            :label="states[row.ai_status]"
+            :tone="aiBadges[row.ai_status].tone"
+            :icon="aiBadges[row.ai_status].icon"
+        /></view>
         <text class="note">{{ beijing(row.created_at) }}</text>
         <text v-if="row.content_text" class="copy">{{ row.content_text }}</text>
         <Photos v-if="!suspended && row.images?.length" :images="row.images" />
@@ -70,9 +73,13 @@
         :class="{ pinned: card.is_pinned }"
       >
         <view class="row">
-          <text class="pill" :class="{ danger: card.risk_level === 'FOOD_SAFETY_REDLINE' }">{{
-            card.is_pinned ? '置顶 · 食安红线客诉' : riskNames[card.risk_level]
-          }}</text>
+          <status-badge
+            v-if="card.is_pinned || card.risk_level === 'FOOD_SAFETY_REDLINE'"
+            tone="danger"
+            icon="triangle-alert"
+            :label="card.is_pinned ? '置顶 · 食安红线客诉' : riskNames[card.risk_level]"
+          />
+          <text v-else class="pill">{{ riskNames[card.risk_level] }}</text>
           <text v-if="card.routing_target === 'HANDOVER'" class="note">班次交接</text>
         </view>
         <text class="copy">{{ card.summary }}</text>
@@ -150,6 +157,7 @@ import {
   denied,
   message,
   riskNames,
+  aiBadges,
   states,
   tagLine,
 } from '../report/model';

@@ -1,6 +1,6 @@
 # IAM–Store RBAC 空库基线
 
-仅供隔离开发。PostgreSQL 16、Prisma 6，首个迁移为 [202612270001_rbac_baseline](migrations/202612270001_rbac_baseline/migration.sql)。基线禁止用于有表、旧迁移历史或业务数据的库。旧八段迁移已移入[待改目录](../../pending-rbac/README.md)，不做转换、回填或双写。
+仅供隔离开发。PostgreSQL 16、Prisma 6，首个迁移为 [202612270001_rbac_baseline](migrations/202612270001_rbac_baseline/migration.sql)。基线禁止用于有表、旧迁移历史或业务数据的库。旧八段迁移已核对原始指纹并退役，不做转换、回填或双写。
 
 ## WX-03 增量
 
@@ -9,6 +9,12 @@
 [目录升级测试](test-catalog-upgrade.sql)仅在带版本 1 夹具的临时库运行，会实际执行目录迁移。升级锁定目录、授权控制行及委派表，核对完整内置向量后清理旧权限并递增授权版本。旧上下文须刷新。异常回滚后检查原向量和保护触发器。回切应用须兼容版本 2，禁止回退种子或恢复旧权限。
 
 本人回执迁移会锁定并检查 `wechat_subscription_receipts`。未发布的旧申请表必须为空。发现旧回执时迁移会中止，须保留现场并核查数据来源，不能删行或绕过检查。服务和客户端按[配套版本](../../docs/iam-integration.md#wx-03-运行与发布)发布，回切同样需要兼容本人回执结构。
+
+## 单条转派增量
+
+在上述四个历史迁移之后，通过 `npm run prisma:deploy` 部署[目录版本 3](migrations/202612280004_catalog_v3/migration.sql)。仅对已核对迁移历史的隔离库使用，升级前备份并暂停旧版服务和 Worker。事务独占授权控制行所在表、目录、角色、权限关联和委派权限表，验证版本 2 数据后清除旧码及其引用，给预置执行总监加入转派权。自定义角色和委派保留已有新权，不自动换授。旧会话须刷新。异常中止后核查原向量、授权版本及保护触发器，不能回退已提交的种子或启动只支持版本 2 的服务。
+
+空库和升级后均以 `verify_builtin_v3` 验证 83 项目录、6 个内置角色和 163 条关联。另在一次性版本 2 库中，依次应用前四个迁移和版本 2 的 `docs/contracts/test.sql`、同目录配套种子（可从 `e24834c85be6` 取这两个文件，test.sql 自动载入种子）。用部署账号执行 `psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/test-transfer-upgrade.sql`。该[测试](test-transfer-upgrade.sql)直接执行升级，比较四种自定义权限组合、委派、旧会话及审计和任务历史，不能再在该库上执行 deploy。
 
 ## 空库验证
 
@@ -34,4 +40,4 @@ GRANT DELETE ON regions, grant_scopes, role_permissions, delegated_roles,
 
 从 server 目录执行 `node prisma/generate-catalog.mjs --check` 校验冻结矩阵、[操作类型](../src/modules/permissions/catalog.ts)、SQL 和迁移的一致性。生成器无参数运行时只更新对应的生成片段、目录和分段的附加约束。修改内置定义需要新的受控版本。
 
-显式初始化在已核验的隔离租户上用 `psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f prisma/seed.sql`。应用在验证身份和订阅后调用 `PrismaService.ensureTenant(tenantId)`。若在建档事务内调用则复用该事务，否则自建事务。两个入口都先幂等创建租户控制行，再取排他锁。首次写入 84 项目录、6 个角色、163 条权限边、13 类 66 项字典和企业规则。重复运行只校验版本、目录、角色和权限边，保留租户自定义数据。角色定义不产生任何成员绑定或管理员身份。
+显式初始化在已核验的隔离租户上用 `psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f prisma/seed.sql`。应用在验证身份和订阅后调用 `PrismaService.ensureTenant(tenantId)`。若在建档事务内调用则复用该事务，否则自建事务。两个入口都先幂等创建租户控制行，再取排他锁。首次写入 83 项目录、6 个角色、163 条权限边、13 类 66 项字典和企业规则。重复运行只校验版本、目录、角色和权限边，保留租户自定义数据。角色定义不产生任何成员绑定或管理员身份。

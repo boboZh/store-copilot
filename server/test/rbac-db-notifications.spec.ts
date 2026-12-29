@@ -1,3 +1,4 @@
+import { dispatchEvent } from '../src/modules/notifications/dispatch';
 import { eligible } from '../src/modules/notifications/access';
 import { verificationEvent } from '../src/modules/notifications/verification-event';
 import { requestContext } from '../src/common/context/request-context';
@@ -348,4 +349,50 @@ it('notifies a direct inspection SOP reviewer without pool rights and keeps prom
   expect(queue.map((n) => [n.bizId, n.scene])).toEqual([[direct[0].id, 'OVERDUE_ALERT']]);
   await raw.actionItem.update({ where: { id: direct[0].id }, data: f.neither });
   expect((await f.get()).json().data.unread_count).toBe(2);
+});
+
+it('AC44 transfer creates no dispatch, leaves original events intact and uses current duties on the next scan', async () => {
+  const f = await setup(['action.transfer']);
+  const { tenantId, other, actor } = f;
+  members.set(other.membershipId, { ...f.member, ...other });
+  await f.hold(f.selected, [f.west], other.membershipId);
+  const reviewer = { reviewerMembershipId: other.membershipId, reviewerAccountId: other.accountId };
+  const redline = await f.add({
+    ...reviewer,
+    riskLevel: 'FOOD_SAFETY_REDLINE',
+    deadlineAt: new Date(+morning - 1),
+  });
+  const noDate = await f.add(reviewer);
+  const tomorrow = await f.add({ ...reviewer, deadlineAt: new Date(+morning + 86400000) });
+  await requestContext.runForTenant(tenantId, () =>
+    db.$transaction((tx) => dispatchEvent(tx, redline)),
+  );
+  const events = () =>
+    raw.notificationLog.findMany({ where: { tenantId }, orderBy: { id: 'asc' } });
+  const before = await events();
+  expect(before).toHaveLength(2);
+  for (const row of [redline, noDate, tomorrow]) {
+    const result = await f.call('/' + row.id + '/transfer', {
+      assignee_membership_id: other.membershipId,
+      version: '0',
+      content_text: '人员调整',
+    });
+    expect(result.statusCode).toBe(200);
+  }
+  expect(await events()).toEqual(before);
+  expect((await f.get()).json().data.unread_count).toBe(0);
+  await f.sweep();
+  const all = await events();
+  expect(all.filter((e) => e.scene === 'FOOD_SAFETY_DISPATCH')).toEqual(before);
+  expect(before.every((e) => e.membershipId === actor.membershipId)).toBe(true);
+  const reminders = all.filter((e) => e.scene !== 'FOOD_SAFETY_DISPATCH');
+  expect(reminders.map((e) => e.scene).sort()).toEqual([
+    'DUE_SOON',
+    'OVERDUE_ALERT',
+    'OVERDUE_ALERT',
+  ]);
+  for (const e of reminders) {
+    expect(e.membershipId).toBe(other.membershipId);
+    expect(e.bizId).toBe(e.scene === 'DUE_SOON' ? tomorrow.id : redline.id);
+  }
 });

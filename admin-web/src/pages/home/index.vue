@@ -1,18 +1,21 @@
 <template>
 	<GcPage class="dashboard" title="工作台" :subheading="user.profile?.display_name" v-loading="loading">
-		<template #suffix><el-button :icon="Refresh" @click="reload">刷新</el-button></template>
+		<template #suffix>
+			<el-button :icon="Refresh" :disabled="!user.profile?.current_role_id" @click="reload">刷新</el-button>
+		</template>
 		<template #pageContainer>
 			<main>
 				<section v-if="cards.length" class="metrics">
-					<article v-for="card in cards" :key="card.label">
+					<article class="qc-panel" v-for="card in cards" :key="card.label">
 						<el-icon :class="card.tone"><component :is="card.icon" /></el-icon>
 						<div>
 							<span>{{ card.label }}</span>
-							<strong>{{ card.value ?? '加载失败' }}</strong>
+							<strong v-if="card.value != null">{{ card.value }}</strong>
+							<span v-else class="feedback">{{ loading ? '加载中…' : '加载失败' }}</span>
 						</div>
 					</article>
 				</section>
-				<section v-if="links.length">
+				<section v-if="links.length" class="qc-panel">
 					<h2>快捷入口</h2>
 					<div class="links">
 						<router-link v-for="link in links" :key="link.path" :to="link.path">
@@ -23,27 +26,35 @@
 					</div>
 				</section>
 				<GcAuth permission="handover.preview">
-					<section>
+					<section class="qc-panel handovers">
 						<div class="heading">
-							<h2>
-								无绑定待交接
-								<span>{{ alerts.length }}</span>
-							</h2>
+							<img src="@/assets/images/xiaoqing.png" alt="" />
+							<div>
+								<h2>
+									无绑定待交接
+									<span v-if="!loading && !failed">{{ alerts.length }}</span>
+								</h2>
+								<p>以下人员在对应门店没有有效角色，但仍有未结事项。请核对离职、调店或换区情况。</p>
+							</div>
 							<router-link to="/member/handover?filter=unbound">查看全部</router-link>
 						</div>
-						<p>以下人员在对应门店没有有效角色，但仍有未结事项。请核对离职、调店或换区情况。</p>
 						<el-alert v-if="failed" title="交接提醒加载失败，请刷新重试" type="error" :closable="false" />
-						<el-table v-else :data="alerts.slice(0, 6)" empty-text="暂无需要核对的交接">
-							<el-table-column label="成员" prop="name" />
+						<el-table v-else-if="!loading" :data="alerts.slice(0, 6)" empty-text="暂无需要核对的交接">
+							<el-table-column min-width="108" label="成员" prop="name" />
 							<el-table-column label="门店" min-width="190">
 								<template #default="{ row }">
 									{{ row.storeName }}
 									<div class="store-id">门店 ID {{ row.storeId }}</div>
 								</template>
 							</el-table-column>
-							<el-table-column label="执行任务" prop="assigneeCount" />
-							<el-table-column label="复核任务" prop="reviewerCount" />
-							<el-table-column label="待确认巡查" prop="pendingInspectionCount" />
+							<el-table-column label="执行任务" align="right" min-width="100" prop="assigneeCount" />
+							<el-table-column label="复核任务" align="right" min-width="100" prop="reviewerCount" />
+							<el-table-column
+								label="待确认巡查"
+								align="right"
+								min-width="100"
+								prop="pendingInspectionCount"
+							/>
 							<el-table-column label="操作" width="100">
 								<template #default="{ row }">
 									<router-link
@@ -59,14 +70,18 @@
 						</el-table>
 					</section>
 				</GcAuth>
-				<el-empty v-if="!cards.length && !links.length" :description="emptyMessage" />
+				<section v-if="!cards.length && !links.length" class="heading">
+					<img src="@/assets/images/xiaoqing.png" alt="" />
+					<h2>{{ emptyMessage }}</h2>
+				</section>
 			</main>
 		</template>
 	</GcPage>
 </template>
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
-import { ArrowRight, Shop, User, PriceTag, Refresh, Switch, OfficeBuilding } from '@element-plus/icons-vue'
+import { ArrowRight, Shop, User, PriceTag, Refresh } from '@element-plus/icons-vue'
+import { entryIcon } from '@/layout/entry-icon'
 import GcPage from '@/components/custom-page/index.vue'
 import GcAuth from '@/components/custom-auth/index.vue'
 import userModule from '@/store/user.module'
@@ -91,9 +106,9 @@ const loading = ref(false),
 	failed = ref(false)
 const cards = computed(() =>
 	[
-		{ label: '门店总数', icon: Shop, value: stores.value, tone: 'blue', permission: 'store.read' },
-		{ label: '已授权人数', icon: User, value: members.value, tone: 'green', permission: 'grant.read' },
-		{ label: '启用标签数', icon: PriceTag, value: tags.value, tone: 'purple', permission: 'tag.read' },
+		{ label: '门店总数', icon: Shop, value: stores.value, tone: 'store', permission: 'store.read' },
+		{ label: '已授权人数', icon: User, value: members.value, tone: 'member', permission: 'grant.read' },
+		{ label: '启用标签数', icon: PriceTag, value: tags.value, tone: 'tag', permission: 'tag.read' },
 	].filter(item => allowed(item.permission)),
 )
 const links = computed(() =>
@@ -101,14 +116,7 @@ const links = computed(() =>
 		.filter(entry => available(entry, user.permissions, user.profile?.tenant_scope))
 		.map(entry => ({
 			...entry,
-			icon:
-				entry.path === '/member/handover'
-					? Switch
-					: entry.path === '/org'
-						? OfficeBuilding
-						: entry.path === '/tag-dict'
-							? PriceTag
-							: User,
+			icon: entryIcon(entry.path),
 		})),
 )
 async function reload() {
@@ -135,105 +143,146 @@ async function reload() {
 onMounted(reload)
 </script>
 <style scoped>
-.dashboard {
-	background: white;
-	border-radius: 10px;
-	min-width: 810px;
-}
-.store-id {
-	overflow-wrap: anywhere;
-	font-size: 12px;
-	line-height: 1.6;
-	color: #737b94;
-}
-main {
-	overflow: auto;
-	padding: 22px 4px;
-}
-section + section {
-	margin-top: 32px;
-}
+main,
 .metrics,
 .links {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-	gap: 18px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+}
+.metrics,
+.links {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
 }
 article,
 .links a,
 .heading {
 	display: flex;
 	align-items: center;
-	gap: 16px;
+	gap: 12px;
 }
 article {
-	padding: 24px;
-	border-radius: 12px;
-	border: 1px solid #e4eaf5;
+	flex-direction: row-reverse;
+	justify-content: space-between;
+	align-items: flex-start;
 }
 article .el-icon {
-	font-size: 25px;
-	width: 52px;
-	height: 52px;
-	border-radius: 14px;
+	font-size: 22px;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--qc-radius-control);
 }
-.blue {
-	color: #4269df;
-	background: #edf3ff;
+.store {
+	color: var(--qc-action);
+	background: var(--qc-selected);
 }
-.green {
-	color: #008672;
-	background: #def7ef;
+.member {
+	color: var(--qc-info);
+	background: var(--qc-info-bg);
 }
-.purple {
-	color: #7145cc;
-	background: #f2ecff;
+.tag {
+	color: var(--qc-warning);
+	background: var(--qc-warning-bg);
 }
 article span,
 p {
-	color: #727d97;
+	color: var(--qc-muted);
+	font: var(--qc-type-table);
 }
-article strong {
+article strong,
+.feedback {
 	display: block;
 	margin-top: 8px;
-	color: #232f49;
-	font-size: 28px;
+	font: 700 32px/38px var(--qc-font-number);
+}
+.feedback {
+	font: var(--qc-type-body);
 }
 h2 {
-	font-size: 17px;
-	font-weight: 650;
+	font: var(--qc-type-section);
 }
 h2 span {
-	font-size: 14px;
-	color: #b85814;
-	background: #fff3e6;
-	border-radius: 6px;
+	font: var(--qc-type-table);
+	color: var(--qc-warning);
+	background: var(--qc-warning-bg);
+	border-radius: var(--qc-radius-small);
 	padding: 3px 8px;
-	margin-left: 5px;
+	margin-left: 4px;
 }
 .links {
-	margin-top: 14px;
+	margin-top: 16px;
 }
 .links a {
-	color: #314064;
-	background: #f5f8ff;
-	border-radius: 8px;
-	padding: 18px;
+	color: var(--qc-ink);
+	background: var(--qc-subtle);
+	border-radius: var(--qc-radius-control);
+	padding: 16px 12px;
+	gap: 8px;
+	font: var(--qc-type-table);
 	font-weight: 600;
 }
 .links a:hover {
-	background: #eaf0ff;
+	background: var(--qc-selected);
+	text-decoration: none;
 }
 .links .el-icon {
-	color: #5076e0;
-	font-size: 19px;
+	color: var(--qc-action);
+	font-size: 20px;
+}
+.links .arrow {
+	font-size: 14px;
 }
 .links .arrow,
 .heading a {
 	margin-left: auto;
 }
-p {
-	margin: 12px 0 16px;
-	line-height: 1.6;
+.heading {
+	border-radius: var(--qc-radius-panel);
+	background: linear-gradient(110deg, var(--qc-selected), var(--qc-brand-teal50));
+	padding: 0 20px;
+}
+.heading img {
+	align-self: flex-end;
+	width: 68px;
+	height: 88px;
+	object-fit: contain;
+	object-position: bottom;
+}
+.heading > div,
+.heading > h2 {
+	flex: 1;
+	padding-block: 16px;
+}
+.heading p {
+	margin-top: 4px;
+}
+.heading a {
+	background: var(--qc-surface);
+	border-radius: var(--qc-radius-control);
+	padding: 9px 14px;
+	font: var(--qc-type-table);
+	font-weight: 600;
+}
+.handovers .heading {
+	margin: 0 0 16px;
+	border-radius: var(--qc-radius-control);
+}
+@media (max-width: 700px) {
+	.heading {
+		flex-wrap: wrap;
+		padding: 16px;
+	}
+	.heading > div,
+	.heading > h2 {
+		flex-basis: 100%;
+		padding: 0;
+	}
+	.heading img {
+		display: none;
+	}
+}
+.store-id {
+	font: var(--qc-type-caption);
+	color: var(--qc-muted);
 }
 </style>

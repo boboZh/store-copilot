@@ -29,8 +29,8 @@ const rights = [
   'inspection.confirm',
   'inspection.received.read',
 ];
-async function setup() {
-  const f = await tasks(http, [...rights, 'handover.preview']);
+async function setup(extra: string[] = []) {
+  const f = await tasks(http, [...rights, 'handover.preview', ...extra]);
   for (const p of [f.actor, f.other])
     people.set(p.membershipId, {
       ...p,
@@ -532,4 +532,30 @@ it('checks all saved evaluation targets before handing over to a recipient unabl
   expect(
     (await http.call(next, 'POST', route + '/confirm', { decisions: [] })).json().data,
   ).toEqual({ inspection_id: id, action_ids: [] });
+});
+
+it('AC42 single transfer and PC handover compete for the same revision', async () => {
+  const f = await setup(['action.transfer']);
+  await f.hold(f.selected, [f.west], f.targetMembershipId);
+  const row = await f.add();
+  const path = '/' + row.id;
+  const pc = (await f.preview()).json().data;
+  const mini = (await f.call(path + '/transfer-options')).json().data;
+  const responses = await Promise.all([
+    f.submit(pc.version),
+    f.call(path + '/transfer', {
+      assignee_membership_id: f.targetMembershipId,
+      content_text: '调班',
+      version: mini.version,
+    }),
+  ]);
+  expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+  expect(
+    await raw.actionItemLog.count({ where: { actionItemId: row.id, logType: 'TRANSFER' } }),
+  ).toBe(1);
+  expect(await raw.actionItem.findUnique({ where: { id: row.id } })).toMatchObject({
+    revision: 1n,
+    assigneeMembershipId: f.targetMembershipId,
+    reviewerMembershipId: f.sourceMembershipId,
+  });
 });

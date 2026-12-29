@@ -16,8 +16,11 @@
       <view class="panel">
         <view class="row"
           ><text class="heading">{{ store?.storeName }}</text
-          ><text class="pill">{{ states[row.ai_status] }}</text></view
-        >
+          ><status-badge
+            :label="states[row.ai_status]"
+            :tone="aiBadges[row.ai_status].tone"
+            :icon="aiBadges[row.ai_status].icon"
+        /></view>
         <text class="note"
           >{{ beijing(row.created_at) }} · {{ row.supervisor_name_snapshot }} ·
           {{
@@ -52,9 +55,13 @@
       <view v-for="(card, index) in cards" :key="card.id" class="panel">
         <view class="row">
           <text class="heading">卡片 {{ index + 1 }}</text>
-          <text class="pill" :class="{ danger: card.risk_level === 'FOOD_SAFETY_REDLINE' }">{{
-            riskNames[card.risk_level]
-          }}</text>
+          <status-badge
+            v-if="card.risk_level === 'FOOD_SAFETY_REDLINE'"
+            tone="danger"
+            icon="triangle-alert"
+            :label="riskNames[card.risk_level]"
+          />
+          <text v-else class="pill">{{ riskNames[card.risk_level] }}</text>
         </view>
         <view v-if="editing === card.id && people" v-show="!review">
           <text v-if="editConflict" class="alert"
@@ -253,6 +260,7 @@ import {
   needsDate,
   person,
   riskNames,
+  aiBadges,
   states,
   tagLine,
   defaultReason,

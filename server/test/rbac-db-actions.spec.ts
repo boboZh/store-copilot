@@ -11,7 +11,7 @@ afterAll(async () => {
   await http?.app.close();
 });
 it('only current participation grants list access, creator detail and logs share the same scope', async () => {
-  const f = await tasks(http, ['action.received.transfer', 'action.defer']);
+  const f = await tasks(http, ['action.defer']);
   const mine = await f.add();
   const creator = await f.add({
     ...f.neither,
@@ -52,9 +52,9 @@ it('only current participation grants list access, creator detail and logs share
   const receipt = { kind: 'REVIEWER', to: { membershipId: f.actor.membershipId }, storeId: f.shop };
   await f.log(mine.id, 'TRANSFER', { ...receipt, storeId: f.outside });
   const ops = async () => (await f.call('/' + mine.id)).json().data.allowed_operations;
-  expect(await ops()).not.toContain('action.received.transfer');
+  expect(await ops()).not.toContain('action.transfer');
   await f.log(mine.id, 'TRANSFER', receipt);
-  expect(await ops()).toContain('action.received.transfer');
+  expect(await ops()).not.toContain('action.transfer');
 });
 it('redline, rejection, deadline and stable pagination, attention counts exclude nonparticipants and SOP', async () => {
   const f = await tasks(http, ['action.attention.read']);
@@ -135,8 +135,8 @@ it.each([true, false])(
     }
   },
 );
-it('reads reviewer receipts once per page and matches task, store, kind and member', async () => {
-  const f = await tasks(http, ['action.received.transfer']);
+it('never looks up historical reviewer receipts for transfer access', async () => {
+  const f = await tasks(http, ['action.transfer']);
   const [valid, wrongStore, wrongKind, wrongMember] = await Promise.all([
     f.add(),
     f.add({ storeId: f.second }),
@@ -156,12 +156,9 @@ it('reads reviewer receipts once per page and matches task, store, kind and memb
   try {
     const rows = (await f.call('')).json().data.items;
     expect(rows).toHaveLength(5);
-    for (const row of rows)
-      expect(row.allowed_operations).toEqual(
-        row.id === valid.id ? ['action.received.transfer'] : [],
-      );
+    for (const row of rows) expect(row.allowed_operations).toEqual(['action.transfer']);
     const calls = queries.mock.calls.filter(([model]) => model === 'ActionItemLog');
-    expect(calls.map(([, operation]) => operation)).toEqual(['findMany']);
+    expect(calls.map(([, operation]) => operation)).toEqual([]);
   } finally {
     queries.mockRestore();
   }

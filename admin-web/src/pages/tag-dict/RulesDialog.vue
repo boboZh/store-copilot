@@ -91,10 +91,11 @@ async function save() {
 <style scoped>
 .fields {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 16px;
 }
 section {
-	border-top: 1px solid #e7ebf3;
+	border-top: 1px solid var(--qc-line);
 	padding-top: 15px;
 }
 h3 {
@@ -102,7 +103,7 @@ h3 {
 	margin-bottom: 12px;
 }
 p {
-	color: #656f88;
+	color: var(--qc-muted);
 	margin-bottom: 14px;
 	line-height: 1.6;
 }

@@ -9,7 +9,7 @@
 			</template>
 		</template>
 		<template #pageContainer>
-			<div class="workspace">
+			<div class="workspace qc-panel">
 				<div class="topline">
 					<el-tabs v-if="access.tags" v-model="stream" class="streams" @tab-change="select('')">
 						<el-tab-pane label="工作流 A · 门店记事" name="A" />
@@ -74,12 +74,12 @@
 						<div class="table-area">
 							<el-table
 								v-if="panel === 'tags'"
-								height="100%"
+								max-height="max(300px, calc(100vh - 440px))"
 								:data="items"
 								row-key="id"
 								empty-text="暂无匹配的二级标签"
 							>
-								<el-table-column label="排序" prop="sort_order" width="78" />
+								<el-table-column label="排序" align="right" prop="sort_order" width="78" />
 								<el-table-column label="标签名称" min-width="155">
 									<template #default="{ row }">
 										<strong>{{ row.name }}</strong>
@@ -97,14 +97,9 @@
 								<el-table-column label="AI 识别提示" min-width="160" show-overflow-tooltip>
 									<template #default="{ row }">{{ row.prompt_hint || '—' }}</template>
 								</el-table-column>
-								<el-table-column label="状态" width="98">
+								<el-table-column label="状态" width="110">
 									<template #default="{ row }">
-										<el-tag
-											disable-transitions
-											:type="row.status === 'ENABLED' ? 'success' : 'info'"
-										>
-											{{ row.status === 'ENABLED' ? '已启用' : '已停用' }}
-										</el-tag>
+										<ActivationTag :active="row.status === 'ENABLED'" prefix="已" />
 									</template>
 								</el-table-column>
 								<el-table-column
@@ -183,6 +178,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
+import ActivationTag from '@/components/ActivationTag.vue'
 import GcPage from '@/components/custom-page/index.vue'
 
 import {
@@ -289,16 +285,8 @@ async function toggle(tag: Tag) {
 }
 </script>
 <style scoped lang="scss">
-.dictionary {
-	background: #fff;
-	min-width: 960px;
-	min-height: 560px;
-	border-radius: 10px;
-	--el-color-primary: #096d5d;
-}
 .workspace {
 	display: flex;
-	flex: 1;
 	min-height: 0;
 	flex-direction: column;
 	gap: 14px;
@@ -318,7 +306,8 @@ aside button {
 	flex-wrap: wrap;
 }
 .streams {
-	--el-color-primary: #096d5d;
+	min-width: 0;
+	max-width: 100%;
 }
 .streams :deep(.el-tabs__header) {
 	margin: 0;
@@ -331,11 +320,11 @@ aside button {
 .note,
 header p {
 	font-size: 13px;
-	color: #68738c;
+	color: var(--qc-muted);
 	line-height: 1.6;
 }
 .summary span {
-	border-left: 1px solid #dce2ef;
+	border-left: 1px solid var(--qc-line);
 	margin-left: 12px;
 	padding-left: 12px;
 }
@@ -348,7 +337,7 @@ header p {
 }
 aside {
 	overflow: auto;
-	border-right: 1px solid #e8ecf4;
+	border-right: 1px solid var(--qc-line);
 	padding-right: 16px;
 }
 .section-label {
@@ -359,7 +348,7 @@ aside {
 .protected {
 	font-weight: 400;
 	font-size: 12px;
-	color: #737f99;
+	color: var(--qc-muted);
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
@@ -370,23 +359,23 @@ aside button {
 	border-radius: 7px;
 	margin-bottom: 6px;
 	background: white;
-	color: #35405c;
+	color: var(--qc-ink);
 	cursor: pointer;
 	padding: 13px;
 	font: inherit;
 	text-align: left;
 }
 aside button:hover {
-	background: #f5f7fd;
+	background: var(--qc-subtle);
 }
 aside button[aria-pressed='true'] {
-	background: #ebf1ff;
-	color: #3159c8;
+	background: var(--qc-selected);
+	color: var(--qc-action);
 	font-weight: 600;
 }
 small {
 	font-size: 12px;
-	background: #f0f3f9;
+	background: var(--qc-subtle);
 	padding: 3px 7px;
 	border-radius: 8px;
 }
@@ -401,29 +390,48 @@ section {
 	padding-top: 8px;
 }
 h2 {
-	font-size: 19px;
-	font-weight: 650;
+	font: var(--qc-type-section);
 	margin-bottom: 6px;
 }
 .switcher .el-input {
 	width: 220px;
 }
 .table-area {
-	flex: 1;
 	min-height: 0;
 }
 .protected,
 strong + .el-tag {
 	margin-left: 10px;
 }
-:deep(.el-table) {
-	--el-table-header-bg-color: #f5f7fc;
-	--el-table-header-text-color: #505e79;
+
+.switcher,
+header {
+	flex-wrap: wrap;
 }
-:deep(.el-table .el-table__cell) {
-	padding: 12px 0;
+aside button:focus-visible {
+	outline-offset: -3px;
 }
-:deep(.el-tag--info) {
-	--el-tag-text-color: #525f79;
+@media (max-width: 960px) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+	aside {
+		border-right: 0;
+		border-bottom: 1px solid var(--qc-line);
+		padding: 0 0 8px;
+	}
+	aside button {
+		display: inline-flex;
+		width: auto;
+		margin-right: 8px;
+		max-width: 100%;
+	}
+	.summary span {
+		display: block;
+		border: none;
+		padding: 0;
+		margin: 0;
+	}
 }
 </style>

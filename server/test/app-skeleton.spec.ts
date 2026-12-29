@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { PublicProbe } from '@/modules/permissions/operation.guard';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -60,6 +63,7 @@ class SkeletonProbeController {
 }
 
 describe('Server Skeleton (Config, Validation, Response, Exception, Health)', () => {
+  const routes: string[] = [];
   let app: NestFastifyApplication;
   const prismaMock = {
     ping: jest.fn<Promise<boolean>, []>(),
@@ -94,6 +98,10 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(fastifyAdapter);
     const fastify = app.getHttpAdapter().getInstance();
+    fastify.addHook('onRoute', ({ method, url }) => {
+      if (method === 'HEAD' || url.startsWith('/api/v1/skeleton-probe/')) return;
+      routes.push(method + ' ' + url.replace(/:(\w+)/g, '{$1}'));
+    });
     fastify.addHook('onRequest', (req, reply, done) => {
       const requestId = String(req.id || randomUUID());
       reply.header('x-request-id', requestId);
@@ -112,6 +120,31 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('registers exactly the contract operations and explicit infrastructure routes', () => {
+    const spec = load(
+      readFileSync(resolve(__dirname, '../../docs/contracts/openapi.yaml'), 'utf8'),
+    ) as {
+      paths: Record<string, Record<string, unknown>>;
+    };
+    const expected = Object.entries(spec.paths).flatMap(([path, item]) =>
+      Object.keys(item)
+        .filter((key) => /^(get|post|put|patch|delete)$/.test(key))
+        .map((method) => method.toUpperCase() + ' ' + path),
+    );
+    expected.push(
+      'GET /api/v1/health/live',
+      'GET /api/v1/health/ready',
+      'POST /api/v1/auth/test-phone',
+      'GET /api/v1/bff/login',
+      'POST /api/v1/bff/invitation',
+      'GET /api/v1/bff/callback',
+      'GET /api/v1/bff/tenants',
+      'POST /api/v1/bff/switch-tenant',
+      'POST /api/v1/bff/logout',
+    );
+    expect(routes.sort()).toEqual(expected.sort());
   });
 
   it.each(['/stores', '/regions', '/roles', '/grants', '/tags', '/free-keywords', '/rules'])(
@@ -134,7 +167,7 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
     },
   );
   it.each(['/user-store-roles', '/supervisor-scopes', '/voice/stream', '/health/unregistered'])(
-    'keeps unconverted entry %s closed',
+    'does not expose %s as a regular HTTP route',
     async (path) => {
       const response = await app.inject({ method: 'GET', url: '/api/v1' + path });
       expect(response.statusCode).toBe(404);

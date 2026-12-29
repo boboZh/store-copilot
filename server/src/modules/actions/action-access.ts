@@ -26,41 +26,27 @@ export async function latestDecisions(db: Models, ids: string[]) {
     : [];
   return new Map(rows.map((row) => [row.id, row.logs[0]?.logType]));
 }
-export async function reviewerReceipts(db: Models, rows: ActionItem[]) {
+// Source links and complete store coverage are checked in the caller's transaction.
+export function transferAccess(row: ActionItem, has: TaskScope['has']) {
   const { membershipId } = requestContext.requireSubject();
-  const candidates = rows.filter((row) => row.reviewerMembershipId === membershipId);
-  if (!candidates.length) return new Set<string>();
-  const receipts = await db.actionItemLog.findMany({
-    where: {
-      logType: 'TRANSFER',
-      AND: [
-        { meta: { path: ['kind'], equals: 'REVIEWER' } },
-        { meta: { path: ['to', 'membershipId'], equals: membershipId } },
-      ],
-      OR: candidates.map((row) => ({
-        actionItemId: row.id,
-        meta: { path: ['storeId'], equals: row.storeId },
-      })),
-    },
-    select: { actionItemId: true },
-    distinct: ['actionItemId'],
-  });
-  return new Set(receipts.map((log) => log.actionItemId));
-}
-export async function reviewerReceipt(db: Models, row: ActionItem) {
-  return (await reviewerReceipts(db, [row])).has(row.id);
+  if (
+    (row.assigneeMembershipId !== membershipId && row.reviewerMembershipId !== membershipId) ||
+    !has('action.read') ||
+    !has('action.transfer') ||
+    (row.sopSnapshot !== null && !has('sop.read'))
+  )
+    return 'DENIED';
+  return row.status === 'TODO' ? 'ALLOWED' : 'CONFLICT';
 }
 export function reviewDue(row: ActionItem, now: Date) {
   const day = (date: Date) => Math.floor((date.getTime() + 28800000) / 86400000);
   return row.actionType === 'ACTION_PLAN' && !!row.deadlineAt && day(now) >= day(row.deadlineAt);
 }
-export async function capabilities(
-  db: Models,
+export function capabilities(
   row: ActionItem,
   has: TaskScope['has'],
   submitted: boolean,
   now: Date,
-  receipts?: ReadonlySet<string>,
 ) {
   const { membershipId } = requestContext.requireSubject();
   const reviewer = row.reviewerMembershipId === membershipId;
@@ -69,15 +55,8 @@ export async function capabilities(
   if (reviewer && row.actionType === 'ACTION_PLAN' && taskDuties.ACTION_PLAN.review.every(has))
     ops.push('action.plan.create');
   if (!open(row)) return ops.filter(has);
-  if (reviewer) {
-    if (has('action.transfer')) ops.push('action.transfer');
-    else if (
-      has('action.received.transfer') &&
-      (receipts ? receipts.has(row.id) : await reviewerReceipt(db, row))
-    )
-      ops.push('action.received.transfer');
-    if (row.actionType !== 'SOP_SUGGESTION') ops.push('action.defer');
-  }
+  if (transferAccess(row, has) === 'ALLOWED') ops.push('action.transfer');
+  if (reviewer && row.actionType !== 'SOP_SUGGESTION') ops.push('action.defer');
   if (row.actionType === 'ACTION_PLAN') {
     if ((executor && has('action.plan.execute')) || (reviewer && has('action.plan.review')))
       ops.push('action.plan.progress');

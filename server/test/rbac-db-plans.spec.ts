@@ -181,8 +181,8 @@ it('review date boundary, redline, original deadline, no SOP or former reviewer 
     403,
   );
 });
-it('narrow transfer requires matching receipt, exact decimal version and current eligible assignee, preserves rejection', async () => {
-  const f = await setup(['action.received.transfer', 'action.rectify.execute']);
+it('reviewer transfer without a receipt requires exact decimal version and current eligible assignee, preserves rejection', async () => {
+  const f = await setup(['action.transfer', 'action.rectify.execute']);
   const row = await f.add({
     assigneeMembershipId: f.other.membershipId,
     assigneeAccountId: f.other.accountId,
@@ -191,10 +191,6 @@ it('narrow transfer requires matching receipt, exact decimal version and current
   await f.log(row.id, 'REJECT');
   const url = '/' + row.id;
   const options = () => f.call(url + '/transfer-options');
-  const receipt = { kind: 'REVIEWER', to: { membershipId: f.actor.membershipId } };
-  await f.log(row.id, 'TRANSFER', { ...receipt, storeId: f.outside });
-  expect((await options()).statusCode).toBe(403);
-  await f.log(row.id, 'TRANSFER', { ...receipt, storeId: f.shop });
   const result = (await options()).json().data;
   expect(result).toMatchObject({
     version: '9007199254740993',
@@ -207,6 +203,7 @@ it('narrow transfer requires matching receipt, exact decimal version and current
       content_text: '接手',
       ...extra,
     });
+  expect((await transfer({ content_text: '  ' })).statusCode).toBe(400);
   expect((await transfer({ version: 1 })).statusCode).toBe(400);
   const staleVersion = await transfer({ version: '9007199254740992' });
   expect(staleVersion.statusCode).toBe(409);

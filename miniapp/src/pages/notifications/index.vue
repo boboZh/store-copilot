@@ -114,10 +114,10 @@ async function open(row: Notice) {
   background: white;
   border-radius: 0;
   line-height: 1.5;
-  color: #123c36;
+  color: $sc-text-primary;
 }
 .entry + .entry {
-  border-top: 1px solid #e9efed;
+  border-top: 1px solid $sc-border-color;
 }
 .entry::after {
   border: 0;
@@ -134,7 +134,7 @@ async function open(row: Notice) {
   font-size: 24rpx;
 }
 .dot {
-  background: #cd3931;
+  background: $sc-danger;
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
@@ -144,7 +144,7 @@ async function open(row: Notice) {
   font-weight: 600;
 }
 .time {
-  color: #627671;
+  color: $sc-text-muted;
   margin-left: auto;
 }
 .title {
@@ -156,11 +156,11 @@ async function open(row: Notice) {
 }
 .read .title,
 .read .kind {
-  color: #546c66;
+  color: $sc-text-secondary;
   font-weight: 400;
 }
 .arrow {
-  color: #47766d;
+  color: $sc-text-secondary;
   font-size: 38rpx;
 }
 </style>

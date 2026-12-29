@@ -293,7 +293,7 @@ it('distinguishes direct inspection SOP duties from single-store and multi-store
   });
 });
 
-it('checks every preset vector and its renamed copy against all 84 definitions', async () => {
+it('checks every preset vector and its renamed copy against all 83 definitions', async () => {
   const roles = await raw.roleDefinition.findMany({
     where: { tenantId, kind: 'PRESET' },
     include: { rolePermissions: true },

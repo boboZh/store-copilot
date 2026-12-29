@@ -24,7 +24,7 @@
 			</div>
 		</template>
 		<template #left>
-			<aside>
+			<aside class="qc-panel">
 				<button class="root" :class="{ current: !selected }" @click="selected = ''">
 					全部可见门店
 					<span>{{ data.stores.length }}</span>
@@ -77,11 +77,9 @@
 					<el-tag effect="plain">{{ stages[(row as Store).lifecycle_stage] }}</el-tag>
 				</template>
 			</el-table-column>
-			<el-table-column label="状态" width="90">
+			<el-table-column label="状态" width="100">
 				<template #default="{ row }">
-					<el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-						{{ row.status === 'ACTIVE' ? '启用' : '停用' }}
-					</el-tag>
+					<ActivationTag :active="row.status === 'ACTIVE'" />
 				</template>
 			</el-table-column>
 			<el-table-column label="操作" min-width="288">
@@ -201,6 +199,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import ActivationTag from '@/components/ActivationTag.vue'
 import GcPage from '@/components/custom-page/index.vue'
 import GcDialog from '@/components/custom-dialog/index.vue'
 import userModule from '@/store/user.module'
@@ -397,11 +396,9 @@ async function removeRegion(r: Region) {
 </script>
 <style scoped>
 aside {
-	height: 100%;
 	overflow: auto;
-	border-right: 1px solid #e9edf5;
-	padding-right: 12px;
-	margin-right: 10px;
+	max-height: max(250px, calc(100vh - 256px));
+	padding: 12px;
 }
 .root,
 .branch {
@@ -420,15 +417,22 @@ aside {
 	cursor: pointer;
 	border-radius: 6px;
 	background: white;
-	height: 38px;
+	min-height: 40px;
+	color: var(--qc-ink);
+}
+.branch {
+	line-height: 22px;
+	padding-block: 4px;
 }
 .branch span {
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
 .current {
-	color: #355fdb;
-	background: #edf2ff;
+	font-weight: 600;
+	border-radius: var(--qc-radius-small);
+	color: var(--qc-action);
+	background: var(--qc-selected);
 }
 .branch,
 :deep(.el-tree-node__content) {
@@ -438,7 +442,8 @@ aside {
 .region-actions {
 	display: flex;
 	justify-content: space-between;
-	padding: 14px 6px;
-	border-top: 1px solid #ebedf5;
+	flex-wrap: wrap;
+	padding: 12px 0 0;
+	border-top: 1px solid var(--qc-line);
 }
 </style>

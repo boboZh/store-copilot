@@ -81,7 +81,7 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "门店智能协同",
     "navigationBarBackgroundColor": "#FFFFFF",
-    "backgroundColor": "#F5F7FA"
+    "backgroundColor": "#F2F6F5"
   },
   "tabBar": {
     "color": "#526B67",
@@ -91,15 +91,21 @@
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "工作台"
+        "text": "工作台",
+        "iconPath": "static/icons/house.png",
+        "selectedIconPath": "static/icons/house-selected.png"
       },
       {
         "pagePath": "pages/todo/index",
-        "text": "待办"
+        "text": "待办",
+        "iconPath": "static/icons/list-checks.png",
+        "selectedIconPath": "static/icons/list-checks-selected.png"
       },
       {
         "pagePath": "pages/mine/index",
-        "text": "我的"
+        "text": "我的",
+        "iconPath": "static/icons/user-round.png",
+        "selectedIconPath": "static/icons/user-round-selected.png"
       }
     ]
   }

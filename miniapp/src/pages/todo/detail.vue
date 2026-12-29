@@ -1,31 +1,54 @@
 <template>
   <view v-if="suspended" class="sheet">
     <text class="alert">{{ error || '请重新核验身份及门店权限' }}</text>
+    <text v-if="unknownTransfer" class="alert">
+      转派结果待核对。恢复后请查看个人待办或联系复核人确认，避免重复提交。
+    </text>
     <button class="btn" :disabled="busy" @tap="retrySession()">重新核验</button>
   </view>
   <view v-show="!suspended" class="sheet">
     <inspection-progress />
-    <text v-if="error" class="alert">{{ error }}</text>
+    <view v-if="transferring" class="transfer-mask" @touchmove.stop.prevent @tap.stop>
+      <view class="transfer-loading" role="alert">正在转派，请稍候…</view>
+    </view>
+    <view v-if="unknownTransfer && !row" class="panel">
+      <text class="alert">转派结果待核对。请查看个人待办或联系复核人确认，避免重复提交。</text>
+      <navigator class="link" open-type="switchTab" url="/pages/todo/index"
+        >查看个人待办 ›</navigator
+      >
+    </view>
+    <text v-else-if="error" class="alert">{{ error }}</text>
     <button v-if="error" :disabled="busy" class="btn" @tap="reload()">重新读取</button>
     <text v-if="!row && !error" class="note">正在读取待办…</text>
-    <template v-if="row && timing">
+    <template v-if="row && timing && (!transferring || submittingTransfer)">
       <view class="panel">
         <view class="row">
           <text class="note">{{ store }} · {{ actionNames[row.action_type] }}</text>
-          <text class="pill">{{ statusText(row) }}</text>
+          <status-badge v-if="badge" :label="badge.label" :tone="badge.tone" :icon="badge.icon" />
         </view>
         <text class="heading">{{ row.title }}</text>
         <text class="copy">{{ row.description }}</text>
         <view class="choices">
-          <text v-if="row.risk_level === 'FOOD_SAFETY_REDLINE'" class="pill danger">食安红线</text>
-          <text v-if="row.is_rejected" class="pill danger">已打回</text>
+          <status-badge
+            v-if="row.risk_level === 'FOOD_SAFETY_REDLINE'"
+            tone="danger"
+            label="食安红线"
+            icon="triangle-alert"
+          />
+          <status-badge v-if="row.is_rejected" tone="danger" label="已打回" icon="clipboard-x" />
           <text v-for="tag in row.tag_items" :key="tag.id" class="pill">{{ tag.name }}</text>
           <text v-for="word in row.free_keywords" :key="word" class="pill">{{ word }}</text>
         </view>
         <text class="label"
           >{{ row.assignee_name_snapshot }} 执行 · {{ row.reviewer_name_snapshot }} 复核</text
         >
-        <text class="note" :class="{ late: timing.overdue }">{{ timing.text }}</text>
+        <status-badge
+          v-if="timing.overdue"
+          tone="danger"
+          icon="calendar-clock"
+          :label="timing.text"
+        />
+        <text v-else class="note">{{ timing.text }}</text>
         <text v-if="row.defer_count" class="note"
           >已延期 {{ row.defer_count }} 次 · 原期限 {{ beijing(row.original_deadline_at) }}</text
         >
@@ -170,15 +193,16 @@ import { reviewDue } from './presentation';
 import NextPlan from './NextPlan.vue';
 import ProgressEditor from './ProgressEditor.vue';
 import ResponsibilityEditor from './ResponsibilityEditor.vue';
-import { changeTask, type Change } from './responsibility';
+import { onUnload } from '@dcloudio/uni-app';
+import { changeTask, isTransferring, transferRevision, type Change } from './responsibility';
 import { computed, ref, watch } from 'vue';
 import { useUserStore } from '@/stores';
 import { fetchLogs, type ActionLog } from '@/api/actions';
 import { beijing, actionNames } from '../report/model';
-import { useRecord } from '../report/use-record';
+import { useRecord, type UnloadedResult } from '../report/use-record';
 import Photos from '../report/Photos.vue';
 import { changeSummary, readAction } from './read';
-import { statusText, due, useClock } from './presentation';
+import { taskBadge, due, useClock } from './presentation';
 const user = useUserStore();
 const progressMode = ref(false);
 const editor = ref<InstanceType<typeof ProgressEditor>>();
@@ -186,11 +210,13 @@ const nextIntent = ref(''),
   createdId = ref('');
 const resolution = ref('');
 const changed = ref(false);
+const unknownTransfer = ref(false);
 const active = ref(false);
 const {
   row,
   error,
-  busy,
+  busy: recordBusy,
+  showing,
   run,
   accept,
   reload,
@@ -210,13 +236,71 @@ const {
   },
   {
     active: (): boolean => !!row.value,
-    revoke() {
+    forbidden() {
+      // 丢失回执后的 403 不能用于推断转派成功。
+      if (!unknownTransfer.value)
+        exitTransferredTask(refreshingTransfer ? '' : '任务已转派或无权操作');
+    },
+    revoke(_, contextChanged) {
+      if (contextChanged) {
+        unknownTransfer.value = false;
+        changed.value = false;
+      }
       nextIntent.value = '';
       createdId.value = '';
       resolution.value = '';
     },
   },
 );
+const submittingTransfer = ref(false);
+const transferring = computed(() => !!row.value && isTransferring(row.value.id));
+const busy = computed(() => recordBusy.value || transferring.value);
+let refreshingTransfer = false;
+async function refreshTransfer(id: string, committed: boolean) {
+  // 提交页按自身回执决定是否留页。重开的详情须作废已读或仍在途的旧快照。
+  if (submittingTransfer.value || !showing(id)) return;
+  active.value = false;
+  row.value = undefined;
+  refreshingTransfer = true;
+  try {
+    await reload();
+    const latest = row.value as Awaited<ReturnType<typeof readAction>> | undefined;
+    if (
+      committed &&
+      showing(id) &&
+      latest &&
+      latest.reviewer_membership_id !== user.profile?.membershipId
+    ) {
+      row.value = undefined;
+      active.value = false;
+      exitTransferredTask('');
+    }
+  } finally {
+    refreshingTransfer = false;
+  }
+}
+function transferred(id: string) {
+  void refreshTransfer(id, true);
+}
+function checkTransfer({
+  id,
+  reason,
+}: {
+  id: string;
+  reason: 'conflict' | 'unknown' | 'forbidden';
+}) {
+  if (!showing(id)) return;
+  changed.value = reason === 'conflict';
+  unknownTransfer.value = reason === 'unknown';
+  if (reason !== 'forbidden') review.value = 'refresh';
+  void refreshTransfer(id, false);
+}
+uni.$on('task:transferred', transferred);
+uni.$on('task:transfer-check', checkTransfer);
+onUnload(() => {
+  uni.$off('task:transferred', transferred);
+  uni.$off('task:transfer-check', checkTransfer);
+});
 const logNames: Record<ActionLog['log_type'], string> = {
   PROGRESS: '进展',
   SUBMIT_VERIFY: '提交验收',
@@ -230,6 +314,7 @@ const now = useClock(() => (row.value ? [row.value] : []));
 const store = computed(
   () => user.stores.find((s) => s.storeId === row.value?.store_id)?.storeName || '门店信息待刷新',
 );
+const badge = computed(() => row.value && taskBadge(row.value));
 const timing = computed(() => row.value && due(row.value, now.value));
 const isPrep = computed(() => row.value?.action_type === 'NEW_STORE_PREP');
 function operation(log: ActionLog) {
@@ -301,7 +386,10 @@ function resolvePrep(complete: boolean) {
   );
 }
 function confirmReview() {
-  if (finishReview()) changed.value = false;
+  if (finishReview()) {
+    changed.value = false;
+    unknownTransfer.value = false;
+  }
 }
 function verify(decision: Decision) {
   const item = row.value;
@@ -378,22 +466,65 @@ function finishPlan(text: string, next: boolean) {
     },
   );
 }
+function exitTransferredTask(title = '已转派') {
+  const notify = () => {
+    if (title) uni.showToast({ title, icon: 'none' });
+  };
+  const toList = () => uni.switchTab({ url: '/pages/todo/index', complete: notify });
+  if (getCurrentPages().length > 1) uni.navigateBack({ success: notify, fail: toList });
+  else toList();
+}
+function transferAfterUnload(id: string, result: UnloadedResult) {
+  if (result === 'uncertain' || result === 'forbidden') {
+    const reason = result === 'forbidden' ? 'forbidden' : changed.value ? 'conflict' : 'unknown';
+    uni.$emit('task:transfer-check', { id, reason });
+  }
+  if (!user.paused && result !== 'committed') transferRevision.value++;
+  let title = '转派结果待核对';
+  if (result === 'committed') title = '已转派';
+  if (result === 'forbidden') title = '任务已转派或无权操作';
+  if (result === 'uncertain' && changed.value) title = '待办已变化，请重新核对';
+  uni.showToast({ title, icon: 'none' });
+}
 function change(input: Change) {
   const item = row.value;
   if (!item || busy.value || review.value || stale.value || !active.value) return;
+  if (input.operation === 'transfer' && !allowed('action.transfer')) return;
   // 只有从复盘编辑器提交的延期才消耗该草稿。独立延期表单与进展编辑器可同时存在。
   const submittedReview =
     reviewing.value && input.operation === 'defer' && input.body.review_conclusion
       ? editor.value
       : undefined;
   return writeCard(
-    () =>
-      changeTask(item.id, input, () => {
-        changed.value = true;
-      }),
+    async () => {
+      submittingTransfer.value = input.operation === 'transfer';
+      try {
+        return await changeTask(item.id, input, () => {
+          changed.value = true;
+        });
+      } finally {
+        submittingTransfer.value = false;
+      }
+    },
     () => {
       if (submittedReview && editor.value === submittedReview) submittedReview.clear();
       uni.showToast({ title: input.operation === 'transfer' ? '已转派' : '已延期', icon: 'none' });
+    },
+    {
+      onUncertain() {
+        unknownTransfer.value = input.operation === 'transfer' && !changed.value;
+      },
+      shouldExit(result) {
+        return (
+          input.operation === 'transfer' &&
+          ('receipt_only' in result || result.reviewer_membership_id !== user.profile?.membershipId)
+        );
+      },
+      exit: exitTransferredTask,
+      onUnloaded:
+        input.operation === 'transfer'
+          ? (result) => transferAfterUnload(item.id, result)
+          : undefined,
     },
   );
 }
@@ -430,15 +561,26 @@ function propose(input: ConfirmedPromotion) {
 </script>
 <style scoped lang="scss">
 @use '../report/report.scss';
+.transfer-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.24);
+}
+.transfer-loading {
+  padding: 32rpx 44rpx;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 16rpx;
+}
 .field {
   box-sizing: border-box;
 }
 .event {
   border-top: 1px solid #d6e2df;
   margin-top: 24rpx;
-}
-.late {
-  color: #ad2c27;
-  font-weight: 600;
 }
 </style>

@@ -73,7 +73,7 @@ function setup() {
   const manager = {
     getFileInfo: ({ success }) => success({ size: 23 }),
     readFile: ({ success }) => success({ data: new ArrayBuffer(23) }),
-    unlink({ filePath, success }) {
+    removeSavedFile({ filePath, success }) {
       removed.push(filePath);
       success();
     },
@@ -284,8 +284,8 @@ test('巡查超时后按原输入重放，明确已移交只提示、清图，�
     { flush: 'sync' },
   );
   s.api.respond = (body) => (body.client_msg_id === first ? s.fail(409, 30004) : ok(body));
-  const unlink = s.manager.unlink;
-  s.manager.unlink = ({ fail }) => fail({ errMsg: 'busy' });
+  const removeSavedFile = s.manager.removeSavedFile;
+  s.manager.removeSavedFile = ({ fail }) => fail({ errMsg: 'busy' });
   await queue.sync();
   stop();
   assert.deepEqual(s.calls[1], s.calls[0]);
@@ -297,7 +297,7 @@ test('巡查超时后按原输入重放，明确已移交只提示、清图，�
   );
   assert.equal(queue.pending, 0);
   assert.equal(queue.cleaning, true);
-  s.manager.unlink = unlink;
+  s.manager.removeSavedFile = removeSavedFile;
   await s.restart().sync();
   assert.equal(s.calls.length, 3);
   assert.deepEqual(s.removed, ['photo']);

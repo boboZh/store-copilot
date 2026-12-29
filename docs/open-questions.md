@@ -1,5 +1,11 @@
 # 开发待确认问题
 
+## 2026-12-29 · AC43 返回后重进同一待办（已确认并修复）
+
+- **已复现**　执行人确认转派后立即返回，从尚未更新的列表重进同单。新详情先读完，原请求随后提交并返回最小回执。[卸载后的反馈](../miniapp/src/pages/todo/detail.vue)提示「已转派」，新详情仍展示旧执行人、证据和操作入口。服务端仍复验职责和版本。此行为不符合 [AC43](store-rbac-requirements.md#单条转派验收)。
+- **用户确认**　提交转派时加模态遮罩，成功由请求回调广播 `task:transferred(taskId)`。转出退出，仍复核按原规则刷新。重开的同单收到事件后重读，失权退出。旧快照操作被拒时提示并刷新或返回。系统返回路径仍可能在网络回执前触发，遮罩不承担授权判断。
+- **处理**　复用 403/10003 PERMISSION_DENIED，任务冲突 409 重新核对。仅成功回执广播，结果不明不推测、不重发。已运行[详情与重进测试](../miniapp/test/tasks.test.cjs)和[服务端提交测试](../server/test/rbac-db-single-transfer.spec.ts)。微信原生返回及弱网手感待真机检查。
+
 ## 2026-12-28 · 待办单条转派（已确认）
 
 本次确认替代原 M3-S03 的单条转派准入规则，保留历史交接凭证、PC 整批交接及巡查接任校验。以下三项均已定案。
@@ -8,7 +14,7 @@
 2. 预置仅督导、执行总监有转派权。移除 `action.received.transfer` 及其自定义角色和委派引用，不自动换授。已有 `action.transfer` 保留，按新规执行。
 3. 执行人可主动转给合格复核人，合格复核人也可自留。排除当前执行人，允许连续转派和转回合格历史执行人。
 
-单店与跨店提报 SOP 均验池读权、完整来源及关联。其他已采纳规则见 [R6 与 AC39–AC44](store-rbac-requirements.md#单条转派执行人)、[S4](iam-store-rbac/07-api-design.md)及[权限矩阵](iam-store-rbac/03-permission-matrix.md)。运行实现与迁移待完成。
+单店与跨店提报 SOP 均验池读权、完整来源及关联。其他已采纳规则见 [R6 与 AC39–AC44](store-rbac-requirements.md#单条转派执行人)、[S4](iam-store-rbac/07-api-design.md)及[权限矩阵](iam-store-rbac/03-permission-matrix.md)。已实现，版本 3 迁移与隔离自测见[开发进度](../roadmap.md)。
 
 ## 2026-12-28 · WX-03 全员统一申请与四入口（已确认）
 

@@ -65,8 +65,8 @@ const rows = matrix
       roles: roles.filter((_, i) => flags[i] === '✓'),
     };
   });
-assert.equal(rows.length, 84);
-assert.equal(new Set(rows.map((r) => r.code)).size, 84);
+assert.equal(rows.length, 83);
+assert.equal(new Set(rows.map((r) => r.code)).size, 83);
 assert.deepEqual(
   roles.map((role) => rows.filter((r) => r.roles.includes(role)).length),
   [38, 17, 17, 24, 41, 26],
@@ -104,7 +104,7 @@ const definitions = roles
   .map((r, i) => `    ('${r}', '${names[i]}', '${i === 0 ? 'ADMIN' : 'PRESET'}')`)
   .join(',\n');
 const constraints = '../docs/contracts/constraints.sql';
-const upgrade = 'prisma/migrations/202612280002_catalog_v2/migration.sql';
+const upgrade = 'prisma/migrations/202612280004_catalog_v3/migration.sql';
 const sql = readFileSync(constraints, 'utf8')
   .replace(
     /-- BEGIN MATRIX[^]*?-- END MATRIX/,
@@ -119,30 +119,30 @@ const marker = '-- WX-03 personal receipt constraints';
 const increment = readFileSync(wechat, 'utf8');
 const boundary = sql.indexOf('BEGIN;\n-- WX-03 subscription constraints');
 assert(boundary > 0 && increment.includes(marker));
-// Version 1 is immutable. Share the version 2 definitions with the empty-schema path.
+assert.equal(increment.slice(increment.indexOf(marker)), sql.slice(sql.indexOf(marker)));
+// Previous migrations are immutable. Share the version 3 definitions with the empty-schema path.
 const migration = readFileSync(upgrade, 'utf8');
-const start = migration.indexOf('-- BEGIN GENERATED CATALOG V2');
+const start = migration.indexOf('-- BEGIN GENERATED CATALOG V3');
 const guard = sql.slice(
   sql.indexOf('CREATE FUNCTION protect_catalog'),
   sql.indexOf('CREATE TRIGGER protect_control'),
 );
 const functions = sql
-  .slice(sql.indexOf('CREATE FUNCTION public.builtin_matrix_v2'), boundary)
+  .slice(sql.indexOf('CREATE FUNCTION public.builtin_matrix_v3'), boundary)
   .split('COMMIT;')[0];
 assert(start > 0 && sql.includes(values) && sql.includes(definitions));
 const generated =
   migration.slice(0, start) +
-  `-- BEGIN GENERATED CATALOG V2
+  `-- BEGIN GENERATED CATALOG V3
 ${guard.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION')}
 ${functions}
-SELECT public.verify_builtin_v2(tenant_id) FROM public.tenant_authz WHERE seed_version=2;
+SELECT public.verify_builtin_v3(tenant_id) FROM public.tenant_authz WHERE seed_version=3;
 COMMIT;
 `;
 for (const [file, content] of [
   [tsPath, ts],
   [constraints, sql],
   [upgrade, generated],
-  [wechat, increment.slice(0, increment.indexOf(marker)) + sql.slice(sql.indexOf(marker))],
 ]) {
   if (process.argv.includes('--check'))
     assert.equal(readFileSync(file, 'utf8'), content, file + ' drift');

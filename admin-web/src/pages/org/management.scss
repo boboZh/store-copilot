@@ -1,16 +1,14 @@
 .management {
-	background: white;
-	border-radius: 12px;
-	--el-color-primary: #096d5d;
-	min-height: 540px;
-	min-width: 920px;
 	.tools {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		width: 100%;
 		flex-wrap: wrap;
-		padding-top: 14px;
+		padding: 16px;
+		background: var(--qc-surface);
+		border: 1px solid var(--qc-line);
+		border-radius: var(--qc-radius-panel);
 	}
 	.tools .el-input {
 		max-width: 250px;
@@ -25,7 +23,7 @@
 		margin-left: auto;
 	}
 	.muted {
-		color: #737b94;
+		color: var(--qc-muted);
 		font-size: 12px;
 		line-height: 1.6;
 	}
@@ -36,15 +34,7 @@
 	.el-form-item__content > .el-select {
 		width: 100%;
 	}
-	.el-table {
-		--el-table-header-bg-color: #f3f8f6;
-		--el-table-header-text-color: #3d5951;
-	}
-	.el-table :is(td, th).el-table__cell {
-		padding: 12px 0;
-	}
-	.el-table .cell {
-		word-break: normal;
-		overflow-wrap: anywhere;
+	.tools:empty {
+		display: none;
 	}
 }

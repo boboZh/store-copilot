@@ -93,7 +93,7 @@ BEGIN
     IF TG_OP = 'INSERT' AND NEW.seed_version = 0 THEN RETURN NEW; END IF;
     IF TG_OP = 'UPDATE' AND NEW.tenant_id = OLD.tenant_id AND NEW.version >= OLD.version THEN
       IF NEW.seed_version = OLD.seed_version THEN RETURN NEW; END IF;
-      IF current_user = 'store_seed_owner' AND OLD.seed_version = 0 AND NEW.seed_version = 2 THEN
+      IF current_user = 'store_seed_owner' AND OLD.seed_version = 0 AND NEW.seed_version = 3 THEN
         RETURN NEW;
       END IF;
     END IF;
@@ -401,7 +401,7 @@ GRANT SELECT, UPDATE(seed_version) ON public.tenant_authz TO store_seed_owner;
 GRANT SELECT, INSERT ON public.permission_definitions,public.role_definitions,public.role_permissions,
   public.tag_categories,public.tag_items,public.tenant_rules TO store_seed_owner;
 
-CREATE FUNCTION public.builtin_matrix_v2()
+CREATE FUNCTION public.builtin_matrix_v3()
 RETURNS TABLE(code text, name text, module text, clients text[], scope_kind text, configurable boolean, granted_to text[])
 LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
   VALUES
@@ -473,8 +473,7 @@ LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS
     ('action.plan.progress', '追加计划进展', '行动计划', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['PART_TIME','STAFF','MANAGER','SUPERVISOR','DIRECTOR']),
     ('action.plan.review', '复盘并完成', '行动计划', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['SUPERVISOR','DIRECTOR']),
     ('action.plan.create', '新建下一轮', '行动计划', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['SUPERVISOR','DIRECTOR']),
-    ('action.transfer', '转派执行职责', '转派与延期', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['SUPERVISOR']),
-    ('action.received.transfer', '接任后转派执行职责', '转派与延期', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['DIRECTOR']),
+    ('action.transfer', '转派执行职责', '转派与延期', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['SUPERVISOR','DIRECTOR']),
     ('action.defer', '延期', '转派与延期', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['MANAGER','SUPERVISOR','DIRECTOR']),
     ('handover.assignee.receive', '接收整批执行职责', '交接接收资格', ARRAY['SERVER'], 'RESOURCE', true, ARRAY['MANAGER','SUPERVISOR']),
     ('handover.reviewer.receive', '接收整批复核职责', '交接接收资格', ARRAY['SERVER'], 'RESOURCE', true, ARRAY['SUPERVISOR','DIRECTOR']),
@@ -492,7 +491,7 @@ LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS
     ('notification.mark', '标为已读', 'AI与提醒', ARRAY['WECHAT_MINI'], 'RESOURCE', true, ARRAY['PART_TIME','STAFF','MANAGER','SUPERVISOR','DIRECTOR'])
   -- END MATRIX
 $$;
-CREATE FUNCTION public.builtin_roles_v2()
+CREATE FUNCTION public.builtin_roles_v3()
 RETURNS TABLE(builtin_code text, name text, kind text)
 LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
   VALUES
@@ -507,19 +506,19 @@ LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS
 $$;
 
 -- Compare sets in both directions. An extra edge is as invalid as a missing one.
-CREATE FUNCTION public.verify_builtin_v2(t text) RETURNS boolean
+CREATE FUNCTION public.verify_builtin_v3(t text) RETURNS boolean
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF EXISTS (
-    WITH expected AS (SELECT code,name,module,clients,scope_kind,configurable FROM public.builtin_matrix_v2()),
+    WITH expected AS (SELECT code,name,module,clients,scope_kind,configurable FROM public.builtin_matrix_v3()),
     actual AS (SELECT code,name,module,clients,scope_kind,configurable FROM public.permission_definitions WHERE tenant_id=t)
     (TABLE expected EXCEPT TABLE actual) UNION ALL (TABLE actual EXCEPT TABLE expected)
   ) OR EXISTS (
-    WITH expected AS (SELECT * FROM public.builtin_roles_v2()),
+    WITH expected AS (SELECT * FROM public.builtin_roles_v3()),
     actual AS (SELECT builtin_code,name,kind FROM public.role_definitions WHERE tenant_id=t AND kind<>'CUSTOM')
     (TABLE expected EXCEPT TABLE actual) UNION ALL (TABLE actual EXCEPT TABLE expected)
   ) OR EXISTS (
-    WITH expected AS (SELECT code,unnest(granted_to) FROM public.builtin_matrix_v2()),
+    WITH expected AS (SELECT code,unnest(granted_to) FROM public.builtin_matrix_v3()),
     actual AS (SELECT p.permission_code,r.builtin_code FROM public.role_permissions p
       JOIN public.role_definitions r ON r.tenant_id=p.tenant_id AND r.id=p.role_id
       WHERE p.tenant_id=t AND r.kind<>'CUSTOM')
@@ -530,18 +529,18 @@ BEGIN
   RETURN true;
 END $$;
 
-CREATE FUNCTION public.seed_builtin_v2(t text) RETURNS boolean
+CREATE FUNCTION public.seed_builtin_v3(t text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM 1 FROM public.tenant_authz WHERE tenant_id=t AND seed_version=0 FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Missing or already initialized tenant'; END IF;
 
   INSERT INTO public.permission_definitions(tenant_id,code,name,module,clients,scope_kind,configurable)
-    SELECT t,code,name,module,clients,scope_kind,configurable FROM public.builtin_matrix_v2();
+    SELECT t,code,name,module,clients,scope_kind,configurable FROM public.builtin_matrix_v3();
   INSERT INTO public.role_definitions(tenant_id,kind,builtin_code,name,status)
-    SELECT t,kind,builtin_code,name,'ACTIVE' FROM public.builtin_roles_v2();
+    SELECT t,kind,builtin_code,name,'ACTIVE' FROM public.builtin_roles_v3();
   INSERT INTO public.role_permissions(tenant_id,role_id,permission_code)
-    SELECT t,r.id,m.code FROM public.builtin_matrix_v2() m
+    SELECT t,r.id,m.code FROM public.builtin_matrix_v3() m
       JOIN public.role_definitions r ON r.tenant_id=t AND r.builtin_code=ANY(m.granted_to);
 
   INSERT INTO public.tenant_rules(id,tenant_id) VALUES(gen_random_uuid(),t);
@@ -569,17 +568,17 @@ BEGIN
       d.stream='A' AND d.code='LOSS' AND label IN ('操作破损','过期/变质报损')
     FROM categories c JOIN dictionary d ON c.workstream::text=d.stream AND c.code=d.code
     CROSS JOIN LATERAL unnest(d.labels) WITH ORDINALITY AS items(label,position_no);
-  PERFORM public.verify_builtin_v2(t);
-  UPDATE public.tenant_authz SET seed_version=2 WHERE tenant_id=t;
+  PERFORM public.verify_builtin_v3(t);
+  UPDATE public.tenant_authz SET seed_version=3 WHERE tenant_id=t;
   RETURN true;
 END $$;
 
-REVOKE ALL ON FUNCTION public.builtin_matrix_v2(),public.builtin_roles_v2(),
-  public.verify_builtin_v2(text),public.seed_builtin_v2(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.builtin_matrix_v2(),public.builtin_roles_v2(),
-  public.verify_builtin_v2(text) TO store_seed_owner,rbac_runtime;
-ALTER FUNCTION public.seed_builtin_v2(text) OWNER TO store_seed_owner;
-GRANT EXECUTE ON FUNCTION public.seed_builtin_v2(text) TO rbac_runtime;
+REVOKE ALL ON FUNCTION public.builtin_matrix_v3(),public.builtin_roles_v3(),
+  public.verify_builtin_v3(text),public.seed_builtin_v3(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.builtin_matrix_v3(),public.builtin_roles_v3(),
+  public.verify_builtin_v3(text) TO store_seed_owner,rbac_runtime;
+ALTER FUNCTION public.seed_builtin_v3(text) OWNER TO store_seed_owner;
+GRANT EXECUTE ON FUNCTION public.seed_builtin_v3(text) TO rbac_runtime;
 COMMIT;
 BEGIN;
 -- WX-03 subscription constraints

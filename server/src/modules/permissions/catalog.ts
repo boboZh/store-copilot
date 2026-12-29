@@ -686,17 +686,7 @@ export const catalog = [
     scopeKind: 'RESOURCE',
     configurable: true,
     qualification: false,
-    roles: ['SUPERVISOR'],
-  },
-  {
-    code: 'action.received.transfer',
-    name: '接任后转派执行职责',
-    module: '转派与延期',
-    clients: ['WECHAT_MINI'],
-    scopeKind: 'RESOURCE',
-    configurable: true,
-    qualification: false,
-    roles: ['DIRECTOR'],
+    roles: ['SUPERVISOR', 'DIRECTOR'],
   },
   {
     code: 'action.defer',

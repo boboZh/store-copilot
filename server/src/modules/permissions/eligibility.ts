@@ -123,8 +123,7 @@ const activeStore = {
 const activeGrant = {
   status: 'ACTIVE',
   profile: { accessStatus: 'ACTIVE', removedAt: null },
-  tenant: { seedVersion: 2 },
-  grantScopes: { some: { purpose: 'USE' } },
+  tenant: { seedVersion: 3 },
 } as const;
 const activeRole = { kind: { not: 'ADMIN' }, status: 'ACTIVE', deletedAt: null } as const;
 const useScopes = {
@@ -223,22 +222,29 @@ export async function localCandidates(
       ...((verified || limited) && {
         membershipId: { in: verified ? [...verified.members.keys()] : [...limited!] },
       }),
-      role: {
-        ...activeRole,
-        AND: operations.map((permissionCode) => ({
-          rolePermissions: { some: { permissionCode } },
-        })),
-      },
+      role: activeRole,
     },
     select: {
       membershipId: true,
       profile: { select: { accountId: true, lastMembershipVersion: true } },
+      // Batch the required permissions by role instead of joining a correlated
+      // EXISTS per operation to every grant. Empty USE scopes fail covers below.
+      role: {
+        select: {
+          rolePermissions: {
+            where: { permissionCode: { in: [...operations] } },
+            select: { permissionCode: true },
+          },
+        },
+      },
       grantScopes: useScopes,
     },
     orderBy: { membershipId: 'asc' },
   });
   const people = new Map<string, Person>();
-  for (const { membershipId, profile, grantScopes } of grants) {
+  for (const { membershipId, profile, role, grantScopes } of grants) {
+    if (!operations.every((op) => role.rolePermissions.some((p) => p.permissionCode === op)))
+      continue;
     if (!targets.every((store) => covers(grantScopes, store.id, store.region.path))) continue;
     if (verified) {
       const row = verified.members.get(membershipId);

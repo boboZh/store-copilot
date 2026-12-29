@@ -193,6 +193,7 @@ function setup(testPhoneEnabled = false) {
     const hooks = {};
     modules['@dcloudio/uni-app'] = {
       onShow: (fn) => (hooks.show = fn),
+      onHide: (fn) => (hooks.hide = fn),
       onLoad: (fn) => (hooks.open = fn),
       onUnload: (fn) => (hooks.close = fn),
     };
@@ -201,7 +202,13 @@ function setup(testPhoneEnabled = false) {
       .split('<script setup lang="ts">')[1]
       .split('</script>')[0];
     if (name === 'mine')
-      return { ...load(source + '\nexport { select, switchTenant, logout };'), ...hooks };
+      return {
+        ...load(
+          source +
+            '\nexport { openSwitcher, rows, choices, activeRow, pick, tenantError, loadTenants, logout };',
+        ),
+        ...hooks,
+      };
     return {
       ...load(
         source +
@@ -914,7 +921,7 @@ test('测试手机号默认关闭，开启后只走业务模拟接口，选择�
   const disabled = setup();
   await assert.rejects(disabled.loginWithTestPhone(phone));
   assert.equal(disabled.calls.length, 0);
-  const { loginPage, replies, user, calls, cache } = setup(true);
+  const { loginPage, replies, user, calls, cache, uni } = setup(true);
   replies.push(
     biz({ status: 'TENANT_SELECTION_REQUIRED', tenants: [first, second] }),
     biz({ ...switched, status: 'SUCCESS' }),
@@ -930,6 +937,25 @@ test('测试手机号默认关闭，开启后只走业务模拟接口，选择�
   assert.equal(calls[1].header.Authorization, undefined);
   assert.deepEqual(calls[1].data, { phone, tenant_id: second.tenant_id });
   assert.equal(user.isTest, true);
+  const mine = loginPage('mine');
+  replies.push(biz(me(second)));
+  await mine.show();
+  mine.openSwitcher('tenant');
+  assert.deepEqual(
+    mine.choices.value.map((t) => t.name),
+    ['甲', '乙'],
+  );
+  assert.equal(calls.length, 4);
+  let modal;
+  uni.showModal = (options) => (modal = options);
+  mine.pick(first.tenant_id);
+  assert.equal(modal.editable, true);
+  replies.push(biz({ ...session, status: 'SUCCESS' }), biz({ closed: true }), biz(me()));
+  await modal.success({ confirm: true, content: phone });
+  assert.equal(user.tenantId, first.tenant_id);
+  assert.deepEqual(calls[4].data, { phone, tenant_id: first.tenant_id });
+  assert.deepEqual(await user.candidates(), [first, second]);
+  assert.equal(calls.length, 7);
   assert.equal(JSON.stringify([...cache]).includes(phone), false);
 });
 
@@ -943,11 +969,181 @@ test('业务 401 清空本地身份，不自动重放业务请求', async () => 
   assert.equal(calls.length, 2);
   assert.equal(launches.length, 1);
 });
-test('我的页面切换门店视角、换企业、重启恢复和退出', async () => {
+const oneTenant = iam({ account_id: id(3), tenant_id: first.tenant_id, tenants: [first] });
+
+test('我的依次显示企业、门店、角色，只有多项可切换', async () => {
+  for (const multiple of ['store', 'role', 'tenant', 'none']) {
+    const { loginPage, user, replies, calls, launches } = setup();
+    const profile = me();
+    if (multiple !== 'role') profile.roles.pop();
+    if (multiple !== 'store') profile.stores.pop();
+    replies.push(biz(profile), biz(profile), multiple === 'tenant' ? candidates : oneTenant);
+    await user.signIn(session);
+    const mine = loginPage('mine');
+    await mine.show();
+    assert.deepEqual(
+      mine.rows.value.map((row) => [row.label, row.value]),
+      [
+        ['企业', '甲'],
+        ['门店', '同名店'],
+        ['角色', '门店协作'],
+      ],
+    );
+    for (const row of mine.rows.value) {
+      if (row.kind === multiple) continue;
+      assert.equal(row.action, '');
+      mine.openSwitcher(row.kind);
+      assert.equal(mine.activeRow.value, undefined);
+    }
+    if (multiple !== 'none') {
+      mine.openSwitcher(multiple);
+      assert.equal(mine.activeRow.value.kind, multiple);
+      const expected = { store: [4, 5], role: [100, 101], tenant: [1, 2] };
+      assert.deepEqual(
+        mine.choices.value.map((v) => v.id),
+        expected[multiple].map(id),
+      );
+    }
+    assert.equal(calls.length, 3);
+    assert.deepEqual(launches, []);
+  }
+});
+
+test('切换门店不换角色和企业，重名门店显示编码，当前项及其他列表的选项不可提交', async () => {
+  const { loginPage, user, replies, calls, launches } = setup();
+  replies.push(biz(me()), biz(me()), candidates, biz(me()));
+  await user.signIn(session, first);
+  const mine = loginPage('mine');
+  const refreshing = mine.show();
+  mine.openSwitcher('store');
+  assert.equal(mine.activeRow.value, undefined);
+  await refreshing;
+  mine.openSwitcher('store');
+  assert.equal(mine.activeRow.value.detail, 'S4');
+  assert.match(mine.choices.value[1].detail, /^S5 · /);
+  mine.pick(user.currentStoreId);
+  mine.pick(id(101));
+  assert.equal(mine.activeRow.value.kind, 'store');
+  assert.equal(calls.length, 3);
+  const selecting = mine.pick(id(5));
+  assert.equal(mine.activeRow.value, undefined);
+  mine.pick(id(4));
+  await selecting;
+  assert.equal(calls.length, 4);
+  assert.equal(user.currentStoreId, id(5));
+  assert.equal(user.currentRole, id(100));
+  assert.equal(user.tenantId, first.tenant_id);
+  assert.deepEqual(launches, ['/pages/home/index']);
+});
+
+test('切换角色后优先保留仍有权限的门店，重新发放同一角色授权不继承旧店', async () => {
+  const { loginPage, user, replies } = setup();
+  const newRole = { ...nextRole(), stores: me().stores };
+  replies.push(
+    biz(me()),
+    biz(me()),
+    biz(me()),
+    oneTenant,
+    biz(newRole),
+    biz({ ...newRole, grant_id: id(203), context_version: '3' }),
+  );
+  await user.signIn(session, first);
+  await user.selectStore(id(5));
+  const mine = loginPage('mine');
+  await mine.show();
+  mine.openSwitcher('role');
+  await mine.pick(id(101));
+  assert.equal(user.currentRole, id(101));
+  assert.equal(user.currentStoreId, id(5));
+  assert.equal(user.tenantId, first.tenant_id);
+  await user.reloadProfile();
+  assert.equal(user.currentStoreId, id(4));
+});
+
+test('尚未选定角色时先明确选择，多角色弹出列表，唯一角色直接启用', async () => {
+  for (const multiple of [false, true]) {
+    const { loginPage, user, replies } = setup();
+    const profile = {
+      ...noRole(),
+      context_version: '1',
+      access: 'AUTHORIZED',
+      roles: multiple ? me().roles : me().roles.slice(1),
+    };
+    replies.push(
+      biz(profile),
+      biz(profile),
+      oneTenant,
+      biz({ ...nextRole(), roles: profile.roles }),
+    );
+    await user.signIn(session);
+    const mine = loginPage('mine');
+    await mine.show();
+    assert.deepEqual(
+      mine.rows.value.map((row) => row.kind),
+      ['tenant', 'role'],
+    );
+    assert.equal(mine.rows.value[1].action, multiple ? '切换' : '启用');
+    await mine.openSwitcher('role');
+    if (multiple) {
+      assert.equal(user.currentRole, undefined);
+      assert.equal(mine.choices.value.length, 2);
+      await mine.pick(id(101));
+    }
+    assert.equal(mine.activeRow.value, undefined);
+    assert.equal(user.currentRole, id(101));
+    assert.equal(user.currentStoreId, id(5));
+  }
+});
+
+test('企业列表暂不可用时仍可选角色和门店，独立重试并忽略离页后的结果', async () => {
+  const { loginPage, user, replies } = setup();
+  let finish;
+  replies.push(biz(me()), biz(me()), { statusCode: 503 }, (o) => (finish = o.success));
+  await user.signIn(session, first);
+  const mine = loginPage('mine');
+  await mine.show();
+  assert.match(mine.tenantError.value, /企业/);
+  assert.deepEqual(
+    mine.rows.value.map((r) => r.action),
+    ['', '切换', '切换'],
+  );
+  const pending = mine.loadTenants();
+  await new Promise(setImmediate);
+  mine.openSwitcher('store');
+  assert.equal(mine.activeRow.value.kind, 'store');
+  mine.hide();
+  finish(candidates);
+  await pending;
+  assert.equal(mine.activeRow.value, undefined);
+  assert.equal(mine.rows.value[0].action, '');
+});
+
+test('我的没有角色时仍可切换企业，选中目标才确认，取消保留原企业', async () => {
+  const { loginPage, user, replies, launches, uni } = setup();
+  replies.push(biz(noRole()), biz(noRole()), candidates);
+  await user.signIn(session, first);
+  const mine = loginPage('mine');
+  await mine.show();
+  let modal;
+  uni.showModal = (options) => (modal = options);
+  mine.openSwitcher('tenant');
+  assert.equal(modal, undefined);
+  assert.equal(mine.choices.value.length, 2);
+  mine.pick(second.tenant_id);
+  assert.equal(mine.activeRow.value, undefined);
+  assert.match(modal.title, /乙/);
+  await modal.success({ confirm: false });
+  assert.equal(user.tenantId, first.tenant_id);
+  assert.deepEqual(launches, []);
+});
+
+test('我的页面切换角色、换企业、重启恢复和退出', async () => {
   const { loginPage, user, replies, calls, launches, cache, store } = setup();
   replies.push(
     biz(me()),
     biz(me()),
+    candidates,
+    biz(nextRole()),
     biz(nextRole()),
     candidates,
     iam(switched),
@@ -958,20 +1154,27 @@ test('我的页面切换门店视角、换企业、重启恢复和退出', async
   await user.signIn(session, first);
   const mine = loginPage('mine');
   await mine.show();
-  await mine.select(id(101));
+  mine.openSwitcher('role');
+  await mine.pick(id(101));
+  assert.equal(mine.activeRow.value, undefined);
   assert.equal(user.currentRole, id(101));
-  mine.switchTenant();
-  assert.equal(launches.at(-1), '/pages/login/index?switch=1');
-  const change = loginPage();
-  await change.open({ switch: '1' });
-  change.choose(first);
-  assert.equal(calls.length, 4);
-  change.choose(second);
+  assert.equal(user.currentStoreId, id(5));
+  const storeRow = mine.rows.value.find((row) => row.kind === 'store');
+  assert.equal(storeRow.action, '');
+  assert.equal(storeRow.detail, undefined);
+  mine.hide();
+  await mine.show();
+  mine.openSwitcher('tenant');
+  mine.pick(first.tenant_id);
+  assert.equal(calls.length, 6);
+  mine.pick(second.tenant_id);
+  assert.equal(mine.activeRow.value, undefined);
   await new Promise(setImmediate);
   assert.equal(user.tenantId, second.tenant_id);
   assert.equal(user.currentRole, id(100));
   assert.equal(launches.at(-1), '/pages/home/index');
-  assert.equal(calls[6].header.Authorization, 'Bearer ' + switched.access_token);
+  assert.deepEqual(calls[6].data, { target_tenant_id: second.tenant_id });
+  assert.equal(calls[8].header.Authorization, 'Bearer ' + switched.access_token);
   const restored = store();
   restored.hydrate();
   await restored.reloadProfile();
@@ -1721,16 +1924,19 @@ test('断网只保留本次已核实的本地录入能力，服务暂停、冷�
   assert.equal(user.canDraft('memo.create'), false);
 });
 
-test('订阅接口限流或不可用不暂停业务，普通请求仍按原规则暂停',async()=>{
- const {user,replies,http}=setup();
- replies.push(biz(me()));
- await user.signIn(session);
- for(const op of ['prepare','result']){
-  replies.push({statusCode:op==='prepare'?429:503,data:{code:50003,message:'服务繁忙'}});
-  await assert.rejects(http.post('/me/wechat-subscriptions/'+op,{}, {silentError:true}));
-  assert.equal(user.paused,false);
- }
- replies.push({statusCode:503,data:{code:50003,message:'服务繁忙'}});
- await assert.rejects(http.get('/memos'));
- assert.equal(user.paused,true);
+test('订阅接口限流或不可用不暂停业务，普通请求仍按原规则暂停', async () => {
+  const { user, replies, http } = setup();
+  replies.push(biz(me()));
+  await user.signIn(session);
+  for (const op of ['prepare', 'result']) {
+    replies.push({
+      statusCode: op === 'prepare' ? 429 : 503,
+      data: { code: 50003, message: '服务繁忙' },
+    });
+    await assert.rejects(http.post('/me/wechat-subscriptions/' + op, {}, { silentError: true }));
+    assert.equal(user.paused, false);
+  }
+  replies.push({ statusCode: 503, data: { code: 50003, message: '服务繁忙' } });
+  await assert.rejects(http.get('/memos'));
+  assert.equal(user.paused, true);
 });

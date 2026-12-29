@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const ts = require('typescript');
 
 function load(name, uni, wx, modules = {}) {
@@ -40,7 +41,7 @@ function device() {
       success({ size: files.get(filePath) });
     },
     readFile: ({ filePath, success }) => success({ data: new ArrayBuffer(files.get(filePath)) }),
-    unlink({ filePath, success, fail }) {
+    removeSavedFile({ filePath, success, fail }) {
       removed.push(filePath);
       if (!files.delete(filePath)) return fail({ errMsg: 'no such file' });
       success();
@@ -89,6 +90,34 @@ test('按实际大小逐级压缩，恰好 800 KB 只保存压缩后的文件，
   await images.unlinkImage(saved);
   await images.unlinkImage(saved);
   assert.equal(files.has(saved), false);
+});
+
+test('清理已保存图片时，文件不存在或缓存目录已空视为成功，权限错误保留待清理状态', async () => {
+  const { images, manager } = device();
+  let completed = 0;
+  function clean(errCode) {
+    manager.removeSavedFile = ({ fail }) => fail({ errCode, errMsg: 'removeSavedFile:fail' });
+    return images.unlinkImage('saved', () => completed++);
+  }
+  await clean(1300002);
+  await clean(1301100);
+  await assert.rejects(clean(1300013), /清理失败/);
+  assert.equal(completed, 2);
+});
+
+test('只读取视图内的图片字节，非二进制、空文件和超限各自提示', async () => {
+  const { images, manager } = device();
+  const read = (data, size) => {
+    manager.readFile = ({ success }) => success({ data });
+    return images.readImage('saved', size);
+  };
+  const view = new Uint8Array([0, 255, 216, 1]).subarray(1, 3);
+  const { bytes } = await read(view, 2);
+  assert.ok(bytes instanceof ArrayBuffer);
+  assert.deepEqual([...new Uint8Array(bytes)], [255, 216]);
+  for (const data of ['ab', { byteLength: 2 }, null]) await assert.rejects(read(data, 2), /读取/);
+  await assert.rejects(read(new ArrayBuffer(0), 0), /为空/);
+  await assert.rejects(read(new ArrayBuffer(819201), 819201), /800 KB/);
 });
 
 test('持续超限、空文件、保存失败均不返回临时路径', async () => {
@@ -230,6 +259,40 @@ function setup(withTransport = false) {
     modules,
   };
 }
+
+test('两条待同步记录遇到真实大小不符时保留，重试兼容跨上下文的图片并按序提交', async () => {
+  const s = setup();
+  const first = await s.add('A', [3]);
+  const second = await s.add('A');
+  const saved = structuredClone(s.cache.get(KEY));
+  const queue = s.restart();
+  s.app.isConnected = true;
+  s.manager.readFile = ({ success }) => success({ data: new ArrayBuffer(2) });
+  await queue.sync();
+  assert.match(queue.warning, /大小已变化/);
+  assert.equal(queue.pending, 2);
+  assert.deepEqual(s.cache.get(KEY), saved);
+  assert.equal(s.calls.length + s.uploads.length + s.removed.length, 0);
+
+  const data = vm.runInNewContext('new Uint8Array([255, 216, 0]).buffer');
+  assert.equal(data instanceof ArrayBuffer, false);
+  s.manager.readFile = ({ success }) => success({ data });
+  const upload = s.api.uploadPrivateImage;
+  s.api.uploadPrivateImage = (type, mime, bytes) => {
+    assert.ok(bytes instanceof ArrayBuffer);
+    assert.deepEqual([...new Uint8Array(bytes)], [255, 216, 0]);
+    return upload(type, mime, bytes);
+  };
+  await queue.sync();
+  assert.equal(queue.warning, '');
+  assert.equal(queue.pending, 0);
+  assert.deepEqual(
+    s.calls.map(([, body]) => body.client_msg_id),
+    [first, second],
+  );
+  assert.equal(s.uploads.length, 1);
+  assert.equal(s.files.size, 0);
+});
 
 test('断网入队，重启后按原门店、轨道和图片顺序提交，成功才清图', async () => {
   const s = setup();
@@ -404,14 +467,15 @@ test('冲突或响应门店不匹配均保留原记录和图片', async () => {
 test('服务器成功后本地清理异常，重启只清理不再次提交', async () => {
   const s = setup();
   await s.add('B', [10, 20]);
-  const unlink = s.manager.unlink;
-  s.manager.unlink = (opts) => (s.removed.length ? opts.fail({ errMsg: 'busy' }) : unlink(opts));
+  const removeSavedFile = s.manager.removeSavedFile;
+  s.manager.removeSavedFile = (opts) =>
+    s.removed.length ? opts.fail({ errMsg: 'busy' }) : removeSavedFile(opts);
   s.app.isConnected = true;
   await s.queue.sync();
   assert.equal(s.queue.pending, 0);
   assert.ok(s.queue.cleaning);
   assert.match(s.queue.warning, /清理/);
-  s.manager.unlink = unlink;
+  s.manager.removeSavedFile = removeSavedFile;
   const next = s.restart();
   await next.sync();
   assert.equal(s.calls.length, 1);
@@ -753,7 +817,7 @@ test('已确认图片删除持续失败不会阻塞后续记录，也不重发�
   const s = setup();
   const first = await s.add('B', [100]);
   const second = await s.add('A');
-  s.manager.unlink = ({ fail }) => fail({ errMsg: 'busy' });
+  s.manager.removeSavedFile = ({ fail }) => fail({ errMsg: 'busy' });
   s.app.isConnected = true;
   await s.queue.sync();
   await s.restart().sync();
@@ -795,10 +859,10 @@ test('移除和丢弃草稿后删除失败，较早的异步回调不覆盖新�
   await p.hooks.open({});
   p.hooks.show();
   p.voice.value.restoreDraft();
-  const unlink = s.manager.unlink;
+  const removeSavedFile = s.manager.removeSavedFile;
   let complete;
-  s.manager.unlink = (opts) => {
-    if (opts.filePath === 'slow') complete = () => unlink(opts);
+  s.manager.removeSavedFile = (opts) => {
+    if (opts.filePath === 'slow') complete = () => removeSavedFile(opts);
     else opts.fail({ errMsg: 'busy' });
   };
   p.removeImage(0);
@@ -813,7 +877,7 @@ test('移除和丢弃草稿后删除失败，较早的异步回调不覆盖新�
   assert.deepEqual(s.removed, ['slow']);
   p.hooks.close();
 
-  s.manager.unlink = unlink;
+  s.manager.removeSavedFile = removeSavedFile;
   s.images = load('features/voice/images', s.uni, s.wx);
   pages(s);
   assert.deepEqual(s.removed, imagePaths);
@@ -1196,7 +1260,8 @@ test('我的每次展示后按在册角色更新提示，忽略异企业、账�
   const current = { id: user.currentRole, name: '乙角色' };
   user.profile.roles = [role, current];
   let show;
-  modules['@dcloudio/uni-app'] = { onShow: (fn) => (show = fn) };
+  modules['@dcloudio/uni-app'] = { onShow: (fn) => (show = fn), onHide() {} };
+  user.candidates = async () => [];
   modules['@/features/voice/queue'] = { useVoiceQueue: () => s.queue };
   modules['@/types/domain'] = {};
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/mine/index.vue'), 'utf8');

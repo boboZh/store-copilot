@@ -1,4 +1,3 @@
-import { RequireAnyRead } from '../permissions/operation.guard';
 import { ActionPlan } from './action-plan';
 import { ResponsibilityChanges } from './responsibility-changes';
 import { confirmedPlan } from './confirmation-input';
@@ -116,13 +115,15 @@ export class ActionsController {
     return this.plans.create(parse(confirmedPlan, body));
   }
   @Get('actions/:id/transfer-options')
-  @RequireAnyRead('action.transfer', 'action.received.transfer')
+  @RequireOperation('action.transfer')
+  @Header('Cache-Control', 'no-store')
   options(@Param('id') id: string) {
     return this.changes.options(parse(uuid, id));
   }
   @Post('actions/:id/transfer')
   @HttpCode(200)
-  @RequireAnyWrite('action.transfer', 'action.received.transfer')
+  @RequireOperation('action.transfer')
+  @Header('Cache-Control', 'no-store')
   transfer(@Param('id') id: string, @Body() body: unknown) {
     return this.changes.change(parse(uuid, id), parse(transferInput, body));
   }

@@ -15,7 +15,7 @@ function setup() {
     draftScope: 'session',
     isLoggedIn: true,
     currentStoreId: 'store',
-    currentStore: { roles: ['SUPERVISOR'] },
+    currentStore: { storeId: 'store' },
     stores: [],
   });
   const progress = { observe: () => () => {}, refresh: async () => {}, dismiss() {} };
@@ -24,6 +24,13 @@ function setup() {
     people: async () => ({ assignees: [], reviewers: [], targets: [] }),
   };
   const toasts = [];
+  const events = new (require('node:events').EventEmitter)();
+  const uni = {
+    showToast: ({ title }) => toasts.push(title),
+    $on: events.on.bind(events),
+    $off: events.off.bind(events),
+    $emit: events.emit.bind(events),
+  };
   const modules = {
     vue,
     '@/stores': { useUserStore: () => user, useAppStore: () => app },
@@ -33,9 +40,16 @@ function setup() {
       onLoad: (fn) => (hooks.load = fn),
       onShow: (fn) => (hooks.show = fn),
       onHide: (fn) => (hooks.hide = fn),
-      onUnload: (fn) => (hooks.unload = fn),
+      onUnload(fn) {
+        const previous = hooks.unload;
+        hooks.unload = () => {
+          previous?.();
+          fn();
+        };
+      },
     },
     '../report/progress': { useProgress: () => progress },
+    '../todo/responsibility': { transferRevision: vue.ref(0) },
     '@/pages/report/progress': { useProgress: () => progress },
     '@/api/health': {},
   };
@@ -55,7 +69,7 @@ function setup() {
         return modules[key];
       },
       out,
-      { showToast: ({ title }) => toasts.push(title) },
+      uni,
       ...Object.values(globals),
     );
     return out;
@@ -95,7 +109,7 @@ function setup() {
     else page.edit('new');
     return page;
   }
-  return { hooks, app, user, report, open, load, failure, toasts, progress, modules };
+  return { hooks, app, user, report, open, load, failure, toasts, progress, modules, uni };
 }
 
 module.exports = { setup, tick, input };

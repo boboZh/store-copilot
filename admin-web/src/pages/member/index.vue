@@ -6,7 +6,7 @@
 			<el-button v-if="has('role.read')" @click="$router.push('/roles')">角色权限管理</el-button>
 		</template>
 		<template #pageContainer>
-			<main>
+			<main class="qc-panel">
 				<el-alert v-if="error || failure" type="error" :title="error || failure" :closable="false" />
 				<el-tabs v-model="tab">
 					<el-tab-pane v-if="has('grant.read')" label="成员授权" name="grants">

@@ -4,78 +4,59 @@
     <template v-if="user.isLoggedIn">
       <view class="identity">
         <view class="avatar">{{ user.profile?.name.slice(0, 1) }}</view>
-        <view class="grow">
-          <text class="title">{{ user.profile?.name }}</text>
-          <text class="muted">{{ user.stores.length }} 家可用门店</text>
-        </view>
-        <text v-if="user.currentRole" class="badge">{{ user.roleName }}</text>
+        <text class="title grow">{{ user.profile?.name }}</text>
       </view>
       <view class="panel">
-        <button class="row" :disabled="checking || user.switching" @tap="switchTenant">
+        <button
+          v-for="row in rows"
+          :key="row.kind"
+          class="context"
+          :disabled="checking || !row.action"
+          :hover-class="row.action ? 'pressed' : 'none'"
+          @tap="openSwitcher(row.kind)"
+        >
+          <text class="label">{{ row.label }}</text>
           <view class="grow">
-            <text class="muted">{{ user.tenantName ? '当前企业' : '企业 ID' }}</text>
-            <text>{{ user.tenantName || user.tenantId }}</text>
+            <text class="section">{{ row.value }}</text>
+            <text v-if="row.detail" class="muted">{{ row.detail }}</text>
           </view>
-          <text class="action">查看企业 ›</text>
+          <text v-if="row.action" class="action">{{ row.action }} ›</text>
         </button>
+      </view>
+      <SwitchSheet
+        v-if="activeRow"
+        :title="'切换' + activeRow.label"
+        :current-id="activeRow.currentId"
+        :choices="choices"
+        @close="sheet = undefined"
+        @pick="pick"
+      />
+      <view v-if="tenantError && !user.switching" class="error">
+        <text>{{ tenantError }}</text>
+        <button :disabled="checking || loadingTenants" @tap="loadTenants">重试获取企业</button>
       </view>
       <view v-if="user.switching" class="panel queue">
         <text>切换待确认，业务操作已暂停。</text>
         <button @tap="login">继续确认</button>
       </view>
       <template v-else>
-        <view class="heading">
-          <text class="section">当前角色</text>
-          <text v-if="checking" class="muted">正在核对权限</text>
-        </view>
+        <text v-if="checking" class="muted hint">{{
+          changingTenant ? '正在切换企业' : '正在核对权限'
+        }}</text>
         <view v-if="message || user.paused" class="error">
           <text>{{ message || '权限待核对，请重试' }}</text>
           <button :disabled="checking" @tap="refresh">重试</button>
         </view>
         <template v-else>
-          <view v-if="user.profile?.roles.length" class="roles">
-            <button
-              v-for="role in user.profile.roles"
-              :key="role.id"
-              class="role"
-              :disabled="checking"
-              :class="{ selected: user.currentRole === role.id }"
-              @tap="select(role.id)"
-            >
-              {{ user.currentRole === role.id ? '✓ ' : '' }}{{ role.name }}
-            </button>
-          </view>
-          <text v-else class="muted">{{
+          <text v-if="!checking && !user.profile?.roles.length" class="muted hint">{{
             user.profile?.access === 'NONE'
               ? '暂无产品访问资格，请联系管理员'
               : '已进入工作台，请联系管理员分配角色'
           }}</text>
           <SubscribeHint v-if="user.currentRole && !checking" manual />
-          <text v-if="draftRoles" class="muted">
+          <text v-if="draftRoles" class="muted hint">
             本机有其他角色的草稿，请切回「{{ draftRoles }}」并选择原门店。原授权核验通过后才能继续。
           </text>
-          <view v-if="user.currentRole" class="heading"><text class="section">可用门店</text></view>
-          <view v-if="user.stores.length" class="panel">
-            <button
-              v-for="store in user.stores"
-              :key="store.storeId"
-              class="row"
-              :disabled="checking"
-              @tap="selectStore(store.storeId)"
-            >
-              <view class="grow">
-                <text class="section">{{ store.storeName }}</text>
-                <text class="muted"
-                  >{{ store.storeCode }} · {{ STORE_LIFECYCLE_LABEL[store.lifecycleStage] }}</text
-                >
-                <text v-if="store.lossFrequencyAlert" class="error">报损频次偏高</text>
-              </view>
-              <text class="action">{{
-                user.currentStoreId === store.storeId ? '当前门店' : '切换 ›'
-              }}</text>
-            </button>
-          </view>
-          <text v-else-if="user.currentRole" class="muted">当前角色暂无可用门店</text>
           <view v-if="user.currentStore" class="panel queue">
             <text class="section">离线待同步</text>
             <text v-if="queue.otherView" class="muted"
@@ -113,7 +94,7 @@
           </view>
         </template>
       </template>
-      <button class="logout" @tap="logout">退出登录</button>
+      <button class="logout" :disabled="changingTenant" @tap="logout">退出登录</button>
     </template>
     <button v-else @tap="login">前往登录</button>
   </view>
@@ -122,17 +103,99 @@
 <script setup lang="ts">
 import SubscribeHint from '../report/SubscribeHint.vue';
 import { computed, ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onHide, onShow } from '@dcloudio/uni-app';
 
-import { useUserStore } from '@/stores';
+import SwitchSheet from './SwitchSheet.vue';
+import { loginWithTestPhone, type Tenant } from '@/api/auth';
+import { RequestError } from '@/types/api';
 import { STORE_LIFECYCLE_LABEL } from '@/types/domain';
-
+import { useUserStore } from '@/stores';
 import { useVoiceQueue } from '@/features/voice/queue';
+
 const queue = useVoiceQueue();
 const user = useUserStore();
 
+type Kind = 'store' | 'role' | 'tenant';
+interface Row {
+  kind: Kind;
+  label: string;
+  value: string;
+  currentId: string;
+  detail?: string;
+  action: string;
+}
+
 const checking = ref(false);
 const message = ref('');
+const sheet = ref<Kind>();
+const tenants = ref<Tenant[]>([]);
+const loadingTenants = ref(false);
+const changingTenant = ref(false);
+const tenantError = ref('');
+let generation = 0;
+
+const rows = computed<Row[]>(() => {
+  const result: Row[] = [];
+  result.push({
+    kind: 'tenant',
+    label: '企业',
+    currentId: user.tenantId,
+    value: user.tenantName || (loadingTenants.value ? '正在获取企业' : '企业 ID ' + user.tenantId),
+    action: !user.switching && tenants.value.length > 1 ? '切换' : '',
+  });
+  const roles = user.profile?.roles ?? [];
+  if (!user.switching && !user.paused && !message.value) {
+    const store = user.currentStore;
+    if (user.currentRole) {
+      const duplicate =
+        store &&
+        user.stores.some(
+          (other) => other.storeId !== store.storeId && other.storeName === store.storeName,
+        );
+      result.push({
+        kind: 'store',
+        label: '门店',
+        currentId: user.currentStoreId,
+        value: store?.storeName || '当前角色暂无可用门店',
+        detail: duplicate ? store.storeCode : undefined,
+        action: user.stores.length > 1 ? '切换' : '',
+      });
+    }
+    if (roles.length) {
+      // 授权变更后可能只剩一个尚未生效的角色，需要本人明确启用。
+      const needsActivation = roles.length === 1 && !user.currentRole;
+      result.push({
+        kind: 'role',
+        label: '角色',
+        currentId: user.currentRole || '',
+        value: user.roleName || (needsActivation ? roles[0].name : '请选择角色'),
+        action: roles.length > 1 ? '切换' : needsActivation ? '启用' : '',
+      });
+    }
+  }
+  return result;
+});
+
+const activeRow = computed(() =>
+  rows.value.find((row) => row.kind === sheet.value && row.action === '切换'),
+);
+const choices = computed(() => {
+  switch (activeRow.value?.kind) {
+    case 'store':
+      return user.stores.map((store) => ({
+        id: store.storeId,
+        name: store.storeName,
+        detail: store.storeCode + ' · ' + STORE_LIFECYCLE_LABEL[store.lifecycleStage],
+        alert: store.lossFrequencyAlert,
+      }));
+    case 'role':
+      return user.profile?.roles ?? [];
+    case 'tenant':
+      return tenants.value.map((tenant) => ({ id: tenant.tenant_id, name: tenant.tenant_name }));
+    default:
+      return [];
+  }
+});
 const draftRoles = computed(() => (checking.value ? '' : queue.otherDraftRoles().join('、')));
 
 async function run(operation: () => Promise<void>, navigate = false) {
@@ -150,23 +213,106 @@ async function run(operation: () => Promise<void>, navigate = false) {
     checking.value = false;
   }
 }
-function refresh() {
-  return run(() => user.reloadProfile());
-}
-onShow(refresh);
-function select(id: string) {
-  return run(() => user.selectRole(id), true);
-}
-function selectStore(id: string) {
-  return run(() => user.selectStore(id), true);
+async function loadTenants() {
+  if (!user.isLoggedIn || user.switching || loadingTenants.value) return;
+  const request = generation;
+  const scope = user.draftScope;
+  loadingTenants.value = true;
+  tenantError.value = '';
+  tenants.value = [];
+  try {
+    const list = await user.candidates();
+    if (request === generation && scope === user.draftScope) tenants.value = list;
+  } catch {
+    if (request === generation && scope === user.draftScope)
+      tenantError.value = '暂时无法获取企业列表';
+  } finally {
+    if (request === generation) loadingTenants.value = false;
+  }
 }
 
-function switchTenant() {
+async function refresh() {
+  if (changingTenant.value) return;
+  const request = ++generation;
+  sheet.value = undefined;
+  tenants.value = [];
+  loadingTenants.value = false;
+  tenantError.value = '';
+  await run(() => user.reloadProfile());
+  // 企业查询失败或较慢时，门店和角色仍可独立使用。
+  if (request === generation) await loadTenants();
+}
+onShow(refresh);
+onHide(() => {
+  generation++;
+  sheet.value = undefined;
+  tenants.value = [];
+});
+
+function openSwitcher(kind: Kind) {
+  if (checking.value || user.switching || !user.isLoggedIn) return;
+  const row = rows.value.find((item) => item.kind === kind);
+  if (!row?.action) return;
+  if (kind === 'role' && !user.currentRole && user.profile?.roles.length === 1) {
+    const id = user.profile.roles[0].id;
+    return run(() => user.selectRole(id), true);
+  }
+  sheet.value = kind;
+}
+
+function pick(id: string) {
+  const row = activeRow.value;
+  if (
+    checking.value ||
+    !row ||
+    row.currentId === id ||
+    !choices.value.some((option) => option.id === id)
+  )
+    return;
+  sheet.value = undefined;
+  if (row.kind === 'store') return run(() => user.selectStore(id), true);
+  if (row.kind === 'role') return run(() => user.selectRole(id), true);
+  const target = tenants.value.find((tenant) => tenant.tenant_id === id);
+  if (target) confirmTenant(target);
+}
+
+function confirmTenant(target: Tenant) {
+  const request = generation;
+  const scope = user.draftScope;
+  const current = () => request === generation && user.draftScope === scope;
   uni.showModal({
-    title: '切换企业',
+    title: '切换至' + target.tenant_name,
     content: '切换后未保存的内容将丢失，是否继续？',
-    success(res) {
-      if (res.confirm) uni.navigateTo({ url: '/pages/login/index?switch=1' });
+    ...(user.isTest && { editable: true, placeholderText: '请重新输入测试手机号' }),
+    async success(res) {
+      if (!res.confirm || !current() || checking.value || user.switching) return;
+      checking.value = true;
+      changingTenant.value = true;
+      let sent = false;
+      try {
+        await user.changeTenant(
+          target,
+          () => {
+            if (!current()) throw new Error('已取消切换');
+            sent = true;
+          },
+          user.isTest ? () => loginWithTestPhone(res.content ?? '', target.tenant_id) : undefined,
+          current,
+        );
+        uni.reLaunch({ url: '/pages/home/index' });
+      } catch (error) {
+        if (!current() || user.switching) return;
+        if (
+          sent &&
+          !user.isTest &&
+          (!(error instanceof RequestError) || !error.statusCode || error.statusCode >= 500)
+        )
+          tenantError.value = '切换结果未确认，请重新核对企业偏好';
+        else tenantError.value = error instanceof Error ? error.message : '切换企业失败';
+      } finally {
+        changingTenant.value = false;
+        checking.value = false;
+      }
     },
   });
 }
@@ -189,9 +335,7 @@ function logout() {
   word-break: break-all;
 }
 .identity,
-.row,
-.heading,
-.roles {
+.context {
   display: flex;
   align-items: center;
   gap: 20rpx;
@@ -200,6 +344,7 @@ function logout() {
   padding: 24rpx 0 40rpx;
 }
 .avatar {
+  flex-shrink: 0;
   width: 104rpx;
   line-height: 104rpx;
   text-align: center;
@@ -226,11 +371,11 @@ function logout() {
   color: #526b67;
   font-size: 26rpx;
 }
-.badge {
-  color: #006e61;
-  background: white;
-  padding: 8rpx 20rpx;
-  border-radius: 99rpx;
+.section + .muted {
+  margin-top: 6rpx;
+}
+.hint {
+  margin-top: 24rpx;
 }
 .panel {
   background: white;
@@ -246,10 +391,6 @@ function logout() {
   display: block;
   margin-top: 8rpx;
 }
-.heading {
-  justify-content: space-between;
-  margin: 40rpx 0 20rpx;
-}
 button {
   min-height: 48px;
   font-size: 30rpx;
@@ -262,36 +403,37 @@ button {
 button::after {
   border: none;
 }
-.row {
+button[disabled] {
+  background: $sc-disabled;
+  color: $sc-disabled-ink;
+}
+.context,
+.context[disabled] {
+  width: 100%;
+  margin: 0;
+  padding: 24rpx 32rpx;
+  background: $sc-bg-card;
+  color: $sc-text-primary;
   text-align: left;
+  border-radius: 0;
+}
+.context + .context {
+  border-top: 1rpx solid $sc-border-color;
+}
+.context.pressed {
+  background: $sc-subtle;
+}
+.label,
+.action {
+  font-size: 28rpx;
+  color: $sc-text-secondary;
+  flex-shrink: 0;
+}
+.label {
+  width: 80rpx;
 }
 .action {
-  color: #006e61;
-  font-size: 28rpx;
-}
-.store {
-  margin: 0 32rpx;
-  padding: 28rpx 0;
-}
-.store + .store {
-  border-top: 1rpx solid #d6e2df;
-}
-.roles {
-  flex-wrap: wrap;
-  gap: 16rpx;
-  margin-top: 20rpx;
-}
-.role {
-  margin: 0;
-  padding: 20rpx 28rpx;
-  background: #f5f8f7;
-  border: 1px solid #7a928d;
-  font-size: 28rpx;
-}
-.selected {
-  background: #d5f6f0;
-  color: #006e61;
-  border-color: #006e61;
+  color: $sc-primary;
   font-weight: 600;
 }
 .logout,

@@ -78,14 +78,24 @@ image {
   display: block;
   width: 100%;
   height: 168rpx;
-  background: #e9f2ef;
+  background: $sc-subtle;
 }
 button {
   border-radius: 0;
+  min-height: 48px;
+  box-sizing: border-box;
   font-size: 24rpx;
   line-height: 48px;
   width: 100%;
   padding: 0;
+}
+button:not(.selected) {
+  color: $sc-text-primary;
+  background: $sc-subtle;
+}
+button[disabled] {
+  background: $sc-disabled;
+  color: $sc-disabled-ink;
 }
 button::after {
   border: 0;

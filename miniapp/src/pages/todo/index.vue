@@ -53,6 +53,7 @@ import { fetchActions } from '@/api/actions';
 import { useUserStore } from '@/stores';
 import type { ActionItemType } from '@/types/domain';
 import { useList } from '../report/use-list';
+import { transferRevision } from './responsibility';
 
 import TaskList from './TaskList.vue';
 import { useClock } from './presentation';
@@ -69,6 +70,9 @@ const { rows, busy, error, next, load } = useList((cursor) =>
     : fetchActions('MINE', category.value, cursor),
 );
 const now = useClock(() => rows.value);
+watch(transferRevision, () => {
+  if (visible.value && !pool.value) void load();
+});
 const filters = computed(() => {
   const options: { label: string; type?: ActionItemType }[] = [
     { label: '全部' },
@@ -97,9 +101,20 @@ function select(type?: ActionItemType) {
 <style lang="scss" scoped>
 @use '../report/report.scss';
 .choices {
-  gap: 10rpx;
+  gap: 16rpx;
+  margin: 24rpx 0;
 }
 .chip {
-  padding: 12rpx 18rpx;
+  min-height: 32px;
+  padding: 8rpx 26rpx;
+  border-color: $sc-border-color;
+}
+.row .chip {
+  color: $sc-primary;
+}
+.chip.selected {
+  background: $sc-primary;
+  border-color: $sc-primary;
+  color: $sc-bg-card;
 }
 </style>

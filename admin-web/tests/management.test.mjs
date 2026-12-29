@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { permissionTree } from '../src/pages/role/permission-tree.ts'
 import {
 	permitted,
 	options,
@@ -126,4 +127,35 @@ test('a duplicate click submits once, conflicts and revocation invalidate the fo
 		assert.equal(error.value, '引用已变化')
 	}
 	assert.deepEqual([done, sent, reads], [1, 3, 2])
+})
+
+test('权限树按端归类，同名模块相互独立，模块内保留目录顺序', () => {
+	const items = [
+		{ code: 'receive', module: '交接', clients: ['SERVER'] },
+		{ code: 'view', module: '交接', clients: ['WECHAT_MINI'] },
+		{ code: 'read', module: '交接', clients: ['WEB'] },
+		{ code: 'assign', module: '人员', clients: ['WEB'] },
+		{ code: 'transfer', module: '交接', clients: ['WEB'] },
+	]
+	const groups = permissionTree(items)
+	assert.deepEqual(
+		groups.map(group => group.title),
+		['管理后台', '小程序', '服务端资格'],
+	)
+	assert.deepEqual(groups[0].modules.get('交接'), [items[2], items[4]])
+	assert.deepEqual(groups[1].modules.get('交接'), [items[1]])
+	assert.deepEqual(groups[2].modules.get('交接'), [items[0]])
+	assert.deepEqual(groups[0].rows, items.slice(2))
+	assert.deepEqual(permissionTree([]), [])
+})
+
+test('跨端权限只展示一次，端的排列顺序不影响归组', () => {
+	const items = [
+		{ code: 'read', module: '门店', clients: ['WEB', 'WECHAT_MINI'] },
+		{ code: 'update', module: '门店', clients: ['WECHAT_MINI', 'WEB'] },
+	]
+	const groups = permissionTree(items)
+	assert.equal(groups.length, 1)
+	assert.equal(groups[0].title, '管理后台 / 小程序')
+	assert.deepEqual(groups[0].modules.get('门店'), items)
 })

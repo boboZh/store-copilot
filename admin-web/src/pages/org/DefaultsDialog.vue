@@ -123,19 +123,19 @@ async function save() {
 }
 section {
 	padding: 14px 0;
-	border-top: 1px solid #e3ebe8;
+	border-top: 1px solid var(--qc-line);
 }
 h4 {
 	margin: 0 0 10px;
-	color: #173b34;
+	color: var(--qc-ink);
 }
 p {
 	margin: 10px 0;
-	color: #52665f;
+	color: var(--qc-muted);
 	line-height: 1.6;
 }
 .warn {
-	color: #9b4d0c;
+	color: var(--qc-warning);
 }
 .el-select {
 	width: calc(100% - 55px);

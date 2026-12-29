@@ -3,7 +3,7 @@
     <inspection-progress />
     <view v-if="failure || voice?.invalidated || queue.storageError" class="panel">
       <text>{{ failure || queue.storageError || '门店或登录身份已变更，请重新进入录音页' }}</text>
-      <navigator open-type="switchTab" url="/pages/mine/index" class="button"
+      <navigator open-type="switchTab" url="/pages/mine/index" class="button store-link"
         >查看我的门店</navigator
       >
     </view>
@@ -506,6 +506,13 @@ textarea {
   color: white;
   font-size: 32rpx;
 }
+.store-link {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 12rpx 24rpx;
+  font-size: 28rpx;
+  border-radius: 16rpx;
+}
 .button::after {
   border: none;
 }
@@ -514,8 +521,9 @@ textarea {
   color: #5c6d68;
 }
 .secondary {
-  background: #f5f8f7;
-  color: #006e61;
+  background: $sc-bg-card;
+  color: $sc-text-primary;
+  border: 1px solid $sc-control-border;
 }
 .stop {
   background: #b12c36;
@@ -585,6 +593,7 @@ button::after {
   color: #b12c36;
 }
 .add {
+  padding-inline: 4rpx;
   min-height: max(48px, 160rpx);
   border: 1px dashed #006e61;
   color: #006e61;

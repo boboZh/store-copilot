@@ -112,12 +112,12 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .page {
-  padding: 28rpx;
+  padding: 32rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
 }
 .card {
   padding: 32rpx;
   background: $sc-bg-card;
-  border-radius: $sc-radius-md;
+  border-radius: $sc-radius-lg;
 }
 .row {
   display: flex;
@@ -149,10 +149,29 @@ onUnmounted(() => {
 }
 button {
   margin-top: 24rpx;
-  border-radius: $sc-radius-sm;
+  border-radius: $sc-radius-md;
   font-size: 30rpx;
+  min-height: 48px;
+  color: $sc-text-primary;
+  background: $sc-bg-card;
+  border: 1px solid $sc-control-border;
 }
-button[type='primary'] {
+button::after {
+  border: none;
+}
+.stop {
+  color: white;
+  background: $sc-danger;
+  border-color: $sc-danger;
+}
+button[disabled] {
+  color: $sc-disabled-ink;
+  background: $sc-disabled;
+  border-color: $sc-disabled;
+}
+.primary {
+  color: white;
+  border-color: $sc-primary;
   background: $sc-primary;
 }
 textarea {
@@ -162,7 +181,8 @@ textarea {
   padding: 24rpx;
   font-size: 32rpx;
   line-height: 1.7;
-  background: $sc-bg-page;
-  border-radius: $sc-radius-sm;
+  background: $sc-subtle;
+  border: 1px solid $sc-control-border;
+  border-radius: $sc-radius-md;
 }
 </style>

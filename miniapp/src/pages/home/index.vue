@@ -5,26 +5,25 @@
       <text>当前离线，联网后将重新核对权限</text>
     </view>
 
-    <view
-      v-if="visible && !userStore.paused && userStore.currentStore && userStore.currentRole"
-      class="welcome"
-    >
-      <view v-if="userStore.can('notification.read')" class="inbox">
-        <NoticeBell />
-      </view>
-      <view class="content">
+    <view v-if="visible && !userStore.paused && userStore.currentStore && userStore.currentRole">
+      <view class="context">
         <text class="badge"
           >{{ userStore.roleName }} ·
           {{ STORE_LIFECYCLE_LABEL[userStore.currentStore.lifecycleStage] }}</text
         >
-        <text class="title">{{ userStore.currentStore.storeName }}</text>
-        <text class="desc">{{ userStore.currentStore.storeCode }}</text>
-        <text v-if="userStore.currentStore.lossFrequencyAlert" class="alert">报损频次偏高</text>
-        <navigator class="switch" url="/pages/mine/index" open-type="switchTab"
-          >切换门店与角色 ›</navigator
-        >
+        <NoticeBell v-if="userStore.can('notification.read')" />
       </view>
-      <image src="/static/brand/xiaoqing.png" mode="aspectFit" class="guide" />
+      <view class="welcome">
+        <view class="content">
+          <text class="title">{{ userStore.currentStore.storeName }}</text>
+          <text class="desc">{{ userStore.currentStore.storeCode }}</text>
+          <text v-if="userStore.currentStore.lossFrequencyAlert" class="alert">报损频次偏高</text>
+          <navigator v-if="switchLabel" class="switch" url="/pages/mine/index" open-type="switchTab"
+            >{{ switchLabel }} ›</navigator
+          >
+        </view>
+        <image src="/static/brand/xiaoqing.png" mode="aspectFit" class="guide" aria-hidden="true" />
+      </view>
     </view>
     <navigator
       v-else-if="userStore.isLoggedIn"
@@ -52,6 +51,8 @@
       <view
         v-if="userStore.can('memo.create') || userStore.can('inspection.create')"
         class="record"
+        role="button"
+        hover-class="pressed"
         @tap="record"
       >
         <view class="wave" aria-hidden="true"><view /><view /><view /><view /><view /></view>
@@ -67,21 +68,32 @@
           class="entry"
           url="/pages/inspections/index?pending=1"
         >
+          <image class="entry-icon" aria-hidden="true" src="/static/icons/clipboard-check.png" />
           <text>待确认巡查</text
           ><text v-if="progress.count" class="count">{{ progress.count }}</text>
           <text v-else>{{ progress.count === 0 ? '暂无' : '查看' }} ›</text>
         </navigator>
         <navigator v-if="progress.canInspect" class="entry" url="/pages/inspections/index"
-          ><text>我的巡查</text><text>全部记录 ›</text></navigator
+          ><image
+            class="entry-icon"
+            aria-hidden="true"
+            src="/static/icons/clipboard-pen.png"
+          /><text>我的巡查</text><text>全部记录 ›</text></navigator
         >
         <navigator v-if="memos" class="entry" url="/pages/memos/index"
-          ><text>随手记事</text><text>查看本店 ›</text></navigator
+          ><image class="entry-icon" aria-hidden="true" src="/static/icons/file-text.png" /><text
+            >随手记事</text
+          ><text>查看本店 ›</text></navigator
         >
         <navigator
           v-if="userStore.can('memo.handover.read')"
           class="entry"
           url="/pages/memos/index?handover=1"
-          ><text>门店班次交接板</text><text>查看交接 ›</text></navigator
+          ><image
+            class="entry-icon"
+            aria-hidden="true"
+            src="/static/icons/arrow-right-left.png"
+          /><text>门店班次交接板</text><text>查看交接 ›</text></navigator
         >
       </view>
     </template>
@@ -101,6 +113,13 @@ const appStore = useAppStore();
 const userStore = useUserStore();
 
 const progress = useProgress();
+const switchLabel = computed(() => {
+  const stores = userStore.stores.length > 1;
+  const roles = (userStore.profile?.roles.length ?? 0) > 1;
+  if (stores && roles) return '切换门店与角色';
+  if (stores) return '切换门店';
+  return roles ? '切换角色' : '';
+});
 const memos = computed(() => userStore.can('memo.own.read') || userStore.can('memo.managed.read'));
 const emptyMessage = computed(() => {
   if (userStore.switching) return '切换待确认，请继续核对企业';
@@ -152,7 +171,7 @@ watch(
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 32rpx;
+  padding: 20rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
   background: linear-gradient(#e0f6ef, #f2f6f5 480rpx);
   color: #142e2b;
 }
@@ -163,11 +182,16 @@ watch(
   border-radius: 36rpx;
   margin-bottom: 24rpx;
 }
-.inbox {
-  position: absolute;
-  top: 18rpx;
-  right: 20rpx;
-  z-index: 2;
+.context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+  overflow-wrap: anywhere;
+}
+.record.pressed {
+  background: $sc-pressed;
 }
 .content {
   position: relative;
@@ -181,7 +205,8 @@ watch(
   right: 0;
   bottom: 0;
   width: 36%;
-  height: 310rpx;
+  height: 100%;
+  max-height: 310rpx;
   object-position: bottom;
 }
 .switch {
@@ -239,8 +264,8 @@ watch(
 
 .card {
   margin-bottom: 24rpx;
-  padding: 32rpx;
-  border-radius: $sc-radius-md;
+  padding: 20rpx 28rpx;
+  border-radius: $sc-radius-lg;
   background-color: $sc-bg-card;
   border: 1rpx solid $sc-border-color;
 }
@@ -249,7 +274,7 @@ watch(
   display: block;
   font-size: 44rpx;
   font-weight: 600;
-  margin: 16rpx 0 4rpx;
+  margin: 0 0 4rpx;
 }
 .badge {
   font-size: 28rpx;
@@ -265,26 +290,35 @@ watch(
 .entry {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16rpx;
   min-height: 48px;
   font-weight: 600;
   color: #103d37;
 }
 .entry + .entry {
-  border-top: 1rpx solid #e7efec;
+  border-top: 1rpx solid $sc-border-color;
+}
+.entry-icon {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
 }
 .entry text + text {
+  flex-shrink: 0;
+  margin-left: auto;
+  text-align: right;
   font-size: 26rpx;
   color: #006e61;
 }
 .entry text.count {
-  background: #c73534;
+  background: $sc-danger;
   color: white;
   border-radius: 40rpx;
   padding: 2rpx 16rpx;
 }
 .alert {
-  color: #a12e18;
+  display: block;
+  color: $sc-danger;
   font-weight: 600;
 }
 </style>

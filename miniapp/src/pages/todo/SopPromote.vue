@@ -1,5 +1,10 @@
 <template>
-  <view v-if="source?.promotedSopId" class="pill">已提报 SOP</view>
+  <status-badge
+    v-if="source?.promotedSopId"
+    label="已提报 SOP"
+    tone="info"
+    icon="clipboard-check"
+  />
   <view v-else-if="canPropose && (alert || source?.canPromoteToSop)">
     <template v-if="!editing">
       <button v-if="source" class="btn" :disabled="disabled || loading" @tap="open()">

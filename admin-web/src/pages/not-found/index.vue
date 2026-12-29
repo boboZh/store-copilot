@@ -1,9 +1,9 @@
 <template>
 	<div class="page">
 		<LayoutHeader v-if="user.tenantId" />
-		<div class="content">
-			<img class="img" src="@/assets/images/empty.png" />
-			<p class="text">{{ message }}</p>
+		<div class="content qc-panel">
+			<el-icon aria-hidden="true"><Warning /></el-icon>
+			<h1>{{ message }}</h1>
 			<template v-if="user.profile">
 				<el-button type="primary" @click="router.push('/')">返回首页</el-button>
 			</template>
@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import { Warning } from '@element-plus/icons-vue'
 import LayoutHeader from '@/layout/LayoutHeader.vue'
 import userModule from '@/store/user.module'
 import { useRouter } from 'vue-router'
@@ -22,25 +23,25 @@ withDefaults(defineProps<{ message?: string }>(), { message: '页面不存在' }
 const router = useRouter()
 </script>
 
-<style lang="scss" scoped>
+<style scoped>
 .page {
-	width: 100%;
-	height: 100vh;
-	background: #fff;
-	.content {
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		transform: translate(-50%, -80%);
-		text-align: center;
-		.img {
-			width: 180px;
-		}
-		.text {
-			font-size: 16px;
-			margin-top: 50px;
-			color: #4c4c4c;
-		}
-	}
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+}
+.content {
+	text-align: center;
+	margin: auto;
+	width: min(420px, 92vw);
+	padding: 40px 16px;
+}
+.el-icon {
+	color: var(--qc-warning);
+	font-size: 40px;
+}
+h1 {
+	font: var(--qc-type-title);
+	margin: 16px 0 24px;
 }
 </style>

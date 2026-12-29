@@ -31,7 +31,7 @@ export type ResourceEvidence = {
   destinationRegionId?: string;
 };
 // The domain owner loads real sources and evaluates duties/status in this same snapshot.
-// Unmigrated resource and delegation paths have no resolver and remain closed.
+// Reject resource checks without a resolver.
 export type ResourceResolver = (
   tx: Models,
   actor: Subject,
@@ -93,7 +93,7 @@ export class AuthorizationService {
       changed('SESSION_CHANGED');
     const { role, grant, profile, tenant } = session;
     if (
-      tenant.seedVersion !== 2 ||
+      tenant.seedVersion !== 3 ||
       profile.accessStatus === 'DISABLED' ||
       profile.removedAt ||
       profile.accountId !== actor.accountId

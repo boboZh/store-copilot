@@ -16,14 +16,6 @@ const router = createRouter({
 	history: createWebHistory(import.meta.env.BASE_URL),
 	routes: [
 		...routes,
-		// The old management components stay unregistered until their owning cards migrate them.
-		...managementEntries
-			.filter(entry => !routes.some(route => route.path === entry.path))
-			.map(entry => ({
-				path: entry.path,
-				component: () => import('@/pages/not-found/index.vue'),
-				props: { message: '此功能暂未开放' },
-			})),
 		{ path: '/login', component: () => import('@/pages/login/index.vue'), meta: { title: '统一登录' } },
 		{
 			path: '/403',

@@ -10,14 +10,7 @@ import { currentPermissions } from '../permissions/candidate-source';
 import { presentTags, readHistoricalTags } from '../tags/tag-history';
 import { TagRelationsService } from '../tags/tag-relations.service';
 import { query, decodeCursor, encodeCursor, parse } from '../organization/inputs';
-import {
-  capabilities,
-  reviewerReceipts,
-  participant,
-  open,
-  latestDecisions,
-  TaskScope,
-} from './action-access';
+import { capabilities, participant, open, latestDecisions, TaskScope } from './action-access';
 import { sourceStores, verifiedSources } from './action-sources';
 import { outsideScope } from '../permissions/authorization-errors';
 import { actionPage } from './action-page';
@@ -145,10 +138,6 @@ export class ActionReader {
       this.db,
       rows.map((row) => row.id),
     );
-    const receipts =
-      !scope.has('action.transfer') && scope.has('action.received.transfer')
-        ? await reviewerReceipts(this.db, rows.filter(open))
-        : new Set<string>();
     const tags = await readHistoricalTags(
       this.db,
       'ACTION_ITEM',
@@ -163,13 +152,11 @@ export class ActionReader {
           id,
           thumbnail,
         );
-        const allowed_operations = await capabilities(
-          this.db,
+        const allowed_operations = capabilities(
           action,
           scope.has,
           decisions.get(id) === 'SUBMIT_VERIFY',
           now,
-          receipts,
         );
         const sop = fields.get(id) ?? unavailable;
         if (sop.canPromoteToSop) allowed_operations.push('sop.promote');

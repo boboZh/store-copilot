@@ -70,7 +70,7 @@ page {
   color: $sc-text-primary;
   font-family:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
-  font-size: 28rpx;
+  font-size: 32rpx;
   line-height: 1.5;
   box-sizing: border-box;
 }
@@ -79,6 +79,7 @@ view,
 text,
 button,
 input,
+navigator,
 textarea {
   box-sizing: border-box;
 }

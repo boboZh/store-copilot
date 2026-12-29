@@ -17,8 +17,8 @@ DECLARE
   region uuid := gen_random_uuid();
   store uuid := gen_random_uuid();
 BEGIN
-  ASSERT (SELECT count(*) FROM tenant_authz WHERE seed_version=2)=2;
-  ASSERT (SELECT count(*) FROM permission_definitions)=168;
+  ASSERT (SELECT count(*) FROM tenant_authz WHERE seed_version=3)=2;
+  ASSERT (SELECT count(*) FROM permission_definitions)=166;
   ASSERT (SELECT count(*) FROM role_definitions)=12;
   ASSERT (SELECT count(*) FROM role_permissions)=326;
   ASSERT (SELECT count(*) FROM tag_categories) = 26;

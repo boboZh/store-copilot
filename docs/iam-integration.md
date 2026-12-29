@@ -45,6 +45,10 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 - GET /api/v1/bff/session 按 [S2](iam-store-rbac/07-api-design.md) 返回 account_id、tenant_id、membership_id、会话与本端能力 和 X-CSRF-Token 响应头。GET /api/v1/bff/tenants 代理 IAM 本人候选，返回 account_id、tenant_id、tenants。POST /api/v1/bff/switch-tenant 接收 tenant_id，转 Bearer 和 target_tenant_id。退出见[管理端契约](contracts/README.md#016-管理授权与退出)。[微信登录、切换和刷新](微信小程序登录请求响应契约.md)单独说明。
 - 只有 401 TOKEN_EXPIRED 可被动合并刷新一次。停用、撤销、版本变化和重放须重登。403 不刷新。保护态、回源失败返回 503 和 50003，暂缓访问。保留业务 requestId、可用的上游 request_id 和 Retry-After，不回显原始错误。请求结果不明时禁止重发一次性凭据。IAM 内网服务认证失败由部署方处理。
 
+## 业务权限与回退
+
+管理入口按本次任职、当前选角、端和操作展示。部署配置不授予组织、交接或词典权限。更新时配套使用目录版本 3 和两端 0.2.0 接口，旧上下文重新核验。回切只选支持同版任职、权限及会话校验的构建，禁止恢复旧授权、旧会话和岗位缓存。图片与 SOP 下载统一走业务域名，按 S6 传会话头并禁用代理缓存。
+
 ## 成员、定向邀请与离企 · 19–24
 
 - [身份契约 C04–C06](../../integration/docs/iam-store-rbac/02-identity-contract.md) 规定核验时机和失败处理。目录返回 membership_id。按认证租户调用 POST /internal/iam/tenants/{tenant_id}/memberships/verify，每批 1–200 个互异 membership_ids。逐项匹配关系、账号，核对完整集合，不依赖顺序，不缓存。UNKNOWN、缺项或矛盾返回 503 MEMBERSHIP_UNCONFIRMED。服务异常或内网核验限流为 503 AUTH_STATE_UNAVAILABLE，用户检索限流保留 429。按服务单独配置核验额度并联签容量。
@@ -63,7 +67,7 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 
 ### WX-03 运行与发布
 
-1. 保持 `WECHAT_SEND_ENABLED=false`。先按 [Prisma 说明](../server/prisma/README.md)升级隔离库并核对版本 2 目录、历史通知和运行角色权限。API、后台、小程序和管理端配套更新。新档案、任务和巡查预览移除了 `subscription_scenes`，旧的严格解析客户端不能混用。
+1. 保持 `WECHAT_SEND_ENABLED=false`。先按 [Prisma 说明](../server/prisma/README.md)升级隔离库并核对版本 3 目录、历史通知和运行角色权限。API、后台、小程序和管理端配套更新。新档案、任务和巡查预览移除了 `subscription_scenes`，旧的严格解析客户端不能混用。
 2. 在 server 目录执行 `npm run build` 后使用 `npm run worker`。默认 `ENABLE_AI_WORKER=true`、`ENABLE_NOTIFICATION_WORKER=true`，共用一个进程与数据库连接池。两个队列由 `AI_WORKER_CONCURRENCY` 和 `NOTIFICATION_WORKER_CONCURRENCY` 分别限制并发，默认 3 和 2。两项都关闭时直接退出。`npm run worker:ai`、`npm run worker:notifications` 仅缩小启动范围，仍遵守各自开关。单独运行通知无需模型配置。关闭微信真发时保留通知 Worker，继续处理站内提醒和过期回执。
 3. API 与后台的 `IAM_MINI_CLIENT_ID`、`WECHAT_APP_ID` 和 `WECHAT_ENV` 需与登记小程序和目标环境一致。环境仅用 `developer`、`trial`、`formal`。`WECHAT_SUBSCRIPTION_TEMPLATES` 为 JSON 数组，默认 `[]`。WX-03 的每项含非空字符串 `client_id`、`app_id`、`environment`、`scene`、`template_id`、`version` 和布尔值 `approved`。WX-04 还必须提供下文的 `fields`。仅在[审核台账](wechat-review.md)核实后才填入对应版本并标记为 true。场景限 `FOOD_SAFETY_DISPATCH`、`VERIFY_PENDING`、`OVERDUE_ALERT`。同一登记环境下场景或模板 ID 重复时，排除冲突项。
 4. 关闭真发或无有效映射时本人预取返回空列表。受控测试中，申请有效期为 5 分钟，回执成功仅表示已记录。允许项需按原会话核对，拒绝立即生效。排查时核对申请序号和状态，勿将预取数、回执数或模拟投递数当作微信可用次数。WX-03 未接入真实发送，禁止将历史、模拟或停发事件转为真实来源。

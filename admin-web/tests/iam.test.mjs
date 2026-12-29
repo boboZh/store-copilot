@@ -277,3 +277,21 @@ test('门店档案不再接受旧的微信场景字段', () => {
 	assert.equal(parseProfile({ ...profile, stores: [store] }).stores.length, 1)
 	assert.throws(() => parseProfile({ ...profile, stores: [{ ...store, subscription_scenes: [] }] }))
 })
+
+test('管理菜单逐项匹配查看权，未知操作和其他入口的权限不放行', () => {
+	const entries = {
+		'/org': ['region.read', 'store.read', 'store.default.read'],
+		'/member': ['member.read', 'grant.read', 'departure.preview'],
+		'/roles': ['role.read'],
+		'/member/handover': ['handover.preview'],
+		'/tag-dict': ['tag.read', 'keyword.read', 'rule.read'],
+	}
+	const visible = (code, tenant = true) =>
+		managementEntries.filter(entry => available(entry, [code], tenant)).map(entry => entry.path)
+	assert.deepEqual(managementEntries.map(entry => entry.path), Object.keys(entries))
+	for (const [path, codes] of Object.entries(entries)) {
+		for (const code of codes) assert.deepEqual(visible(code), [path])
+	}
+	assert.deepEqual(visible('departure.preview', false), [])
+	assert.deepEqual(visible('unknown.read'), [])
+})

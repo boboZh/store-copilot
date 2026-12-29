@@ -1,6 +1,7 @@
 import {
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -113,13 +114,7 @@ export class VoiceAccess {
           const row = await tx.actionItem.findFirst({ where: { id: input.resource } });
           if (!row) throw new NotFoundException();
           if (row.storeId !== input.store || row.actionType !== 'ACTION_PLAN') denied();
-          const allowed = await capabilities(
-            tx,
-            row,
-            await currentPermissions(tx),
-            false,
-            new Date(),
-          );
+          const allowed = capabilities(row, await currentPermissions(tx), false, new Date());
           if (!allowed.includes(input.operation)) denied('BUSINESS_CONDITION_DENIED');
         }
       },
@@ -141,6 +136,7 @@ interface VoiceGateway {
 
 export async function registerVoiceGateway(server: FastifyInstance, gateway: VoiceGateway) {
   await ensureWebsocket(server);
+  const logger = new Logger('VoiceGateway');
   // 只有在升级前完整通过认证和门店授权的请求才能构建云端会话。
   const sessions = new WeakMap<
     FastifyRequest['raw'],
@@ -189,7 +185,10 @@ export async function registerVoiceGateway(server: FastifyInstance, gateway: Voi
           const { tenant, expiresAt, context } = await check();
           if (expiresAt <= Date.now()) return deny();
           const options = gateway.tenants.get(tenant);
-          if (!options) return unavailable();
+          if (!options) {
+            logger.warn('语音握手失败，当前租户未配置 ASR_TENANT_VOCABULARIES');
+            return unavailable();
+          }
           sessions.set(request.raw, {
             options,
             expiresAt,

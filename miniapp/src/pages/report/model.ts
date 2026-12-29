@@ -31,6 +31,16 @@ export const states: Record<Inspection['ai_status'] | Memo['ai_status'], string>
   FAILED: '解析失败',
   CONFIRMED: '已确认',
 };
+export const aiBadges = {
+  PENDING: { tone: 'info', icon: 'info' },
+  PROCESSING: { tone: 'info', icon: 'info' },
+  PENDING_CONFIRM: { tone: 'warning', icon: 'clipboard-check' },
+  FAILED: { tone: 'danger', icon: 'triangle-alert' },
+  MANUAL: { tone: 'neutral', icon: 'clipboard-pen' },
+  SUCCESS: { tone: 'success', icon: 'circle-check' },
+  CONFIRMED: { tone: 'success', icon: 'circle-check' },
+} as const;
+
 export function message(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请重试';
 }

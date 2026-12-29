@@ -130,10 +130,7 @@ test('转待办保留输入，刷新失败或上传中失去提交资格不会�
 test('记事按记录所属门店限制手动交接，当前角色有交班读取时允许提交', async () => {
   const { user, report, open } = setup();
   user.can = (code) => code !== 'memo.handover.read' || user.stores[1].allowed;
-  user.stores = [
-    { storeId: 'store', roles: ['STAFF'] },
-    { storeId: 'other', roles: ['SUPERVISOR'] },
-  ];
+  user.stores = [{ storeId: 'store' }, { storeId: 'other', allowed: false }];
   report.memo = async () => memo;
   report.tags = async () => [
     { id: 'handover', code: 'HANDOVER' },
@@ -535,7 +532,7 @@ test('巡查直接手选、改选、接受默认和保留 AI 人选均只预览�
     previews.push(args);
     return {
       confirmation_id: 'token',
-      expires_at: Math.floor(Date.now()/1000)+60,
+      expires_at: Math.floor(Date.now() / 1000) + 60,
       summary: { items: final.map((assignee) => ({ assignee })) },
     };
   };
@@ -556,8 +553,12 @@ test('巡查直接手选、改选、接受默认和保留 AI 人选均只预览�
   };
   let page = await open('inspections');
   page.cancel();
-  let subscriptions=0;
-  page.subscription.value={request(){subscriptions++}};
+  let subscriptions = 0;
+  page.subscription.value = {
+    request() {
+      subscriptions++;
+    },
+  };
   page.choose('manual', 'assignee', 'one');
   page.choose('changed', 'assignee', 'two');
   await page.confirm();
@@ -567,9 +568,9 @@ test('巡查直接手选、改选、接受默认和保留 AI 人选均只预览�
     final,
   );
   assert.deepEqual(commits, []);
-  assert.equal(subscriptions,0);
+  assert.equal(subscriptions, 0);
   await page.confirm();
-  assert.equal(subscriptions,1);
+  assert.equal(subscriptions, 1);
   assert.deepEqual(commits, [['record', decisions, 'token']]);
   function checkConfirmed() {
     assert.equal(page.row.value.ai_status, 'CONFIRMED');

@@ -1,5 +1,5 @@
 <template>
-  <view class="sheet">
+  <view class="sheet record-list">
     <inspection-progress />
     <view class="panel">
       <text class="heading">我负责的巡查</text>
@@ -12,10 +12,11 @@
     <navigator v-for="item in rows" :key="item.id" class="panel" :url="detailUrl('B', item.id)">
       <view class="row"
         ><text class="heading">{{ storeName(item.store_id) }}</text
-        ><text class="pill" :class="{ danger: item.ai_status === 'FAILED' }">{{
-          states[item.ai_status]
-        }}</text></view
-      >
+        ><status-badge
+          :label="states[item.ai_status]"
+          :tone="aiBadges[item.ai_status].tone"
+          :icon="aiBadges[item.ai_status].icon"
+      /></view>
       <text class="copy">{{ item.raw_text.slice(0, 100) }}</text>
       <text class="note"
         >{{ beijing(item.created_at) }} · {{ item.supervisor_name_snapshot }} ›</text
@@ -35,7 +36,7 @@ import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { report } from '@/api/report';
 import { useList } from '../report/use-list';
-import { detailUrl, beijing, states } from '../report/model';
+import { detailUrl, beijing, aiBadges, states } from '../report/model';
 const pending = ref(false);
 onLoad((q) => {
   pending.value = q?.pending === '1';

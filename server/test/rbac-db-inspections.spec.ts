@@ -555,7 +555,7 @@ it('batches inspection tag copies using only the verified snapshots of dispatche
   }
 });
 it('snapshots the confirmed assignee per card without changing the original extraction', async () => {
-  const f = await setup();
+  const f = await setup([...rights, 'action.transfer']);
   const { tenantId, worker, owner } = f;
   const writer = new InspectionWriter(db, new TagRelationsService(db, http.app.get(TagsService)));
   const specified = {
@@ -634,14 +634,14 @@ it('snapshots the confirmed assignee per card without changing the original extr
   }
   // A later change of responsibility on the task must not rewrite the dispatch record.
   const changed = confirmed.find((c) => c.summary === '改选')!;
-  await raw.actionItem.update({
-    where: { id: changed.actionItemId! },
-    data: {
-      assigneeMembershipId: worker,
-      assigneeAccountId: specified.accountId,
-      assigneeNameSnapshot: '张三',
-    },
+  const path = '/actions/' + changed.actionItemId;
+  const options = (await f.call(path + '/transfer-options')).json().data;
+  const transfer = await f.call(path + '/transfer', {
+    assignee_membership_id: worker,
+    content_text: '现场交接',
+    version: options.version,
   });
+  expect(transfer.json().data).toMatchObject({ assignee_membership_id: worker });
   expect((await f.commit(decisions, token)).statusCode).toBe(200);
   expect(await read()).toEqual(confirmed);
   expect((await f.call(f.base)).json().data.cards).toContainEqual(

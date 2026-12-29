@@ -708,7 +708,8 @@ test('草稿按账号、租户、门店、轨道分区，跨重新登录恢复�
   first.dispose();
   for (const change of [
     { tenantId: 'next' },
-    { currentStoreId: 'next', currentRole: 'MANAGER' },
+    { currentStoreId: 'next' },
+    { currentRole: 'another' },
     { account: 'another' },
     { grant: 'another' },
     { profile: { membershipId: 'other' } },
@@ -756,7 +757,7 @@ test('录音期间身份或管辖失效，关闭并保留旧分区，迟到回�
   for (const revoke of [
     (user) => (user.tenantId = 'next'),
     (user) => (user.ops = []),
-    (user) => (user.currentRole = 'MANAGER'),
+    (user) => (user.currentRole = 'another'),
     (user) => (user.isLoggedIn = false),
   ]) {
     const storage = new Map();
@@ -782,6 +783,29 @@ test('录音期间身份或管辖失效，关闭并保留旧分区，迟到回�
     );
     assert.equal(storage.size, 1);
   }
+});
+
+test('握手失败时保留原文，提示可手动输入，迟到的关闭和 ready 不启动录音', async () => {
+  const s = businessVoice();
+  const voice = s.open();
+  voice.text = '原有内容';
+  const starting = voice.start();
+  await tick();
+  const task = s.connections[0];
+  task.error();
+  task.closed();
+  task.receive({ type: 'ready' });
+  await starting;
+  assert.equal(voice.phase, 'idle');
+  assert.match(voice.message, /无法连接语音服务.*手动输入/);
+  assert.equal(voice.text, '原有内容');
+  assert.equal(s.callbacks.frame, undefined);
+  assert.equal(task.stopped, true);
+  const retry = await s.begin(voice);
+  retry.closed();
+  assert.match(voice.message, /连接中断.*补录/);
+  assert.equal(voice.text, '原有内容');
+  voice.dispose();
 });
 
 test('存储失败保留原文和图片，网络错误关闭连接且不重传 PCM', async () => {

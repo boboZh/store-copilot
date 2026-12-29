@@ -43,7 +43,7 @@ test('同人整改必须先提交后验收，失去操作资格不能靠旧点�
   const logs = [];
   modules['@/api/actions'] = {};
   modules['@/utils/request'] = {};
-  modules['./responsibility'] = {};
+  modules['./responsibility'] = { isTransferring: () => false };
   modules['./presentation'] = { useClock: () => ({ value: 0 }), reviewDue: () => false };
   modules['./read'] = {
     readAction: async () => ({
@@ -105,7 +105,7 @@ test('完成旧计划后才出现下一轮，取消只关闭新建表单', async
   let count = 0;
   modules['@/api/actions'] = {};
   modules['@/utils/request'] = {};
-  modules['./responsibility'] = {};
+  modules['./responsibility'] = { isTransferring: () => false };
   modules['./presentation'] = { useClock: () => ({ value: Date.now() }), reviewDue: () => true };
   modules['./read'] = {
     readAction: async () => ({
@@ -312,6 +312,9 @@ test('转派版本保持字符串，未授转派不请求候选，核对后才�
   form();
   assert.equal(calls, 0);
   item.allowed_operations = ['action.received.transfer'];
+  await form().open('transfer');
+  assert.equal(calls, 0);
+  item.allowed_operations = ['action.transfer'];
   const page = form();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls, 0);
@@ -409,7 +412,7 @@ test('复盘日延期成功只清除已提交的复盘草稿，保留同人另�
     modules['./verification'] = {};
     modules['./presentation'] = { useClock: () => ({ value: Date.now() }), reviewDue: () => true };
     modules['./read'] = { readAction: async () => ({ ...item }) };
-    modules['./responsibility'] = { changeTask: async () => saved++ };
+    modules['./responsibility'] = { changeTask: async () => saved++, isTransferring: () => false };
     const page = load('pages/todo/detail.vue', 'editor,change,reviewing,canWrite');
     hooks.load({ id: 'record' });
     hooks.show();
@@ -458,4 +461,393 @@ test('用户改办延期或刷新待办后，迟到的转派名单不能打开�
   await next;
   assert.equal(page.mode.value, '');
   assert.equal(page.options.value, undefined);
+});
+
+const reassignment = {
+  operation: 'transfer',
+  body: { content_text: '调班', assignee_membership_id: 'new', version: '9007199254740993' },
+};
+async function transferPage(mode, depth = 2, duringPost) {
+  const { load, hooks, modules, user, failure, toasts, uni } = setup();
+  user.profile = { membershipId: 'actor' };
+  user.viewEpoch = 1;
+  user.pause = () => {
+    user.paused = true;
+    user.viewEpoch++;
+  };
+  user.reloadProfile = async () => {
+    user.paused = false;
+  };
+  const navigation = [];
+  uni.navigateBack = ({ success }) => {
+    navigation.push('back');
+    success();
+  };
+  uni.switchTab = ({ url, complete }) => {
+    navigation.push(url);
+    complete();
+  };
+  const calls = [];
+  let reads = 0;
+  const updated = {
+    id: 'record',
+    status: 'TODO',
+    reviewer_membership_id: mode === 'creator' ? 'reviewer' : 'actor',
+    assignee_membership_id: 'new',
+    allowed_operations: [],
+    logs: [{ log_type: 'TRANSFER' }],
+  };
+  modules['@/api/actions'] = {};
+  modules['./presentation'] = { useClock: () => ({ value: 0 }), reviewDue: () => false };
+  modules['./verification'] = {};
+  modules['./read'] = {
+    readAction: async () => {
+      reads++;
+      if (reads === 1)
+        return {
+          ...updated,
+          assignee_membership_id: 'old',
+          allowed_operations: ['action.transfer'],
+          logs: [],
+        };
+      if (['lost403', 'paused403', 'receipt', 'denied'].includes(mode)) throw failure(403);
+      return updated;
+    },
+  };
+  modules['@/utils/request'] = {
+    http: {
+      post: async (url, body) => {
+        calls.push({ url, body });
+        assert.equal(page.transferring.value, true);
+        if (duringPost) await duringPost({ hooks, user, modules, load, uni });
+        if (mode === 'denied') throw failure(403);
+        if (mode === 'paused403') {
+          user.pause();
+          throw failure(0);
+        }
+        if (mode === 'background') hooks.hide();
+        if (mode === 'wrongId') return { receipt_only: true, committed: true, ids: ['other'] };
+        if (mode === 'uncommitted')
+          return { receipt_only: true, committed: false, ids: ['record'] };
+        if (mode === 'receipt' || mode === 'background')
+          return { receipt_only: true, committed: true, ids: ['record'] };
+        if (mode === 'lost403' || mode === 'lost') throw failure(0);
+        if (mode === 'conflict') throw failure(409);
+        return updated;
+      },
+    },
+  };
+  modules['./responsibility'] = load('pages/todo/responsibility.ts');
+  const page = load(
+    'pages/todo/detail.vue',
+    'row,change,review,unknownTransfer,changed,reload,retrySession,suspended,transferring',
+    { getCurrentPages: () => Array(depth) },
+  );
+  hooks.load({ id: 'record' });
+  hooks.show();
+  await tick();
+  await Promise.all([page.change(reassignment), page.change(reassignment)]);
+  assert.equal(page.transferring.value, false);
+  assert.deepEqual(calls, [{ url: '/actions/record/transfer', body: reassignment.body }]);
+  return {
+    page,
+    toasts,
+    navigation,
+    get reads() {
+      return reads;
+    },
+    calls,
+    hooks,
+    user,
+  };
+}
+test('AC43 仍任复核人留页，更新执行人、操作和流转记录', async () => {
+  const { page, reads, toasts, navigation } = await transferPage('reviewer');
+  assert.equal(reads, 2);
+  assert.deepEqual(toasts, ['已转派']);
+  assert.deepEqual(navigation, []);
+  assert.equal(page.row.value.assignee_membership_id, 'new');
+  assert.deepEqual(page.row.value.allowed_operations, []);
+  assert.equal(page.row.value.logs[0].log_type, 'TRANSFER');
+});
+test('AC43 仅创建人或最小回执清理并退出，直达时切回个人待办，不额外回读', async () => {
+  for (const mode of ['creator', 'receipt'])
+    for (const depth of [1, 2]) {
+      const { page, reads, toasts, navigation } = await transferPage(mode, depth);
+      assert.equal(reads, 1);
+      assert.equal(page.row.value, undefined);
+      assert.deepEqual(navigation, [depth === 1 ? '/pages/todo/index' : 'back']);
+      assert.deepEqual(toasts, ['已转派']);
+    }
+});
+test('AC43 丢响应后回读含 403 均提示核对，409 明确冲突，均不重发', async () => {
+  for (const mode of ['lost403', 'lost', 'wrongId', 'uncommitted', 'conflict']) {
+    const { page, reads, toasts, navigation, calls } = await transferPage(mode);
+    assert.equal(reads, 2);
+    assert.deepEqual(toasts, []);
+    assert.deepEqual(navigation, []);
+    assert.equal(page.unknownTransfer.value, mode !== 'conflict');
+    assert.equal(page.changed.value, mode === 'conflict');
+    if (mode === 'lost403') assert.equal(page.row.value, undefined);
+    else assert.equal(page.review.value, 'check');
+    await page.change(reassignment);
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('AC43 后台收到最小回执即清理，回到前台才导航', async () => {
+  const { page, hooks, toasts, navigation } = await transferPage('background');
+  assert.equal(page.row.value, undefined);
+  assert.deepEqual(navigation, []);
+  hooks.show();
+  await tick();
+  assert.deepEqual(navigation, ['back']);
+  assert.deepEqual(toasts, ['已转派']);
+});
+test('AC43 在途断网先暂停，原身份恢复回读 403 仍提示核对，切换身份则清除', async () => {
+  const result = await transferPage('paused403');
+  const { page, calls, user, toasts } = result;
+  assert.equal(page.suspended.value, true);
+  await page.retrySession();
+  assert.equal(result.reads, 2);
+  assert.equal(page.row.value, undefined);
+  assert.equal(page.unknownTransfer.value, true);
+  await page.change(reassignment);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(toasts, []);
+  user.profile.membershipId = 'other';
+  assert.equal(page.unknownTransfer.value, false);
+});
+test('AC43 断网后未复验就返回，暂停面板已提示核对，切换身份后清除', async () => {
+  const { readFileSync } = require('node:fs');
+  const { resolve } = require('node:path');
+  const { parse } = require('vue/compiler-sfc');
+  const { compile } = require('vue');
+  const source = readFileSync(resolve(__dirname, '../src/pages/todo/detail.vue'), 'utf8');
+  const panel = parse(source).descriptor.template.ast.children.find((node) =>
+    node.props?.some((prop) => prop.name === 'if' && prop.exp.content === 'suspended'),
+  );
+  const render = compile(panel.loc.source, { isCustomElement: () => true });
+  const { page, hooks, calls } = await transferPage('paused403');
+  const message = (unknownTransfer) => {
+    const view = render(
+      { suspended: true, unknownTransfer, error: '服务暂不可用', busy: false },
+      [],
+    );
+    return view.children.map((child) => child.children).join('');
+  };
+  assert.equal(page.suspended.value, true);
+  assert.match(message(page.unknownTransfer.value), /转派结果待核对/);
+  assert.match(message(page.unknownTransfer.value), /避免重复提交/);
+  hooks.unload();
+  assert.equal(calls.length, 1);
+  const other = await transferPage('paused403');
+  other.user.profile.membershipId = 'other';
+  assert.equal(other.page.unknownTransfer.value, false);
+  assert.doesNotMatch(message(other.page.unknownTransfer.value), /转派/);
+});
+test('AC43 后台成功后暂停，仅原身份复验通过才退出，不再回读详情', async () => {
+  for (const changed of [false, true]) {
+    const result = await transferPage('background');
+    const { user, hooks, navigation, toasts } = result;
+    user.pause();
+    if (changed) user.profile.membershipId = 'other';
+    hooks.show();
+    await tick();
+    assert.equal(result.reads, 1);
+    assert.deepEqual(navigation, changed ? [] : ['back']);
+    assert.deepEqual(toasts, changed ? [] : ['已转派']);
+  }
+});
+test('AC43 详情卸载后才收到回执，可见的个人待办和首页从头刷新，不再次导航', async () => {
+  for (const home of [false, true]) {
+    let list;
+    let reads = 0;
+    const result = await transferPage('receipt', 2, async ({ hooks, modules, load }) => {
+      hooks.unload();
+      modules['@/api/actions'].fetchActions = async (_, __, cursor) => {
+        assert.equal(cursor, undefined);
+        return { items: ++reads === 1 ? [{ id: 'record' }] : [], next_cursor: null };
+      };
+      const show = [];
+      if (home) {
+        modules['../todo/responsibility'] = modules['./responsibility'];
+        modules['../todo/presentation'] = modules['./presentation'];
+        modules.vue = { ...modules.vue, onMounted: (fn) => show.push(fn), onUnmounted() {} };
+        list = load('pages/home/HomeTasks.vue', 'rows');
+      } else {
+        modules['@dcloudio/uni-app'].onShow = (fn) => show.push(fn);
+        modules['@dcloudio/uni-app'].onReachBottom = () => {};
+        modules['../report/use-list'] = load('pages/report/use-list.ts');
+        list = load('pages/todo/index.vue', 'rows');
+      }
+      show.forEach((fn) => fn());
+      await tick();
+      assert.deepEqual(list.rows.value, [{ id: 'record' }]);
+    });
+    await tick();
+    assert.equal(reads, 2);
+    assert.deepEqual(list.rows.value, []);
+    assert.deepEqual(result.navigation, []);
+    assert.deepEqual(result.toasts, ['已转派']);
+  }
+});
+test('AC43 详情卸载后切换身份，迟到回执不提示、不导航', async () => {
+  const result = await transferPage('receipt', 2, ({ hooks, user }) => {
+    hooks.unload();
+    user.profile.membershipId = 'other';
+  });
+  assert.deepEqual(result.navigation, []);
+  assert.deepEqual(result.toasts, []);
+});
+test('AC43 先卸载再断网，仅同一身份提示核对，不采信旧代次结果', async () => {
+  for (const mode of ['lost', 'receipt', 'conflict']) {
+    for (const recovery of ['paused', 'resumed', 'switched']) {
+      const result = await transferPage(mode, 2, ({ hooks, user }) => {
+        hooks.unload();
+        user.pause();
+        if (recovery === 'switched') user.profile.membershipId = 'other';
+        if (recovery !== 'paused') user.paused = false;
+      });
+      assert.deepEqual(result.toasts, recovery === 'switched' ? [] : ['转派结果待核对']);
+      assert.deepEqual(result.navigation, []);
+      assert.equal(result.calls.length, 1);
+    }
+  }
+});
+test('AC43 返回待办时从首页刷新，转出任务不残留', async () => {
+  const { load, modules, hooks } = setup();
+  modules['@dcloudio/uni-app'].onReachBottom = () => {};
+  const { useList } = load('pages/report/use-list.ts');
+  let requests = 0;
+  const list = useList(async (cursor) => {
+    assert.equal(cursor, undefined);
+    requests++;
+    return {
+      items: requests === 1 ? [{ id: 'record' }] : [],
+      next_cursor: requests === 1 ? 'more' : null,
+    };
+  });
+  hooks.show();
+  await tick();
+  assert.deepEqual(list.rows.value, [{ id: 'record' }]);
+  hooks.hide();
+  hooks.show();
+  await tick();
+  assert.equal(requests, 2);
+  assert.deepEqual(list.rows.value, []);
+});
+test('AC41 无候选禁用提交，预览冲突要求刷新，不复用旧名单', async () => {
+  const { load, modules, failure } = setup();
+  const events = [];
+  let calls = 0;
+  modules['@/utils/request'] = {
+    http: {
+      get: async () => {
+        if (calls++) throw failure(409);
+        return { current_assignee: { membership_id: 'old' }, assignees: [], version: '1' };
+      },
+    },
+  };
+  const item = {
+    id: 'record',
+    assignee_membership_id: 'old',
+    allowed_operations: ['action.transfer'],
+  };
+  const form = load(
+    'pages/todo/ResponsibilityEditor.vue',
+    'open,mode,reason,ready,confirm,options',
+    {
+      defineProps: () => ({ item }),
+      defineEmits: () => (event) => events.push(event),
+    },
+  );
+  await form.open('transfer');
+  form.reason.value = '换班';
+  assert.equal(form.ready.value, false);
+  form.confirm();
+  assert.deepEqual(events, []);
+  form.mode.value = '';
+  await form.open('transfer');
+  assert.equal(form.options.value, undefined);
+  assert.deepEqual(events, ['refresh']);
+});
+
+test('AC43 旧快照提交 403 只提示并退出，不发布成功或重发', async () => {
+  const events = [];
+  const { page, navigation, reads, toasts } = await transferPage('denied', 2, ({ uni }) => {
+    uni.$on('task:transferred', (id) => events.push(id));
+  });
+  assert.deepEqual(events, []);
+  assert.deepEqual(navigation, ['back']);
+  assert.deepEqual(toasts, ['任务已转派或无权操作']);
+  assert.equal(reads, 1);
+  assert.equal(page.row.value, undefined);
+});
+test('AC43 返回并重开同单，遮罩阻止旧按钮，确认成功只广播一次，回读失权退出', async () => {
+  for (const mode of ['receipt', 'creator', 'reviewer', 'lost403', 'lost', 'conflict', 'denied']) {
+    const events = [];
+    let reopened;
+    let masked;
+    const result = await transferPage(mode, 2, async ({ hooks, modules, load, uni }) => {
+      hooks.unload();
+      uni.$on('task:transferred', (id) => events.push(id));
+      const read = modules['./read'].readAction;
+      let pending = true;
+      modules['./read'].readAction = async (id) =>
+        pending
+          ? { id, assignee_membership_id: 'old', allowed_operations: ['action.transfer'] }
+          : read(id);
+      reopened = load(
+        'pages/todo/detail.vue',
+        'row,change,review,unknownTransfer,changed,transferring,blocked',
+        {
+          getCurrentPages: () => Array(2),
+        },
+      );
+      hooks.load({ id: 'record' });
+      hooks.show();
+      await tick();
+      masked = reopened.transferring.value && reopened.blocked.value;
+      if (masked) await reopened.change(reassignment);
+      pending = false;
+    });
+    await tick();
+    assert.equal(masked, true, mode);
+    assert.equal(reopened.transferring.value, false);
+    assert.deepEqual(events, ['receipt', 'creator', 'reviewer'].includes(mode) ? ['record'] : []);
+    assert.equal(result.calls.length, 1);
+    assert.equal(result.reads, 2);
+    const exit = ['receipt', 'creator', 'denied'].includes(mode);
+    assert.deepEqual(result.navigation, exit ? ['back'] : []);
+    if (mode === 'lost403' || exit) assert.equal(reopened.row.value, undefined);
+    else assert.equal(reopened.row.value.assignee_membership_id, 'new');
+    assert.equal(reopened.unknownTransfer.value, mode.startsWith('lost'));
+    if (mode === 'conflict') assert.equal(reopened.changed.value, true);
+    assert.equal(result.toasts.length, 1);
+  }
+});
+test('AC43 详情只响应同单事件，回执前发起的读取迟到也不能恢复旧操作，卸载后取消监听', async () => {
+  let reopened, release, bus;
+  const result = await transferPage('reviewer', 2, async ({ hooks, modules, load, uni }) => {
+    hooks.unload();
+    bus = uni;
+    const read = modules['./read'].readAction;
+    modules['./read'].readAction = (id) =>
+      release ? read(id) : new Promise((resolve) => (release = resolve));
+    reopened = load('pages/todo/detail.vue', 'row,blocked');
+    hooks.load({ id: 'record' });
+    hooks.show();
+    uni.$emit('task:transferred', 'different');
+    await tick();
+  });
+  await tick();
+  assert.equal(result.reads, 2);
+  release({ id: 'record', assignee_membership_id: 'old', allowed_operations: ['action.transfer'] });
+  await tick();
+  assert.equal(reopened.row.value.assignee_membership_id, 'new');
+  result.hooks.unload();
+  bus.$emit('task:transferred', 'record');
+  await tick();
+  assert.equal(result.reads, 2);
 });

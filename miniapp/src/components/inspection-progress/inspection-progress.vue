@@ -2,7 +2,7 @@
   <view v-if="notice" class="space">
     <navigator
       class="bar"
-      :class="{ ready: notice.state === 'PENDING_CONFIRM' }"
+      :class="{ ready: notice.state === 'PENDING_CONFIRM', failed: notice.state === 'FAILED' }"
       :url="detailUrl('B', notice.id)"
     >
       <text>{{ labels[notice.state] }}</text><text>查看 ›</text>
@@ -38,14 +38,18 @@ const labels = {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #e3effe;
-  color: #17569c;
+  background: $sc-info-soft;
+  color: $sc-info;
   min-height: 48px;
   padding: 14rpx 30rpx;
   font-size: 26rpx;
 }
+.failed {
+  background: $sc-danger-soft;
+  color: $sc-danger;
+}
 .ready {
-  background: #006e61;
-  color: white;
+  background: $sc-warning-soft;
+  color: $sc-warning;
 }
 </style>

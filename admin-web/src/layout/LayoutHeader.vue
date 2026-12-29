@@ -1,27 +1,36 @@
 <template>
 	<div class="layout-header">
 		<div class="left">
-			<button class="icon-box" type="button" aria-label="切换菜单折叠" @click="user.changeCollapse">
+			<button
+				v-if="showMenu"
+				class="icon-box"
+				:aria-expanded="!user.isCollapse"
+				type="button"
+				aria-label="切换菜单折叠"
+				@click="user.changeCollapse"
+			>
 				<el-icon v-if="!user.isCollapse"><Fold /></el-icon>
 				<el-icon v-else><Expand /></el-icon>
 			</button>
-			<div class="header-title">{{ appTitle }}</div>
+			<el-icon aria-hidden="true"><OfficeBuilding /></el-icon>
+			<span class="username" :title="[currentName, user.tenantId].filter(Boolean).join(' · ')">
+				{{ currentName || user.tenantId }}
+			</span>
 		</div>
 		<div class="right">
 			<el-select
 				v-if="user.profile?.roles.length"
 				aria-label="当前角色"
 				placeholder="选择角色"
-				size="small"
-				style="width: 160px; margin-right: 16px"
+				class="roles"
 				:model-value="user.profile.current_role_id ?? undefined"
 				:disabled="busy || user.selecting"
 				@change="user.selectRole"
 			>
 				<el-option v-for="role in user.profile.roles" :key="role.id" :label="role.name" :value="role.id" />
 			</el-select>
-			<span class="username" :title="user.tenantId">{{ currentName || user.tenantId }}</span>
-			<el-button size="small" :disabled="busy || user.selecting" @click="openTenants()">查看企业</el-button>
+
+			<el-button :disabled="busy || user.selecting" @click="openTenants()">查看企业</el-button>
 			<el-dialog v-model="visible" title="可用企业" width="min(440px,92vw)" append-to-body>
 				<p v-if="!tenants.length">暂无可用企业，请联系管理员。</p>
 				<div v-for="tenant in tenants" :key="tenant.tenant_id" class="tenant">
@@ -36,7 +45,7 @@
 					</el-button>
 				</div>
 			</el-dialog>
-			<el-button size="small" :disabled="busy || user.selecting" @click="logout">退出登录</el-button>
+			<el-button text :disabled="busy || user.selecting" @click="logout">退出登录</el-button>
 		</div>
 	</div>
 </template>
@@ -46,11 +55,11 @@ import { ref, onMounted, computed } from 'vue'
 import request from '@/utils/request'
 import { type Tenant, parseTenants } from '@/utils/iam'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Fold, Expand } from '@element-plus/icons-vue'
+import { Fold, Expand, OfficeBuilding } from '@element-plus/icons-vue'
 import { IdentityBusyError } from '@/utils/session-sync'
 import userModule from '@/store/user.module'
 const user = userModule()
-const appTitle = import.meta.env.VITE_APP_TITLE || 'Store Copilot'
+defineProps<{ showMenu?: boolean }>()
 const busy = ref(false)
 const visible = ref(false)
 const tenants = ref<Tenant[]>([])
@@ -100,72 +109,81 @@ async function logout() {
 }
 </script>
 
-<style lang="scss" scoped>
-.tenant {
+<style scoped>
+.tenant,
+.layout-header,
+.left,
+.right {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: 12px;
+}
+.tenant {
 	padding: 12px 0;
+	justify-content: space-between;
+	overflow-wrap: anywhere;
+}
+.tenant span {
+	flex-shrink: 0;
+	color: var(--qc-action);
+}
+.tenant + .tenant {
+	border-top: 1px solid var(--qc-line);
 }
 .layout-header {
-	position: fixed;
-	z-index: 2;
-	left: 0;
-	top: 0;
-	width: 100%;
-	height: 42px;
-	background: #10493f;
-	box-shadow:
-		0px 4px 6px -4px rgba(66, 105, 223, 0.2),
-		0px 8px 8px -4px rgba(66, 105, 223, 0.2);
-	display: flex;
-	align-items: center;
+	flex-wrap: wrap;
 	justify-content: space-between;
-	padding-right: 12px;
-	.el-icon {
-		color: #fff;
-	}
-	.left {
-		display: flex;
-		line-height: 42px;
-		.icon-box {
-			width: 42px;
-			height: 42px;
-			font-size: 20px;
-			text-align: center;
-			cursor: pointer;
-			background: #126659;
-			border: 1px solid #126659;
-		}
-		.header-title {
-			flex-shrink: 0;
-			width: 190px;
-			color: #fff;
-			font-size: 18px;
-			font-weight: 600;
-			margin: 0 16px;
-			display: flex;
-			align-items: center;
-			img {
-				width: 100%;
-			}
-		}
-	}
-	.avatar {
-		width: 24px;
-		height: 24px;
-	}
+	padding: 16px clamp(16px, 2.3vw, 32px) 8px;
+	color: var(--qc-muted);
+	font: var(--qc-type-table);
+}
+.left {
+	flex: 1 1 180px;
+	min-width: 0;
+	gap: 8px;
+	font-weight: 600;
+}
+.icon-box {
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	width: 40px;
+	height: 40px;
+	flex-shrink: 0;
+	color: var(--qc-ink);
+	font-size: 20px;
+	background: transparent;
+	border: 0;
+	border-radius: var(--qc-radius-control);
+}
+.icon-box:hover {
+	background: var(--qc-selected);
+}
+.username {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.right {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.roles {
+	width: 164px;
+}
+.right .el-button + .el-button {
+	margin: 0;
+}
+@media (max-width: 500px) {
 	.right {
-		@include flex-center;
-		.username {
-			max-width: 24vw;
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			color: #fff;
-			margin-right: 16px;
-		}
+		width: 100%;
+	}
+	.roles {
+		flex: 1;
+		min-width: 96px;
+	}
+	.right .el-button {
+		padding-inline: 8px;
 	}
 }
 </style>

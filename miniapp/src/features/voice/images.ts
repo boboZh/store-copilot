@@ -78,22 +78,36 @@ export async function persistImage(src: string): Promise<string> {
   });
 }
 
+function imageBytes(data: ArrayBuffer | ArrayBufferView | string, size: number): ArrayBuffer {
+  // 微信文件接口可能从其他 JS 上下文返回 ArrayBuffer，不能用 instanceof 判定读取失败。
+  let view: ArrayBufferView;
+  try {
+    if (typeof data === 'string') throw new TypeError();
+    view = ArrayBuffer.isView(data) ? data : new DataView(data);
+  } catch {
+    throw new Error('无法读取本机图片数据');
+  }
+  if (!view.byteLength) throw new Error('本机图片为空或已损坏');
+  if (view.byteLength > MAX_IMAGE_BYTES) throw new Error('本机图片超过 800 KB');
+  if (view.byteLength !== size)
+    throw new Error(`本机图片大小已变化（原 ${size} 字节，现 ${view.byteLength} 字节）`);
+  if (data instanceof ArrayBuffer) return data;
+  // 只复制视图覆盖的字节，确保 wx.request 收到当前上下文的独立 ArrayBuffer。
+  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice().buffer;
+}
+
 export async function readImage(filePath: string, size: number) {
   const { type } = await imageInfo(filePath);
   if (!type) throw new Error('无法识别本机图片格式');
-  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+  const data = await new Promise<ArrayBuffer | string>((resolve, reject) => {
     wx.getFileSystemManager().readFile({
       filePath,
-      success: ({ data }) => {
-        if (data instanceof ArrayBuffer && data.byteLength === size && size <= MAX_IMAGE_BYTES)
-          resolve(data);
-        else reject(new Error('本机图片大小已变化'));
-      },
+      success: ({ data }) => resolve(data),
       fail: () => reject(new Error('无法读取本机图片')),
     });
   });
   const format = type.toLowerCase().replace(/^jpg$/, 'jpeg');
-  return { bytes, contentType: 'image/' + format };
+  return { bytes: imageBytes(data, size), contentType: 'image/' + format };
 }
 
 export function unlinkImage(filePath: string, afterUnlink?: () => void): Promise<void> {
@@ -106,11 +120,17 @@ export function unlinkImage(filePath: string, afterUnlink?: () => void): Promise
         reject(error);
       }
     }
-    wx.getFileSystemManager().unlink({
+    // persistImage 使用 saveFile 保存到微信缓存目录，清理时使用配套接口。
+    wx.getFileSystemManager().removeSavedFile({
       filePath,
       success: done,
       fail: (error) => {
-        if (/no such file|not exist|ENOENT/i.test(error.errMsg)) done();
+        if (
+          error.errCode === 1300002 ||
+          error.errCode === 1301100 ||
+          /no such file|not exist|ENOENT|store directory is empty/i.test(error.errMsg)
+        )
+          done();
         else reject(new Error('本机图片清理失败'));
       },
     });

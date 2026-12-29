@@ -4,23 +4,23 @@
 			<hgroup class="page-heading">
 				<h1>{{ title }}</h1>
 				<slot name="subheading">
-					<p>{{ subheading }}</p>
+					<p v-if="subheading">{{ subheading }}</p>
 				</slot>
 			</hgroup>
-			<div class="page-header__center">
+			<div v-if="$slots.tabs" class="page-header__center">
 				<slot name="tabs"></slot>
 			</div>
-			<slot name="suffix"></slot>
+			<div v-if="$slots.suffix" class="page-actions"><slot name="suffix"></slot></div>
 		</div>
-		<div class="page-toolbar fn-flex">
+		<div v-if="$slots.toolbar" class="page-toolbar">
 			<slot name="toolbar"></slot>
 		</div>
 		<slot name="pageContainer">
 			<div class="page-container" :style="`flex-direction: ${column ? 'column' : 'row'}`">
-				<div class="page-container__left" v-if="$slots.left" :style="{ width: `${leftWidth}px` }">
+				<div class="page-container__left" v-if="$slots.left" :style="{ flexBasis: `${leftWidth}px` }">
 					<slot name="left"></slot>
 				</div>
-				<div class="page-container__right" :style="{ width: `calc(100% - ${$slots.left ? leftWidth : 0}px)` }">
+				<div class="page-container__right">
 					<slot></slot>
 				</div>
 			</div>
@@ -44,60 +44,54 @@ withDefaults(
 </script>
 <style lang="scss" scoped>
 .page {
-	height: 100%;
+	min-height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: 12px 16px 16px;
-	overflow: hidden;
+	gap: 16px;
+	overflow-wrap: anywhere;
 }
+.page-header,
+.page-actions,
 .page-heading {
 	display: flex;
-}
-.page-header {
-	position: relative;
-	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	min-height: 52px;
-	border-bottom: 1px solid #e1e2ec;
-
-	hgroup {
-		align-items: baseline;
-		margin-right: auto;
-		h1 {
-			margin-right: 8px;
-			color: #282c42;
-			font-weight: 700;
-			font-size: 24px;
-			line-height: 32px;
-		}
-
-		p {
-			color: #7b7e97;
-			font-size: 14px;
-			line-height: 21px;
-		}
+	gap: 12px;
+}
+.page-heading {
+	align-items: baseline;
+	margin-right: auto;
+	gap: 4px 16px;
+	h1 {
+		font: var(--qc-type-title);
 	}
-
-	&__center {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
+	p {
+		font: var(--qc-type-table);
+		color: var(--qc-muted);
 	}
 }
-
-.page-toolbar:not(:empty) {
-	min-height: 48px;
-	align-items: flex-end;
+.page-actions :deep(.el-button + .el-button) {
+	margin: 0;
 }
 .page-container {
-	flex: 1;
-	min-height: 0;
-	height: calc(100% - 52px);
 	display: flex;
-	margin-top: 12px;
-	&__left {
-		margin-right: 4px;
+	gap: 16px;
+	flex: 1;
+	&__left,
+	&__right {
+		min-width: 0;
+	}
+	&__right {
+		flex: 1;
+	}
+}
+@media (max-width: 860px) {
+	.page-container {
+		flex-wrap: wrap;
+		&__left,
+		&__right {
+			min-width: 100%;
+		}
 	}
 }
 </style>
