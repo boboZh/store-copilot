@@ -1,0 +1,1294 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "公共底座 V2 · 增量接口草案",
+    "version": "3.0.0-draft.4",
+    "description": "第一轮覆盖发布服务、IAM 管理工作区、内网核验与巡店业务网关（M1/M2/M4）；M3 扫码入企与审核单独后置，不在本轮路由中暴露。部署主机和权限边界见 03-contract.md。"
+  },
+  "paths": {
+    "/api/v2/me": {
+      "get": {
+        "tags": [
+          "巡店"
+        ],
+        "operationId": "getProfile",
+        "summary": "当前业务视角摘要（可按需探测首页动作）",
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "Business": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "headers": {
+              "X-Context-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 19,
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "description": "业务视角版本"
+              },
+              "X-Session-Ref": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "description": "会话引用"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "actions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/me/actions": {
+      "post": {
+        "tags": [
+          "巡店"
+        ],
+        "operationId": "checkMyActions",
+        "summary": "按当前视角与目标门店一次探测本页可用按钮动作",
+        "security": [
+          {
+            "WebSession": [],
+            "WebCsrf": []
+          },
+          {
+            "Business": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available_actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+                      },
+                      "minItems": 0,
+                      "maxItems": 32,
+                      "uniqueItems": true
+                    },
+                    "operation_results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OperationResult"
+                      },
+                      "minItems": 1,
+                      "maxItems": 32,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "available_actions",
+                    "operation_results"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Context-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 19,
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "description": "业务视角版本"
+              },
+              "X-Session-Ref": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "description": "会话引用"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "store_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "minItems": 0,
+                    "maxItems": 200,
+                    "uniqueItems": true
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "NEW",
+                      "OPEN",
+                      "HISTORY"
+                    ],
+                    "default": "OPEN"
+                  }
+                },
+                "required": [
+                  "operations"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Reference"
+          },
+          {
+            "$ref": "#/components/parameters/Context"
+          }
+        ]
+      }
+    },
+    "/api/v2/me/roles": {
+      "get": {
+        "tags": [
+          "巡店"
+        ],
+        "operationId": "getChoices",
+        "summary": "本人可选角色摘要",
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "Business": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Choices"
+                }
+              }
+            },
+            "headers": {
+              "X-Context-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 19,
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "description": "业务视角版本"
+              },
+              "X-Session-Ref": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "description": "会话引用"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Reference"
+          },
+          {
+            "$ref": "#/components/parameters/Context"
+          }
+        ]
+      }
+    },
+    "/api/v2/me/nodes": {
+      "get": {
+        "tags": [
+          "巡店"
+        ],
+        "operationId": "getNodes",
+        "summary": "按目标角色与用途加载分支或搜店",
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "Business": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodePage"
+                }
+              }
+            },
+            "headers": {
+              "X-Context-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 19,
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "description": "业务视角版本"
+              },
+              "X-Session-Ref": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "description": "会话引用"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "grant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "OPEN",
+                "HISTORY"
+              ]
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HQ",
+                "REGION",
+                "AREA",
+                "DEPARTMENT",
+                "STORE"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Reference"
+          },
+          {
+            "$ref": "#/components/parameters/Context"
+          }
+        ]
+      }
+    },
+    "/api/v2/me/context": {
+      "put": {
+        "tags": [
+          "巡店"
+        ],
+        "operationId": "switchContext",
+        "summary": "切换当前角色和可选视角，原子比较上下文版本",
+        "security": [
+          {
+            "WebSession": [],
+            "WebCsrf": []
+          },
+          {
+            "Business": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "headers": {
+              "X-Context-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 19,
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "description": "业务视角版本"
+              },
+              "X-Session-Ref": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "description": "会话引用"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "role_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "grant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "view": {
+                    "$ref": "#/components/schemas/View"
+                  }
+                },
+                "required": [
+                  "role_id"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Key"
+          },
+          {
+            "$ref": "#/components/parameters/Reference"
+          },
+          {
+            "$ref": "#/components/parameters/Context"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "WebSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-store-v2"
+      },
+      "Business": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "WebCsrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    },
+    "schemas": {
+      "Profile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": ".*\\S.*"
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "session_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "context_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 19,
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "BASIC",
+              "SELECT_ROLE",
+              "SELECT_VIEW",
+              "READY"
+            ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Binding"
+          },
+          "view": {
+            "$ref": "#/components/schemas/View"
+          },
+          "view_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": ".*\\S.*"
+          },
+          "available_actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "account_id",
+          "display_name",
+          "client_id",
+          "tenant_id",
+          "membership_id",
+          "session_ref",
+          "context_version",
+          "access"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "access": {
+                  "enum": [
+                    "SELECT_VIEW",
+                    "READY"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "selection"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "selection"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "access": {
+                  "enum": [
+                    "NONE",
+                    "BASIC",
+                    "SELECT_ROLE",
+                    "SELECT_VIEW"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "view"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "view_name"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "access": {
+                  "const": "READY"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "selection",
+                "view"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "available_actions"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Binding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "role_id",
+          "grant_id"
+        ]
+      },
+      "View": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TENANT",
+              "ORG",
+              "STORE"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "TENANT"
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "id"
+          ]
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_REQUEST",
+              "SESSION_REVOKED",
+              "REAUTH_REQUIRED",
+              "ACCESS_DENIED",
+              "PRODUCT_NOT_SUBSCRIBED",
+              "SCOPE_DENIED",
+              "NOT_FOUND",
+              "VERSION_CONFLICT",
+              "ROLE_CONTEXT_CHANGED",
+              "CURSOR_STALE",
+              "REQUEST_CONFLICT",
+              "RATE_LIMITED",
+              "AUTH_STATE_UNAVAILABLE",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": ".*\\S.*"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": ".*\\S.*"
+          },
+          "retry_after": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "建议重试等待秒数"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ]
+      },
+      "OperationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "restriction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "SELF",
+              "DENY"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "allowed",
+          "restriction"
+        ],
+        "if": {
+          "properties": {
+            "allowed": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "restriction": {
+              "const": "DENY"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "restriction": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "SELF"
+              ]
+            }
+          }
+        }
+      },
+      "Choices": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "minItems": 0,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "org_authz_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "authz_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "items",
+          "org_authz_version",
+          "authz_version"
+        ]
+      },
+      "Choice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": ".*\\S.*"
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TENANT",
+              "ORG_SUBTREE",
+              "ASSIGNED_STORES",
+              "OWN_STORES",
+              "SELF"
+            ]
+          },
+          "can_use_tenant_view": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role_id",
+          "name",
+          "grant_id",
+          "scope_type",
+          "can_use_tenant_view"
+        ]
+      },
+      "NodePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "minItems": 0,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "org_authz_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "org_directory_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "items",
+          "org_authz_version"
+        ]
+      },
+      "Node": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED",
+              "ARCHIVED"
+            ]
+          },
+          "effective_status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED",
+              "ARCHIVED"
+            ],
+            "description": "结合祖先链动态计算的有效状态"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "directory_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HQ",
+              "REGION",
+              "AREA",
+              "DEPARTMENT",
+              "STORE"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": ".*\\S.*"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "ancestor_path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AncestorRef"
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "store_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": ".*\\S.*"
+          },
+          "address": {
+            "$ref": "#/components/schemas/NullableAddress"
+          },
+          "lifecycle_stage": {
+            "$ref": "#/components/schemas/StoreLifecycleStage"
+          },
+          "planned_opening_date": {
+            "$ref": "#/components/schemas/OpeningDate"
+          },
+          "actual_opening_date": {
+            "$ref": "#/components/schemas/OpeningDate"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "effective_status",
+          "revision",
+          "kind",
+          "name"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "STORE"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "store_code",
+                "lifecycle_stage",
+                "planned_opening_date",
+                "actual_opening_date"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "address"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "store_code"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "lifecycle_stage"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "planned_opening_date"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "actual_opening_date"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "HQ"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "parent_id"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "parent_id"
+              ]
+            }
+          }
+        ]
+      },
+      "AncestorRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HQ",
+              "REGION",
+              "AREA",
+              "DEPARTMENT"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": ".*\\S.*"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ]
+      },
+      "NullableAddress": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "maxLength": 500,
+        "pattern": ".*\\S.*",
+        "description": "门店地址，未知为 null，PATCH 传 null 清空，省略保留"
+      },
+      "StoreLifecycleStage": {
+        "type": "string",
+        "description": "门店经营阶段，依次为筹备期、爬坡期、正常运营期，与节点状态独立",
+        "enum": [
+          "PREPARING",
+          "RAMP_UP",
+          "REGULAR"
+        ]
+      },
+      "OpeningDate": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date",
+        "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "description": "门店当地自然日，未知为 null，PATCH 传 null 清空，省略保留"
+      }
+    },
+    "responses": {
+      "Failure": {
+        "description": "错误码与 HTTP 状态按 03-contract.md 映射",
+        "headers": {
+          "Retry-After": {
+            "required": false,
+            "description": "429 或 503 时建议重试等待秒数",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Reference": {
+        "name": "X-Session-Ref",
+        "in": "header",
+        "required": true,
+        "description": "业务会话不可认证引用。",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "Context": {
+        "name": "X-Context-Version",
+        "in": "header",
+        "required": true,
+        "description": "工作区或业务会话上下文版本。",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19,
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "Key": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "创建或会话切换写请求的幂等键。提交结果未知时原样重发。",
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      }
+    }
+  }
+}

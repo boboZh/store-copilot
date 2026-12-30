@@ -1,0 +1,134 @@
+{
+  "INVALID_REQUEST": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "code": "INVALID_REQUEST",
+      "request_id": "demo-invalid_request",
+      "message": "INVALID_REQUEST"
+    }
+  },
+  "REAUTH_REQUIRED": {
+    "status": 401,
+    "headers": {},
+    "body": {
+      "code": "REAUTH_REQUIRED",
+      "message": "您的门店或角色权限已变更，请重新登录。",
+      "request_id": "demo-reauth-001"
+    }
+  },
+  "SESSION_REVOKED": {
+    "status": 401,
+    "headers": {},
+    "body": {
+      "code": "SESSION_REVOKED",
+      "request_id": "demo-session_revoked",
+      "message": "SESSION_REVOKED"
+    }
+  },
+  "ACCESS_DENIED": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "code": "ACCESS_DENIED",
+      "request_id": "demo-access_denied",
+      "message": "ACCESS_DENIED"
+    }
+  },
+  "PRODUCT_NOT_SUBSCRIBED": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "code": "PRODUCT_NOT_SUBSCRIBED",
+      "request_id": "demo-product_not_subscribed",
+      "message": "PRODUCT_NOT_SUBSCRIBED"
+    }
+  },
+  "SCOPE_DENIED": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "code": "SCOPE_DENIED",
+      "request_id": "demo-scope_denied",
+      "message": "SCOPE_DENIED"
+    }
+  },
+  "NOT_FOUND": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "code": "NOT_FOUND",
+      "request_id": "demo-not_found",
+      "message": "NOT_FOUND"
+    }
+  },
+  "VERSION_CONFLICT": {
+    "status": 409,
+    "headers": {},
+    "body": {
+      "code": "VERSION_CONFLICT",
+      "request_id": "demo-version_conflict",
+      "message": "VERSION_CONFLICT"
+    }
+  },
+  "ROLE_CONTEXT_CHANGED": {
+    "status": 409,
+    "headers": {},
+    "body": {
+      "code": "ROLE_CONTEXT_CHANGED",
+      "request_id": "demo-role_context_changed",
+      "message": "ROLE_CONTEXT_CHANGED"
+    }
+  },
+  "CURSOR_STALE": {
+    "status": 409,
+    "headers": {},
+    "body": {
+      "code": "CURSOR_STALE",
+      "request_id": "demo-cursor_stale",
+      "message": "CURSOR_STALE"
+    }
+  },
+  "REQUEST_CONFLICT": {
+    "status": 409,
+    "headers": {},
+    "body": {
+      "code": "REQUEST_CONFLICT",
+      "request_id": "demo-request_conflict",
+      "message": "REQUEST_CONFLICT"
+    }
+  },
+  "RATE_LIMITED": {
+    "status": 429,
+    "headers": {
+      "Retry-After": 15
+    },
+    "body": {
+      "code": "RATE_LIMITED",
+      "request_id": "demo-rate_limited",
+      "message": "RATE_LIMITED",
+      "retry_after": 15
+    }
+  },
+  "AUTH_STATE_UNAVAILABLE": {
+    "status": 503,
+    "headers": {
+      "Retry-After": 15
+    },
+    "body": {
+      "code": "AUTH_STATE_UNAVAILABLE",
+      "request_id": "demo-auth_state_unavailable",
+      "message": "AUTH_STATE_UNAVAILABLE",
+      "retry_after": 15
+    }
+  },
+  "INTERNAL_ERROR": {
+    "status": 500,
+    "headers": {},
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "request_id": "demo-internal_error",
+      "message": "INTERNAL_ERROR"
+    }
+  }
+}
