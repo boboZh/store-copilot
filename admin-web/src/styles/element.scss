@@ -130,9 +130,12 @@
 	font-weight: 600;
 }
 .el-dialog,
-.el-message-box,
 .el-popover.el-popper {
 	max-width: calc(100vw - 32px);
+	overflow-wrap: anywhere;
+}
+.el-message-box {
+	max-width: min(var(--el-messagebox-width), 100vw - 32px);
 	overflow-wrap: anywhere;
 }
 .el-dialog,
