@@ -1,0 +1,134 @@
+[
+  {
+    "body": {
+      "code": "ACCESS_DENIED",
+      "message": "测试错误",
+      "request_id": "demo-access_denied"
+    },
+    "headers": {},
+    "status": 403
+  },
+  {
+    "body": {
+      "code": "AUTH_STATE_UNAVAILABLE",
+      "message": "测试错误",
+      "request_id": "demo-auth_state_unavailable",
+      "retry_after": 30
+    },
+    "headers": {
+      "Retry-After": "30"
+    },
+    "status": 503
+  },
+  {
+    "body": {
+      "code": "CURSOR_STALE",
+      "message": "测试错误",
+      "request_id": "demo-cursor_stale"
+    },
+    "headers": {},
+    "status": 409
+  },
+  {
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "测试错误",
+      "request_id": "demo-internal_error"
+    },
+    "headers": {},
+    "status": 500
+  },
+  {
+    "body": {
+      "code": "INVALID_REQUEST",
+      "message": "测试错误",
+      "request_id": "demo-invalid_request"
+    },
+    "headers": {},
+    "status": 400
+  },
+  {
+    "body": {
+      "code": "NOT_FOUND",
+      "message": "测试错误",
+      "request_id": "demo-not_found"
+    },
+    "headers": {},
+    "status": 404
+  },
+  {
+    "body": {
+      "code": "PRODUCT_NOT_SUBSCRIBED",
+      "message": "测试错误",
+      "request_id": "demo-product_not_subscribed"
+    },
+    "headers": {},
+    "status": 403
+  },
+  {
+    "body": {
+      "code": "RATE_LIMITED",
+      "message": "测试错误",
+      "request_id": "demo-rate_limited",
+      "retry_after": 30
+    },
+    "headers": {
+      "Retry-After": "30"
+    },
+    "status": 429
+  },
+  {
+    "body": {
+      "code": "REAUTH_REQUIRED",
+      "message": "测试错误",
+      "request_id": "demo-reauth_required"
+    },
+    "headers": {},
+    "status": 401
+  },
+  {
+    "body": {
+      "code": "REQUEST_CONFLICT",
+      "message": "测试错误",
+      "request_id": "demo-request_conflict"
+    },
+    "headers": {},
+    "status": 409
+  },
+  {
+    "body": {
+      "code": "ROLE_CONTEXT_CHANGED",
+      "message": "测试错误",
+      "request_id": "demo-role_context_changed"
+    },
+    "headers": {},
+    "status": 409
+  },
+  {
+    "body": {
+      "code": "SCOPE_DENIED",
+      "message": "测试错误",
+      "request_id": "demo-scope_denied"
+    },
+    "headers": {},
+    "status": 403
+  },
+  {
+    "body": {
+      "code": "SESSION_REVOKED",
+      "message": "测试错误",
+      "request_id": "demo-session_revoked"
+    },
+    "headers": {},
+    "status": 401
+  },
+  {
+    "body": {
+      "code": "VERSION_CONFLICT",
+      "message": "测试错误",
+      "request_id": "demo-version_conflict"
+    },
+    "headers": {},
+    "status": 409
+  }
+]

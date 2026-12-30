@@ -1,0 +1,14 @@
+{
+  "fixtures": {
+    "cases.json": "f422de87dc462a82f9132ba162c3df627d229a775b666d25c0fa75aa82ee3a5e",
+    "errors.json": "cfe1564a2306f3ace96f4f93feff310aa60d8c5966a057a2f3d23f8a63c768dd",
+    "internal.openapi.json": "fe58e33250daad189607e05305f9021a6c35e3cbde579ee2935529debc1e104d",
+    "me.openapi.json": "92a251ffa16713541da32b17c78413160f610387558c46cb8d8d105239f45b43",
+    "publisher.openapi.json": "3e235e4e0cbf94af81b3194dd237e60142c7af7a771a788305b940dccba69809"
+  },
+  "sources": {
+    "03-contract.md": "35d6c631938a950e134fe5750262cd94fc966caaa059d4b3d4240ffc81176e02",
+    "openapi.yaml": "4860134f8003d0319df1636f2c5ee427229d612ae4306e1b2a7774117852f276"
+  },
+  "version": "3.0.0-draft.4"
+}
