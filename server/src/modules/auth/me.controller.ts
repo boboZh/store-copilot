@@ -63,7 +63,12 @@ export class MeController {
       .header('X-Context-Version', profile.context_version);
     return profile;
   }
+}
 
+@Controller('me')
+@UseGuards(IamGuard)
+export class CloseContextController {
+  constructor(private readonly sessions: RoleSessions) {}
   @IdentityEntry()
   @Post('close-context')
   @HttpCode(200)

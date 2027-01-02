@@ -15,7 +15,7 @@ export function bindTenant(
 	client.interceptors.request.use(config => {
 		if (!check()) throw new Error('身份已更改')
 		const write = !['get', 'head', 'options'].includes(config.method || 'get')
-		if (!config.url?.startsWith('/v1/bff/')) {
+		if (!/^\/v[12]\/bff\//.test(config.url ?? '')) {
 			const profile = current()
 			if (!profile) throw new Error('尚未加载租户信息，请刷新页面')
 			config.headers.set('X-Expected-User-Id', profile.account_id)
@@ -36,7 +36,7 @@ export function bindTenant(
 	client.interceptors.response.use(response => {
 		if (!check()) throw new Error('身份已更改')
 		const { url, headers } = response.config
-		if (!url?.startsWith('/v1/bff/')) {
+		if (!/^\/v[12]\/bff\//.test(url ?? '')) {
 			const p = current()
 			const ref = headers.get('X-Session-Ref')
 			const version = headers.get('X-Context-Version')
@@ -46,7 +46,11 @@ export function bindTenant(
 				version !== p.context_version ||
 				response.headers['x-session-ref'] !== ref ||
 				response.headers['x-context-version'] !==
-					(url === '/v1/me/role' ? response.data?.data?.context_version : version)
+					(url === '/v2/me/context'
+						? response.data?.context_version
+						: url === '/v1/me/role'
+							? response.data?.data?.context_version
+							: version)
 			)
 				throw new Error('角色已变化，请刷新后重新确认')
 		}

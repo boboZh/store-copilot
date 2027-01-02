@@ -25,6 +25,25 @@
   2. **测试账号白名单与环境隔离**：由 IAM 服务端统一维护测试账号白名单与固定测试验证码；明确非生产环境配置方式，生产环境禁止开启开发测试号段（微信提审演示账号需独立沙箱租户管理，过审后停用）。
   3. **与微信 `openid` 绑定及订阅消息的关系**：短信登录默认**不自动绑定**当前微信 `openid`（避免开发切号或门店公用机串绑）；待确认是否需要提供手动绑定/解绑微信入口，以及未绑定微信时「订阅微信提醒」的提示与站内兜底表现。
   4. **隐私指引与既有测试登录处置**：同步更新[微信审核台账](wechat-review.md)的隐私保护指引（补充短信登录手机号收集说明）；确认正式接入后是否继续保留本地 `mock` 模式的 `/auth/test-phone`。
+## 2027-01-02 · M4-04 工作交接的本店角色和无绑定判断（已确认）
+
+- [交接约定](work-handover.md#L36)和 [S5](iam-store-rbac/07-api-design.md#L102)要求按任职和门店列出有效角色。[WorkMember](contracts/openapi.yaml#L5796)是封闭对象，必填 `roles`，每项含角色 ID 与名称。[旧查询](../server/src/modules/transfers/transfer-people.service.ts#L45)从本地授权取得这些信息，还列出有绑定但无待办的人员。
+- [IAM V2](../../iam-center/docs/platform-v2/03-contract.md#L187)的角色查询限本人。候选接口仅按指定职责返回任职摘要或是否合格，无法区分没有绑定和有绑定但缺少该职责，更无法还原本店角色列表。管理域的成员与持有人查询另需管理权限，巡店 `handover.preview` 不提供该权限。不能回读旧授权或借用管理员身份。
+- 使用 [交接过滤器](../admin-web/src/pages/member/handover.ts#L6) 和 [首页汇总](../admin-web/src/pages/home/dashboard.ts#L44) 实测同一任职、同店、1 项未结，返回一个角色时无绑定提醒为 0，填空数组时变成 1。缺失数据填空将误报。
+- **用户确认**　采用[巡店工作交接增量契约 1.0.0](contracts/store-v2/work-members.yaml)，仅按实际未结职责展示交接人员，保留历史姓名搜索、按 OPEN 交接和接任资格复核。移除本店角色、全部人员及无绑定判断，首页按三类职责汇总未结工作。IAM 公共契约不变，继续 M4-04。
+
+## 2027-01-02 · M4-04 超过 200 家来源店的资格复核（已确认，非阻塞）
+
+- [R11](../../iam-center/docs/platform-v2/01-requirements.md#L35)要求一条有效授权覆盖全部来源。[高频 SOP](iam-store-rbac/06-business-flow-design.md#L182)重算完整事件组并保存一份来源快照。[批量交接](iam-store-rbac/06-business-flow-design.md#L154)须按店、原任职和职责取全部未结任务，不能拆单、漏项或跨授权拼接。[提报代码](../server/src/modules/sop/promotion.ts#L196)和[交接并集](../server/src/modules/transfers/transfer-batch.ts#L125)均未限制为 200 店。即使每张单据只含少数门店，整批去重后也可能超限。
+- [候选契约](../../iam-center/docs/platform-v2/03-contract.md#L259)及 [IAM 入参](../../iam-center/server/src/main/java/com/iam/rbac/runtime/RuntimeInput.java#L162)限制一次最多 200 家店。[复核结果](../../iam-center/docs/platform-v2/openapi.yaml#L1906)只有任职和是否合格，无法验证跨批授权相同。操作者的范围谓词不代表接任人资格。
+- 复现使用同一标签、每店一条客诉卡的高频 SOP 及对应反向关联夹具。[来源验证](../server/src/modules/actions/action-sources.ts#L134)分别保留 200 和 201 店。以 M0 operator 样例替换 store_ids，冻结 OpenAPI 和巡店运行时在 200 店均接受，201 店的 CandidateQuery、CandidateBatch 均拒绝。若任职甲只有一条授权覆盖全部 201 店，任职乙有两条授权分别覆盖前 200 店和第 201 店，两次分批结果对两人均为真，整批仅甲符合。该反例使用本地模拟数据，未调用真实 IAM。
+- **用户裁决**　接受该极低概率边界、不作为阻塞项和 Major。巡店不新增 200 店写入上限，不在提报、派单、转派中为此新增来源店并集计算或并发控制。沿用业务原有的完整来源解析，不截断、不分批拼接资格。超限按完整请求交 IAM 原样拒绝，不降级放行。保持 IAM 公共契约不变，继续 M4-04。
+
+## 2027-01-02 · M4-03 小程序门店报损角标的数据来源（已确认）
+
+- [原需求](../plan.md#L280)要求达到阈值显示督导门店角标，低于阈值撤下。站内提醒按日去重。[首页](../miniapp/src/pages/home/index.vue#L20)与[门店选择](../miniapp/src/pages/mine/index.vue#L189)读取同一状态。[现行实现](../server/src/modules/auth/role-session.ts#L276)同时核对 `loss.alert.read` 和 `memo.managed.read`，通过 [本人门店行](contracts/openapi.yaml#L4733)返回 `loss_frequency_alert`。
+- [V2 发布清单](../server/prisma/platform-v2-catalog.json#L632)保留小程序预警权限。[Profile](../../iam-center/docs/platform-v2/openapi.yaml#L3681)不含门店集合，[Node](../../iam-center/docs/platform-v2/openapi.yaml#L2607)没有预警字段，两者均禁止额外字段。[动作探测](../../iam-center/docs/platform-v2/openapi.yaml#L2112)只能判断权限。旧管理列表省略此字段，站内历史通知也无法证明当前仍达到阈值。没有找到可按页读取该状态的冻结业务接口。
+- 用户确认采用巡店侧独立批量查询，保持 IAM 公共契约不变。已冻结[巡店业务增量 1.0.0](contracts/store-v2/loss-alerts.yaml)。当页最多 100 店，必传用途，按当前授权和视角复核预警及管理卡读取权限、来源可见性与实时阈值。只返回命中的有权门店 ID。M4-03 接入客户端，M4-04 实施业务查询。
 
 ## 2026-12-30 · V2 执行总监范围（已确认）
 

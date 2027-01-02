@@ -82,6 +82,17 @@ export async function resolveResponsibilities(
       operation === 'action.plan.create' ||
       (operation === 'inspection.confirm' && type !== 'COMPLIANCE_FIX');
     const assignee = await requireDuty(a, duties.execute, promoted);
+    if (
+      actor.platform &&
+      !promoted &&
+      !actor.platform.db.holdingLocks &&
+      (operation === 'inspection.confirm' ||
+        operation === 'memo.convert' ||
+        operation === 'action.plan.create')
+    ) {
+      const execute = 'source' in duties.execute ? duties.execute.operations : duties.execute;
+      await localCandidates(tx, ['notification.read', ...execute], stores, undefined, [a]);
+    }
     const reviewer = await requireDuty(r, review, fixedReview);
     result.push(snapshot(creator, assignee, reviewer));
   }

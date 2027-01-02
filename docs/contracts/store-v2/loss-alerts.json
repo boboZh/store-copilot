@@ -1,0 +1,23 @@
+{
+  "request": {
+    "store_ids": ["aaaaaaaa-1111-4111-8111-000000000001", "bbbbbbbb-1111-4111-8111-000000000002"],
+    "purpose": "NEW"
+  },
+  "hit": {"alert_store_ids": ["aaaaaaaa-1111-4111-8111-000000000001"]},
+  "cleared": {"alert_store_ids": []},
+  "invalid_requests": [
+    {"store_ids": [] ,"purpose": "OPEN"},
+    {"store_ids": ["aaaaaaaa-1111-4111-8111-000000000001"]},
+    {"store_ids": ["aaaaaaaa-1111-4111-8111-000000000001"], "purpose": "NEW", "tenant_id": "t"},
+    {"store_ids": ["aaaaaaaa-1111-4111-8111-000000000001","aaaaaaaa-1111-4111-8111-000000000001"], "purpose": "OPEN"}
+  ],
+  "invalid_responses": [
+    {"alert_store_ids": [], "count": 4},
+    {"alert_store_ids": ["AAAAAAAA-1111-4111-8111-000000000001"]},
+    {"alert_store_ids": ["aaaaaaaa-1111-4111-8111-000000000001","aaaaaaaa-1111-4111-8111-000000000001"]}
+  ],
+  "invalid_subsets": [
+    {"alert_store_ids": ["cccccccc-1111-4111-8111-000000000003"]},
+    {"alert_store_ids": ["bbbbbbbb-1111-4111-8111-000000000002", "aaaaaaaa-1111-4111-8111-000000000001"]}
+  ]
+}

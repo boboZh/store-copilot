@@ -1,3 +1,4 @@
+import { prepareMemoNotices } from '../notifications/memo-alerts';
 import { AiQueue } from '../ai/ai-queue';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { requestContext } from '../../common/context/request-context';
@@ -142,6 +143,7 @@ export class MemosService {
           denied();
         return {
           ...memo,
+          categoryCode: category?.code,
           target: category?.code === 'HANDOVER' ? memo.handoverTargetMembershipId : null,
         };
       },
@@ -150,6 +152,7 @@ export class MemosService {
     const check = source.target
       ? await this.people.prepare(source.storeId, source.target, false)
       : null;
+    await prepareMemoNotices(this.db, source.storeId, [source.categoryCode ?? ''], source.target);
     const cardId = await this.work.write(
       'memo.card.create',
       source.storeId,

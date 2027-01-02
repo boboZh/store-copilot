@@ -17,7 +17,8 @@ request.interceptors.request.use(config => {
 	}
 	return config
 })
-export const loginUrl = request.getUri({ url: '/v1/bff/login' })
+const version = import.meta.env.VITE_PLATFORM_V2 === 'true' ? '/v2' : '/v1'
+export const loginUrl = request.getUri({ url: version + '/bff/login' })
 let onUnauthorized: () => void
 export function handleUnauthorized(handler: () => void) {
 	onUnauthorized = handler
@@ -38,8 +39,8 @@ request.interceptors.response.use(
 				identity.reload()
 				return Promise.reject(error)
 			}
-			if (error.config?.url === '/v1/bff/logout') return Promise.reject(error)
-			const reason = error.response?.data?.details?.reason
+			if (error.config?.url === version + '/bff/logout') return Promise.reject(error)
+			const reason = error.response?.data?.details?.reason ?? error.response?.data?.code
 			if (status === 409 && reason === 'ROLE_CONTEXT_CHANGED') {
 				identity.reload('?role_changed=1')
 				return Promise.reject(error)
@@ -56,14 +57,14 @@ request.interceptors.response.use(
 					'NOT_PRODUCT_ADMIN',
 					'PERMISSION_DENIED',
 				].includes(reason) &&
-				error.config?.url !== '/v1/bff/session' &&
-				error.config?.url !== '/v1/bff/switch-tenant'
+				error.config?.url !== version + '/bff/session' &&
+				error.config?.url !== version + '/bff/switch-tenant'
 			) {
 				identity.reload('login?error=denied')
 				return Promise.reject(error)
 			}
 			if (status === 409 && ['TENANT_MISMATCH', 'SESSION_CHANGED'].includes(reason)) {
-				identity.reload(conflictTarget(error.config?.url, reason))
+				identity.reload(conflictTarget(error.config?.url?.replace('/v2/', '/v1/'), reason))
 				return Promise.reject(error)
 			}
 			const after = Number(error.response?.headers['retry-after'])
@@ -82,11 +83,7 @@ request.interceptors.response.use(
 				403: '暂无操作权限',
 				409: '数据已变化，请重新核对后提交',
 			}
-			ElMessage.error(
-				reasons[error.response?.data?.details?.reason] ||
-					(status && messages[status]) ||
-					'请求失败，请稍后重试',
-			)
+			ElMessage.error(reasons[reason] || (status && messages[status]) || '请求失败，请稍后重试')
 		}
 		return Promise.reject(error)
 	},

@@ -11,7 +11,7 @@ export type ActionItemStatus = 'TODO' | 'IN_PROGRESS_OR_VERIFY' | 'DONE' | 'CLOS
 export interface StoreBinding {
   storeId: string;
   storeName: string;
-  lifecycleStage: StoreLifecycleStage;
+  lifecycleStage?: StoreLifecycleStage;
   storeCode: string;
   lossFrequencyAlert?: boolean;
   regionId: string;
@@ -20,7 +20,7 @@ export interface StoreBinding {
 export interface RoleChoice {
   id: string;
   name: string;
-  kind: 'CUSTOM' | 'PRESET';
+  kind?: 'CUSTOM' | 'PRESET';
 }
 export interface UserProfile {
   sessionRef: string;
@@ -29,7 +29,9 @@ export interface UserProfile {
   membershipId: string;
   tenantId: string;
   name: string;
-  access: 'NONE' | 'BASIC' | 'AUTHORIZED';
+  platform?: import('../../../shared/platform-v2').Summary;
+  choices?: import('../../../shared/platform-v2').Choice[];
+  access: import('../../../shared/platform-v2').Summary['access'] | 'AUTHORIZED';
   contextVersion: string;
   roles: RoleChoice[];
   currentRoleId: string | null;

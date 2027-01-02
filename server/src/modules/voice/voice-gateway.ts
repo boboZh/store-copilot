@@ -98,6 +98,7 @@ export class VoiceAccess {
       throw new UnauthorizedException();
     const actor = await this.sessions.subject(id, expectedContext(request));
     requestContext.setVerifiedSubject(actor);
+    if (actor.platform) await actor.platform.enter(input.operation);
     await this.db.$transaction(
       async (tx) => {
         await this.work.store(tx, input.operation, input.store);

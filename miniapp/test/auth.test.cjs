@@ -78,7 +78,7 @@ function nextRole() {
     stores: [me().stores[1]],
   };
 }
-function setup(testPhoneEnabled = false) {
+function setup(testPhoneEnabled = false, platformV2 = false) {
   const calls = [];
   const replies = [];
   let loginCount = 0;
@@ -125,6 +125,8 @@ function setup(testPhoneEnabled = false) {
     '@/config': {
       appConfig: {
         testPhoneEnabled,
+        platformV2,
+        platformUrl: 'https://biz/api/v2',
         clientId,
         apiBaseUrl: 'https://biz/api/v1',
         iamBaseUrl: 'https://iam/api',
@@ -138,22 +140,28 @@ function setup(testPhoneEnabled = false) {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     });
     const exports = {};
-    new Function('exports', 'require', 'uni', outputText)(
+    new Function('exports', 'require', 'uni', 'getCurrentPages', 'wx', outputText)(
       exports,
       (key) => {
         assert.ok(modules[key], 'missing module ' + key);
         return modules[key];
       },
       uni,
+      () => [{ route: 'pages/home/index' }],
+      { getRandomValues: async () => ({ randomValues: new Uint8Array(16).buffer }) },
     );
     return exports;
   }
+  modules['../../../shared/platform-v2'] = load(
+    fs.readFileSync(path.join(__dirname, '../../shared/platform-v2.ts'), 'utf8'),
+  );
   for (const name of [
     'types/api',
     'types/domain',
     'utils/storage',
     'utils/transport',
     'api/auth',
+    'api/platform',
     'api/profile',
     'stores/user',
     'utils/request',
@@ -222,6 +230,12 @@ function setup(testPhoneEnabled = false) {
   user.hydrate();
   return {
     calls,
+    picker: (source) => {
+      modules['@dcloudio/uni-app'] = { onHide: () => {} };
+      modules['../../../../shared/platform-v2'] = modules['../../../shared/platform-v2'];
+      return load(source);
+    },
+    loginCount: () => loginCount,
     replies,
     store,
     cache,
@@ -1939,4 +1953,178 @@ test('订阅接口限流或不可用不暂停业务，普通请求仍按原规�
   replies.push({ statusCode: 503, data: { code: 50003, message: '服务繁忙' } });
   await assert.rejects(http.get('/memos'));
   assert.equal(user.paused, true);
+});
+function v2Summary(version = '1', store = 4) {
+  return {
+    account_id: id(3),
+    membership_id: id(7),
+    client_id: clientId,
+    display_name: '李明',
+    tenant_id: id(1),
+    session_ref: 'a'.repeat(64),
+    context_version: version,
+    access: 'READY',
+    selection: { role_id: id(100), grant_id: id(201) },
+    view: { kind: 'STORE', id: id(store) },
+    view_name: '同名店',
+  };
+}
+const businessPair = { ...session, access_token: at(first, { authz_version: 3 }) };
+const roleChoice = {
+  ...v2Summary().selection,
+  name: '督导',
+  can_use_tenant_view: false,
+  scope_type: 'ORG_SUBTREE',
+};
+function platformReply(data, version = '1') {
+  return {
+    statusCode: 200,
+    data,
+    header: { 'X-Session-Ref': 'a'.repeat(64), 'X-Context-Version': version },
+  };
+}
+function v2Node(n) {
+  return {
+    kind: 'STORE',
+    id: id(n),
+    name: '同名店',
+    revision: 1,
+    store_code: 'S' + n,
+    parent_id: id(6),
+    effective_status: 'ACTIVE',
+    status: 'ACTIVE',
+    lifecycle_stage: 'REGULAR',
+    planned_opening_date: null,
+    actual_opening_date: null,
+  };
+}
+function profileReplies(p = v2Summary(), hits = [id(4)]) {
+  const reply = (data) => platformReply(data, p.context_version);
+  const allowed = ['memo.create', 'loss.alert.read', 'memo.managed.read'];
+  return [
+    reply(p),
+    reply({ items: [roleChoice], authz_version: 3, org_authz_version: 1 }),
+    (options) =>
+      options.success(
+        reply({
+          available_actions: allowed,
+          operation_results: options.data.operations.map((operation) => ({
+            operation,
+            allowed: allowed.includes(operation),
+            restriction: allowed.includes(operation) ? 'NONE' : 'DENY',
+          })),
+        }),
+      ),
+    reply({ items: [v2Node(5), v2Node(4)], org_authz_version: 1 }),
+    reply({ alert_store_ids: hits }),
+  ];
+}
+test('V2 同名门店按 ID 匹配，单页探测一次，实时角标可撤下', async () => {
+  const env = setup(false, true);
+  env.replies.push(...profileReplies(), ...profileReplies(v2Summary(), []));
+  await env.user.signIn(businessPair);
+  assert.equal(env.user.currentStore.storeCode, 'S4');
+  assert.equal(env.user.currentStore.lossFrequencyAlert, true);
+  assert.equal(env.calls.filter((c) => c.url.endsWith('/me/actions')).length, 1);
+  assert.deepEqual(env.calls.at(-1).data, { store_ids: [id(4)], purpose: 'OPEN' });
+  await env.user.reloadProfile();
+  assert.equal(env.user.currentStore.lossFrequencyAlert, false);
+  assert(env.calls.every((c) => c.url.includes('/api/v2/')));
+});
+test('V2 改权立即清会话并弹窗，返回登录页与网络恢复均不自动调用微信', async () => {
+  const env = setup(false, true);
+  let modal;
+  env.uni.showModal = (options) => {
+    modal = options;
+  };
+  env.replies.push(...profileReplies(), { statusCode: 401, data: { code: 'REAUTH_REQUIRED' } });
+  await env.user.signIn(businessPair);
+  await assert.rejects(env.user.reloadProfile());
+  assert.equal(env.user.token, '');
+  assert.equal(env.user.partition, '');
+  assert.equal(env.launches.length, 0);
+  assert.match(modal.content, /权限/);
+  modal.success({ confirm: true });
+  assert.equal(env.launches.length, 1);
+  await env.loginPage().open({});
+  for (const cb of env.networkListeners) cb({ isConnected: true });
+  assert.equal(env.loginCount(), 0);
+  assert.equal(env.calls.length, 6);
+});
+test('V2 未获全范围不能主动申请，切换失败保留视角，成功按服务端版本切换并隔离原草稿', async () => {
+  const env = setup(false, true);
+  const next = v2Summary('2', 5);
+  env.replies.push(
+    ...profileReplies(),
+    { statusCode: 403, data: { code: 'SCOPE_DENIED' } },
+    ...profileReplies(next, []),
+  );
+  await env.user.signIn(businessPair);
+  const partition = env.user.partition;
+  const epoch = env.user.viewEpoch;
+  await assert.rejects(env.user.selectPlatform(roleChoice, { kind: 'TENANT' }));
+  await assert.rejects(env.user.selectPlatform(roleChoice, next.view));
+  assert.equal(env.user.partition, partition);
+  assert.equal(env.user.paused, false);
+  await env.user.selectPlatform(roleChoice, next.view);
+  assert.notEqual(env.user.partition, partition);
+  assert.throws(() => env.user.checkView(epoch));
+  assert.equal(env.user.profile.contextVersion, '2');
+  assert.equal(env.user.currentStore.storeCode, 'S5');
+  const change = env.calls[6];
+  assert.equal(change.method, 'PUT');
+  assert.match(change.header['Idempotency-Key'], /^[0-9a-f-]{36}$/);
+  assert.equal(change.header['X-Context-Version'], '1');
+  assert.deepEqual(change.data, { ...next.selection, view: next.view });
+});
+test('V2 拒绝旧资料、缺失授权基线和越界角标', async () => {
+  const env = setup(false, true);
+  env.replies.push(
+    platformReply(me()),
+    ...profileReplies(),
+    ...profileReplies(v2Summary(), [id(5)]),
+  );
+  await assert.rejects(env.user.signIn(businessPair));
+  await assert.rejects(env.user.signIn(session));
+  await assert.rejects(env.user.signIn(businessPair));
+  assert.equal(env.user.isLoggedIn, false);
+});
+
+test('V2 选店分页及用途切换后丢弃迟到页面，不覆盖当前门店与角标', async () => {
+  const env = setup(false, true);
+  env.replies.push(...profileReplies());
+  await env.user.signIn(businessPair);
+  const source = fs
+    .readFileSync(path.join(__dirname, '../src/pages/mine/PlatformPicker.vue'), 'utf8')
+    .split('<script setup lang="ts">')[1]
+    .split('</script>')[0];
+  const page = env.picker(source + '\nexport {open,items,setPurpose,more,alerts,close};');
+  const tick = () => new Promise((r) => setImmediate(r));
+  let late;
+  env.replies.push(
+    platformReply({ items: [roleChoice], authz_version: 3, org_authz_version: 1 }),
+    (req) => {
+      late = req;
+    },
+  );
+  await page.open();
+  await tick();
+  assert.equal(late.data.purpose, 'NEW');
+  env.replies.push(
+    platformReply({ items: [v2Node(4)], org_authz_version: 1, next_cursor: 'second' }),
+    platformReply({ alert_store_ids: [id(4)] }),
+  );
+  page.setPurpose('OPEN');
+  await tick();
+  assert.deepEqual([...page.alerts.value], [id(4)]);
+  env.replies.push(platformReply({ items: [v2Node(5)], org_authz_version: 1 }));
+  page.more();
+  await tick();
+  assert.equal(env.calls.at(-1).data.cursor, 'second');
+  assert.equal(env.calls.at(-1).data.purpose, 'OPEN');
+  late.success(platformReply({ items: [v2Node(4)], org_authz_version: 1 }));
+  await tick();
+  assert.deepEqual([...page.alerts.value], []);
+  assert.equal(page.items.value[0].id, id(5));
+  page.close();
 });

@@ -17,7 +17,7 @@
 					clearable
 					:prefix-icon="Search"
 				/>
-				<el-radio-group v-model="filter">
+				<el-radio-group v-if="!profile.platform" v-model="filter">
 					<el-radio-button value="all">全部人员</el-radio-button>
 					<el-radio-button value="pending">有未结事项</el-radio-button>
 					<el-radio-button value="unbound">无绑定待交接</el-radio-button>
@@ -38,10 +38,10 @@
 					<div class="muted">门店 ID {{ row.storeId }}</div>
 				</template>
 			</el-table-column>
-			<el-table-column label="本店角色" min-width="145">
+			<el-table-column v-if="!profile.platform" label="本店角色" min-width="145">
 				<template #default="{ row }">
 					<span v-if="row.roles.length">
-						{{ (row as WorkRow).roles.map(role => role.name).join('、') }}
+						{{ (row as WorkRow).roles?.map(role => role.name).join('、') }}
 					</span>
 					<el-tag v-else type="warning">无有效绑定</el-tag>
 				</template>
@@ -163,7 +163,7 @@ const duties = [
 const route = useRoute(),
 	router = useRouter()
 const keyword = ref(''),
-	filter = ref(route.query.filter === 'unbound' ? 'unbound' : 'all')
+	filter = ref(profile.platform ? 'pending' : route.query.filter === 'unbound' ? 'unbound' : 'all')
 const back = computed(
 	() => route.query.departure === '1' && departureAccess(profile).preview && membership(route.query.membership),
 )

@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import {
   Body,
   Controller,
@@ -274,10 +275,12 @@ export class StoreDefaults {
         },
         loadRevision: async (tx) => {
           // Use the same store write lock as other changes to open responsibilities.
-          const lock = await tx.store.updateMany({
-            where: { id: storeId, status: 'ACTIVE' },
-            data: { status: 'ACTIVE' },
-          });
+          const lock = businessAccess()
+            ? await businessAccess()!.db.lockBusinessStore(storeId)
+            : await tx.store.updateMany({
+                where: { id: storeId, status: 'ACTIVE' },
+                data: { status: 'ACTIVE' },
+              });
           if (lock.count !== 1) changed('REVISION_CONFLICT');
           old = await load(tx, storeId);
           return version(old);

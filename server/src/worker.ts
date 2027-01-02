@@ -1,3 +1,6 @@
+import { configureWorkerV2 } from './modules/permissions/jobs-v2';
+import { V2ProfileService } from './modules/auth/v2-role-sessions';
+import { RuntimeV2 } from './infra/base-platform/runtime-v2';
 import type { SubscriptionSender } from './modules/notifications/delivery';
 import { notificationWorker } from './modules/notifications/notification-worker';
 import { Injectable, Module } from '@nestjs/common';
@@ -74,6 +77,7 @@ type Options = { only?: 'ai' | 'notifications'; writer?: AiWriter; sender?: Subs
 export async function startWorkers({ only, writer, sender }: Options = {}) {
   if (writer !== undefined && typeof writer?.accept !== 'function')
     throw new Error('AI Worker 需要业务结果处理器');
+  let isolated = false;
   let ai = false,
     notifications = false;
   const config = await ConfigModule.forRoot({
@@ -83,6 +87,15 @@ export async function startWorkers({ only, writer, sender }: Options = {}) {
     envFilePath: ['.env.worker.local', '.env.local', '.env'],
     validate(raw) {
       const env = validateWorkerEnv(raw);
+      isolated = env.API_PREFIX === 'api/v2';
+      if (
+        isolated !==
+          /^\/store_v2_[a-z0-9_]+$/.test(decodeURIComponent(new URL(env.DATABASE_URL).pathname)) ||
+        isolated !== env.REDIS_KEY_PREFIX.startsWith('store_v2:')
+      )
+        throw new Error('后台数据库与版本不匹配');
+      if (isolated && (env.NODE_ENV === 'production' || env.BASE_PLATFORM_MODE !== 'http'))
+        throw new Error('V2 后台需要隔离环境');
       ai = only !== 'notifications' && env.ENABLE_AI_WORKER;
       notifications = only !== 'ai' && env.ENABLE_NOTIFICATION_WORKER;
       return env;
@@ -100,7 +113,9 @@ export async function startWorkers({ only, writer, sender }: Options = {}) {
         { provide: PrismaService, useExisting: WorkerPrisma },
         { provide: RedisService, useExisting: WorkerRedis },
         MemberDirectory,
-        ProfileService,
+        ...(isolated
+          ? [RuntimeV2, { provide: ProfileService, useClass: V2ProfileService }]
+          : [ProfileService]),
         VerifiedPeople,
         ...(ai ? aiProviders : []),
       ],
@@ -132,6 +147,13 @@ export async function startWorkers({ only, writer, sender }: Options = {}) {
     return closing;
   }
   try {
+    if (isolated)
+      configureWorkerV2(
+        app.get(WorkerPrisma),
+        app.get(RuntimeV2),
+        app.get(MemberDirectory),
+        app.get(ConfigService),
+      );
     await app.get(WorkerPrisma).connect();
     await app.get(WorkerRedis).connect();
     process.once('SIGTERM', close);

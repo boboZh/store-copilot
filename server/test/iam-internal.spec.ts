@@ -1,3 +1,4 @@
+import { directorySource } from '../src/infra/prisma/directory-sync';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -23,6 +24,8 @@ const query = {
 };
 let server: Server;
 let config: ConfigService;
+const stalledTenant = randomUUID();
+const stalledDirectory = '/internal/iam/v2/tenants/' + stalledTenant + '/directory';
 let status = 200,
   body: unknown = {};
 const calls: {
@@ -74,6 +77,7 @@ beforeAll(async () => {
           bearer: req.headers.authorization,
           data,
         });
+        if (req.url === stalledDirectory) return;
         res.writeHead(status, { 'Content-Type': 'application/json', 'Retry-After': '5' });
         res.end(JSON.stringify(body));
       });
@@ -287,4 +291,47 @@ it('uses the current membership and exact account for invitation grants', async 
     },
     query,
   );
+});
+
+it('uses only the dedicated mTLS identity for V2 directory sync', async () => {
+  const dedicated = new ConfigService({
+    IAM_DIRECTORY_URL: config.get('IAM_MEMBERS_URL'),
+    IAM_DIRECTORY_CERT: cert,
+    IAM_DIRECTORY_KEY: key,
+    IAM_DIRECTORY_CA: cert,
+    IAM_TIMEOUT_MS: 2000,
+  });
+  status = 200;
+  body = { items: [], org_directory_version: 5, org_authz_version: 2 };
+  const request = { since_directory_version: 5, limit: 500 };
+  await expect(directorySource(config)(query.tenantId, request)).rejects.toMatchObject({
+    status: 503,
+  });
+  await expect(directorySource(dedicated)(query.tenantId, request)).resolves.toEqual(body);
+  expect(calls.at(-1)).toEqual({
+    method: 'POST',
+    path: '/internal/iam/v2/tenants/' + query.tenantId + '/directory',
+    verified: true,
+    bearer: undefined,
+    data: JSON.stringify(request),
+  });
+});
+
+it('fails closed when the authenticated directory connection stops responding', async () => {
+  const source = directorySource(
+    new ConfigService({
+      IAM_DIRECTORY_URL: config.get('IAM_MEMBERS_URL'),
+      IAM_DIRECTORY_CERT: cert,
+      IAM_DIRECTORY_KEY: key,
+      IAM_DIRECTORY_CA: cert,
+      IAM_TIMEOUT_MS: 500,
+    }),
+  );
+  const before = calls.length;
+  await expect(source(stalledTenant, { limit: 500 })).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(calls.slice(before)).toEqual([
+    expect.objectContaining({ path: stalledDirectory, verified: true }),
+  ]);
 });

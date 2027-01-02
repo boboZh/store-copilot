@@ -196,6 +196,18 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
   return env;
 }
 
+// 对照应用只允许连接旧环境，启动容器前即检查，禁止自动回退。
+export function legacyEnv(raw: Record<string, unknown>) {
+  const env = validateEnv(raw);
+  if (
+    env.API_PREFIX === 'api/v2' ||
+    decodeURIComponent(new URL(env.DATABASE_URL).pathname).startsWith('/store_v2_') ||
+    env.REDIS_KEY_PREFIX.startsWith('store_v2:')
+  )
+    throw new Error('旧应用不能连接 V2 隔离环境');
+  return env;
+}
+
 // The executable selects the identity. Never fall back to the API key in a worker.
 export function validateWorkerEnv(raw: Record<string, unknown>) {
   const env = envSchema.parse({

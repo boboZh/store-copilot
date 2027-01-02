@@ -26,7 +26,7 @@ export const useProgress = defineStore('reportProgress', () => {
   const canInspect = computed(
     () =>
       user.isLoggedIn &&
-      !!user.currentStoreId &&
+      (!!user.currentStoreId || user.profile?.access === 'READY') &&
       (user.can('inspection.read') || user.can('inspection.received.read')),
   );
   const foreground = ref(true);

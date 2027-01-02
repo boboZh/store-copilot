@@ -306,6 +306,7 @@ onLoad((query) => {
     if (query.local) message.value = '已在本机退出，远端会话撤销未确认';
     return;
   }
+  if (appConfig.platformV2 && !user.token && !switching.value) return;
   if (user.token && !user.isLoggedIn && !switching.value) uni.onNetworkStatusChange(networkChanged);
   return start();
 });

@@ -6,8 +6,11 @@ export default {
 		{
 			path: '/org',
 			name: 'Organization',
-			component: () => import('./index.vue'),
-			meta: { title: '组织与门店', hidden: true },
+			component:
+				import.meta.env.VITE_PLATFORM_V2 === 'true'
+					? () => import('./StoreDefaults.vue')
+					: () => import('./index.vue'),
+			meta: { title: import.meta.env.VITE_PLATFORM_V2 === 'true' ? '门店默认人' : '组织与门店', hidden: true },
 		},
 	],
 } satisfies RouteRecordRaw

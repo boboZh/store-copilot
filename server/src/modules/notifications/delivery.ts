@@ -1,3 +1,4 @@
+import { isWorkerV2 } from '../permissions/jobs-v2';
 import { reserve, type SendTurn } from './wechat-slot';
 import type { NotificationLog, Scene, Prisma } from '@prisma/client';
 import type Redis from 'ioredis';
@@ -6,7 +7,7 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { shanghaiTime } from '../../common/time/shanghai';
 import { UnknownMemberships } from '../members/member-directory';
 import { VerifiedPeople, receiving } from '../permissions/verified-people';
-import { eligible } from './access';
+import { eligible, prepareDelivery } from './access';
 import { windowOpen } from './daily';
 
 export const dispatch = 'FOOD_SAFETY_DISPATCH';
@@ -77,6 +78,12 @@ export async function reviewPage(
   const pendingPage: Prisma.NotificationLogWhereInput = sender
     ? { ...pending, OR: [{ deliverySource: null }, { deliverySource: 'SIMULATION' }] }
     : { channel: 'IN_APP', sendStatus: 'PENDING' };
+  if (isWorkerV2(db)) {
+    const items = await db.notificationLog.findMany({
+      where: { ...pendingPage, id: { in: [...initial.keys()] } },
+    });
+    await prepareDelivery(db, items, clock(), sender ? 'WECHAT_SUBSCRIBE' : 'IN_APP');
+  }
   return db.$transaction(
     async (tx) => {
       await db.lockTenantAuthz('share');
@@ -158,6 +165,7 @@ export async function review(
     where: { membershipId: initial.membershipId, accountId: initial.accountId },
   });
   const check = await people.check([profile]);
+  await prepareDelivery(db, [initial], clock(), 'WECHAT_SUBSCRIBE');
   return db.$transaction(
     async (tx) => {
       await db.lockTenantAuthz('share');

@@ -1,3 +1,5 @@
+import { platformApi, platformProfile, currentPage } from '@/api/platform';
+import type { Choice, View, StoreNode } from '../../../shared/platform-v2';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 import {
@@ -51,7 +53,9 @@ interface RefreshTask {
 class StaleProfileError extends Error {}
 
 function selectView(profile: UserProfile, preferred?: Session) {
-  const store = profile.stores.find((s) => s.storeId === preferred?.storeId) ?? profile.stores[0];
+  const store = profile.platform
+    ? profile.stores[0]
+    : (profile.stores.find((s) => s.storeId === preferred?.storeId) ?? profile.stores[0]);
   return {
     storeId: store?.storeId ?? '',
     role: profile.currentRoleId ?? undefined,
@@ -111,7 +115,10 @@ export const useUserStore = defineStore('user', () => {
   const credentialGeneration = shallowRef(0);
   const partition = computed(() => {
     const s = session.value;
-    return s && profile.value && s.grantId
+    return s &&
+      profile.value &&
+      s.grantId &&
+      (!profile.value.platform || (s.storeId && profile.value.access === 'READY'))
       ? [s.tenantId, s.userId, s.membershipId, s.role, s.grantId, s.storeId].join(':')
       : '';
   });
@@ -202,6 +209,8 @@ export const useUserStore = defineStore('user', () => {
       profile.value = {
         ...profile.value,
         access: 'NONE',
+        platform: undefined,
+        choices: undefined,
         roles: [],
         currentRoleId: null,
         grantId: null,
@@ -241,6 +250,19 @@ export const useUserStore = defineStore('user', () => {
 
   function expire() {
     clearSession();
+    if (appConfig.platformV2) {
+      uni.showModal({
+        title: '请重新登录',
+        content: '登录已失效或门店、角色权限已变更。原有草稿已保留，登录后将重新核对权限。',
+        confirmText: '前往登录',
+        showCancel: false,
+        success: (result) => {
+          if (result.confirm && !session.value)
+            uni.reLaunch({ url: '/pages/login/index?expired=1' });
+        },
+      });
+      return;
+    }
     uni.reLaunch({ url: '/pages/login/index?expired=1' });
   }
 
@@ -502,7 +524,12 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  let lastPage = '';
   async function reloadProfile() {
+    if (appConfig.platformV2 && lastPage !== currentPage()) {
+      lastPage = currentPage();
+      if (loading) invalidate();
+    }
     const scope = draftScope.value;
     const epoch = viewEpoch.value;
     const generation = credentialGeneration.value;
@@ -758,7 +785,56 @@ export const useUserStore = defineStore('user', () => {
     if (paused.value || switching.value || epoch !== viewEpoch.value)
       throw new Error('视角已变更，请刷新后重新操作');
   }
+  async function selectPlatform(choice: Choice, view?: View, node?: StoreNode) {
+    const s = session.value;
+    const p = profile.value?.platform;
+    if (!s || !p || selecting || issuing || paused.value || switching.value)
+      throw new Error('当前无法切换，请先刷新');
+    if (view?.kind === 'TENANT' && !choice.can_use_tenant_view)
+      throw new Error('当前授权不支持全部范围');
+    selecting = true;
+    const epoch = viewEpoch.value;
+    let applied = false;
+    try {
+      const bearer = await accessToken();
+      checkScope(s.scopeId);
+      checkView(epoch);
+      const generation = credentialGeneration.value;
+      try {
+        const next = await platformApi(bearer, p).change(choice, view);
+        applied = true;
+        checkScope(s.scopeId);
+        checkView(epoch);
+        if (generation !== credentialGeneration.value) throw new Error('登录凭证已更新');
+        pause();
+        const loadingEpoch = viewEpoch.value;
+        const loaded = await platformProfile(bearer, next, choice, node);
+        checkScope(s.scopeId);
+        checkProfileEpoch(loadingEpoch);
+        if (generation !== credentialGeneration.value) throw new Error('登录凭证已更新');
+        applyProfile(loaded, session.value!, true);
+      } catch (error) {
+        if (
+          s.scopeId === draftScope.value &&
+          generation === credentialGeneration.value &&
+          !switching.value
+        ) {
+          if (error instanceof RequestError && error.statusCode === 401) expire();
+          else if (
+            applied ||
+            !(error instanceof RequestError) ||
+            ![400, 403, 404].includes(error.statusCode)
+          )
+            pause();
+        }
+        throw error;
+      }
+    } finally {
+      selecting = false;
+    }
+  }
   async function selectRole(id: string) {
+    if (appConfig.platformV2) throw new Error('请重新核对授权和视角');
     const s = session.value;
     if (!s || selecting || issuing || !profile.value?.roles.some((r) => r.id === id))
       throw new Error('请重新核对角色');
@@ -804,6 +880,7 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function selectStore(storeId: string) {
+    if (appConfig.platformV2) throw new Error('请使用视角选择器');
     const epoch = viewEpoch.value;
     await reloadProfile();
     checkView(epoch);
@@ -841,6 +918,7 @@ export const useUserStore = defineStore('user', () => {
     currentStore,
     hydrate,
     signIn,
+    selectPlatform,
     selectRole,
     selectStore,
     reloadProfile,

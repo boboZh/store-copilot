@@ -3,7 +3,10 @@
     <text class="alert">{{ error || '服务暂时不可用，请重新核验后重试' }}</text>
     <button class="btn" :disabled="busy" :loading="busy" @tap="load()">重新核验</button>
   </view>
-  <view v-else-if="user.isLoggedIn && !user.currentStore" class="sheet">
+  <view
+    v-else-if="user.isLoggedIn && !user.currentStore && user.profile?.access !== 'READY'"
+    class="sheet"
+  >
     <navigator class="note" open-type="switchTab" url="/pages/mine/index"
       >暂无可用门店，请联系管理员或查看当前企业 ›</navigator
     >
@@ -65,7 +68,7 @@ onHide(() => (visible.value = false));
 const canPool = computed(() => user.can('sop.read') || user.can('sop.frequency.read'));
 const pool = computed(() => category.value === 'SOP_SUGGESTION' && canPool.value);
 const { rows, busy, error, next, load } = useList((cursor) =>
-  pool.value || !user.currentStore || !user.can('action.read')
+  pool.value || (!user.currentStore && user.profile?.access !== 'READY') || !user.can('action.read')
     ? Promise.resolve({ items: [], next_cursor: null })
     : fetchActions('MINE', category.value, cursor),
 );

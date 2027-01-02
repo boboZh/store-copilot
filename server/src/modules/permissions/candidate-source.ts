@@ -1,3 +1,4 @@
+import { businessAccess } from './business-v2';
 import { NotFoundException } from '@nestjs/common';
 import { ActionItemType } from '@prisma/client';
 import { z } from 'zod';
@@ -26,7 +27,9 @@ export function memoTaskType(code: string) {
   return null;
 }
 
-export async function currentPermissions(tx: Models) {
+export async function currentPermissions(tx: Models, operation?: Operation) {
+  const platform = businessAccess();
+  if (platform) return platform.current(operation);
   const { roleId } = requestContext.requireSubject();
   const rows = await tx.rolePermission.findMany({
     where: { roleId },
@@ -77,7 +80,8 @@ export async function candidateSource(tx: Models, storeId: string, input: Candid
     });
     if (!card) throw new NotFoundException();
     const visible =
-      has('memo.managed.read') ||
+      (has('memo.managed.read') &&
+        (!businessAccess()?.self || card.memo.creatorMembershipId === membershipId)) ||
       (card.memo.creatorMembershipId === membershipId && has('memo.own.read'));
     if (
       !visible ||

@@ -1,3 +1,4 @@
+import { beginJob, jobAccess } from '../permissions/jobs-v2';
 import { HttpException, Injectable } from '@nestjs/common';
 import { ActionItemType } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
@@ -48,6 +49,33 @@ async function authority(tx: Models, job: Round) {
   const retry = memo ? 'memo.ai.retry' : 'inspection.ai.retry';
   if (row.aiActorMembershipId !== owner || row.aiOperation !== (job.retryCount ? retry : create))
     denied();
+  const current = jobAccess();
+  if (current) {
+    const required = [
+      ...new Set([
+        create,
+        row.aiOperation,
+        ...(!memo && job.retryCount ? ['inspection.read'] : []),
+      ]),
+    ];
+    const ops = await current.authority(
+      row,
+      required,
+      memo ? [] : ['inspection.confirm', 'inspection.evaluate'],
+    );
+    if (
+      !(await tx.businessProfile.findFirst({
+        where: {
+          membershipId: owner,
+          accountId: row.aiActorAccountId,
+          accessStatus: { not: 'DISABLED' },
+          removedAt: null,
+        },
+      }))
+    )
+      denied();
+    return { row, ops, owner };
+  }
   const grant = await tx.memberGrant.findFirst({
     where: {
       id: row.aiGrantId,
@@ -131,6 +159,7 @@ export class AiAccess {
 
   // No session reconstruction. Verify only the original grant and the relations needed at this step.
   async prepare(job: Round, ids?: string[]) {
+    const policy = await beginJob(this.db, 'AI');
     const profiles = await this.db.$transaction(
       async (tx) => {
         const access = await authority(tx, job);
@@ -143,7 +172,30 @@ export class AiAccess {
       },
       { isolationLevel: 'RepeatableRead' },
     );
-    return this.people.check(profiles);
+    const check = await this.people.check(profiles);
+    if (policy && ids) {
+      const access = await authority(this.db, job);
+      await candidates(this.db, access, check);
+      const { row } = access;
+      if ('handoverTargetMembershipId' in row) {
+        if (row.handoverTargetMembershipId) {
+          await localCandidates(
+            this.db,
+            ['memo.handover.read', 'memo.handover.ack'],
+            [row.storeId],
+            { tenantId: job.tenantId, members: check.members },
+          );
+          await localCandidates(
+            this.db,
+            ['notification.read', 'memo.handover.read', 'memo.handover.ack'],
+            [row.storeId],
+            undefined,
+            [row.handoverTargetMembershipId],
+          );
+        }
+      }
+    }
+    return check;
   }
 
   async current(tx: Models, job: Round, check: PeopleCheck) {
@@ -197,10 +249,12 @@ export class AiAccess {
     await this.db.lockProfiles([...check.members.keys()]);
     const access = await this.current(tx, job, check);
     const { row } = access;
-    const locked = await tx.store.updateMany({
-      where: { id: row.storeId, status: 'ACTIVE' },
-      data: { status: 'ACTIVE' },
-    });
+    const locked = jobAccess()
+      ? await this.db.lockBusinessStore(row.storeId)
+      : await tx.store.updateMany({
+          where: { id: row.storeId, status: 'ACTIVE' },
+          data: { status: 'ACTIVE' },
+        });
     if (!locked.count) denied();
     const roster = await candidates(tx, access, check);
     const recipient = 'handoverTargetMembershipId' in row && row.handoverTargetMembershipId;

@@ -1,3 +1,4 @@
+import { beginJob } from '../permissions/jobs-v2';
 import type { ConfigService } from '@nestjs/config';
 import { eventOrigins, withFreshConsent } from './scenes';
 import { randomUUID } from 'node:crypto';
@@ -32,7 +33,13 @@ export async function eachTenant(db: PrismaService, work: () => Promise<void>) {
   if (failed) throw new Error('部分租户通知处理失败');
 }
 
-export async function page(db: PrismaService, now: Date, after?: string, config?: ConfigService) {
+export async function page(
+  db: PrismaService,
+  now: Date,
+  after?: string,
+  config?: ConfigService,
+  prepare = false,
+) {
   const day = shanghaiTime(now).slice(0, 10);
   const tomorrow = Date.parse(day + 'T00:00:00+08:00') + 86400000;
   const rows = await db.actionItem.findMany({
@@ -78,6 +85,7 @@ export async function page(db: PrismaService, now: Date, after?: string, config?
     if (visible.has(row)) data.push({ ...row, channel: 'IN_APP', sendStatus: 'PENDING' });
   const overdue = candidates.filter((c) => c.scene === 'OVERDUE_ALERT');
   const receivable = await eligible(db, overdue, now, undefined, 'WECHAT_SUBSCRIBE');
+  if (prepare) return;
   const recipients = overdue.filter((row) => receivable.has(row)).map((row) => row.membershipId);
   // Match the profile -> preference -> event order of the request and consent writers.
   if (config?.get('WECHAT_SEND_ENABLED') === true) await db.lockProfiles(recipients);
@@ -114,6 +122,7 @@ export async function scanDaily(
           const stamp = clock();
           if (!windowOpen(stamp) || shanghaiTime(stamp).slice(0, 10) !== day)
             throw new Error('扫描窗口已结束');
+          if (await beginJob(db, 'NOTIFY')) await page(db, stamp, after, config, true);
           return db.$transaction(
             async () => {
               await db.lockTenantAuthz('share');

@@ -11,7 +11,24 @@ export async function sopScope(
   operation: 'sop.read' | 'sop.export' | 'sop.review' | 'sop.frequency.read',
 ): Promise<TaskScope> {
   const plan = await auth.scope(db, requestContext.requireSubject(), operation);
-  const has = await currentPermissions(db);
+  const has = await currentPermissions(db, operation);
   if (operation !== 'sop.frequency.read' && !has('sop.read')) denied();
   return { has, stores: new Set(await db.scopedStoreIds(plan)) };
+}
+
+export function ownTask() {
+  const actor = requestContext.requireSubject();
+  if (!actor.platform?.self) return {};
+  const id = actor.membershipId;
+  return {
+    AND: [
+      {
+        OR: [
+          { assigneeMembershipId: id },
+          { reviewerMembershipId: id },
+          { creatorMembershipId: id },
+        ],
+      },
+    ],
+  };
 }

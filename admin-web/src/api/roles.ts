@@ -2,6 +2,7 @@ import type { Profile } from '@/utils/profile'
 import { contextHeaders } from '@/utils/tenant'
 import request from '@/utils/request'
 import { organization, type Page, type Status } from './organization'
+import { legacyOrganization } from './legacy-organization'
 
 export interface Permission {
 	code: string
@@ -52,7 +53,8 @@ export interface Grants extends Page<Grant> {
 
 export function management(profile: Profile) {
 	const headers = contextHeaders(profile)
-	const { get, all, regions, stores } = organization(profile)
+	const { get, all } = organization(profile)
+	const { regions, stores } = legacyOrganization(profile)
 	function send(
 		method: 'post' | 'put' | 'patch' | 'delete',
 		path: string,

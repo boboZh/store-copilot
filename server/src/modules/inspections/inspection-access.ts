@@ -41,7 +41,7 @@ export class InspectionAccess {
     private readonly verified: VerifiedPeople,
   ) {}
   async storePermissions() {
-    const has = await currentPermissions(this.db);
+    const has = await currentPermissions(this.db, 'inspection.read');
     const op = reads.find(has);
     if (!op) denied();
     const plan = await this.auth.scope(this.db, requestContext.requireSubject(), op);

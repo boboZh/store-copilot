@@ -310,3 +310,27 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$ddl" -f docs/contracts/constraints.
 ```
 
 M3-S02 已接入[固定版本初始化](../../server/prisma/README.md)，seed.sql 仅接受租户标识。变更时同步版本、兼容性说明、测试和 SHA256SUMS。删除字段、收窄枚举、调整认证流程或唯一键需先协调消费者及迁移顺序。
+
+## 公共底座 V2 · M4-01 隔离环境
+
+[冻结版本](../../../iam-center/docs/platform-v2/03-contract.md)为 `3.0.0-draft.4`。[消费子集与锁](../../server/test/platform-v2/consumer/)由 M0 生成，内网 12 项、本人 5 项和发布 1 项独立核对。发布证书不进入巡店运行时。[严格类型](../../server/src/infra/base-platform/platform-v2.ts)按操作 ID 复用同一组正反例。两仓并排，在巡店根目录执行 `python3 -B -m unittest discover -s docs/contracts` 同时校验两个版本。不要为消除差异重写版本锁。
+
+从 server 目录执行 `npm run prisma:generate`、`npm test -- --runInBand test/platform-v2/contract.spec.ts test/iam-internal.spec.ts` 和 `bash test/platform-v2/run-db.sh`。最后一项启动一次性 PostgreSQL 16，先应用空库基线，再执行 [V2 安装脚本](../../server/prisma/platform-v2/install.sql)。旧库、旧 Prisma 客户端的 Store 和 RoleSession 模型不能指向 V2 库。安装脚本只用于新建的 `store_v2_*` 库，建库角色与业务角色 `rbac_runtime`、同步角色 `store_directory_sync` 分离。业务账号对目录仅有 SELECT。不会向旧环境安装或写入数据。
+
+隔离同步进程单独配置 `DIRECTORY_DATABASE_URL`、`IAM_DIRECTORY_URL`（HTTPS 内网源）、`IAM_DIRECTORY_CERT`、`IAM_DIRECTORY_KEY` 和可选 `IAM_DIRECTORY_CA`（证书文件路径）。构建后用 `node dist/sync-directory.js "$TENANT_ID"` 同步一个租户。首次省略起点，后续以本地已提交版本为起点，翻页锁定目录版本。失败不提交部分页面，下次重新从已提交版本开始。祖先调区或停用会重算有效状态，单店更名或补录日期仅更新增量行。仅由专用同步进程持有目录凭据。
+
+## 公共底座 V2 · M4-02 本人入口
+
+在上述隔离空库安装脚本之后执行 [context.sql](../../server/prisma/platform-v2/context.sql)。保留会话最近一次切换键和摘要，同事务写入有时限的切换回执与审计。运行 `npm test -- --runInBand platform-v2` 和 `bash test/platform-v2/run-db.sh` 校验契约、身份状态、同版本范围 SQL、本人路由和切换并发。
+
+构建后用 `node dist/main-v2.js` 在回环地址启动。部署目录需包含 [V2 发布清单](../../server/prisma/platform-v2-catalog.json)。仅用独立联调登记，显式注入环境变量，入口不读取 .env。使用 `API_PREFIX=api/v2`、`BASE_PLATFORM_MODE=http`、独立业务 `DATABASE_URL` 和 `store_v2:` 开头的 `REDIS_KEY_PREFIX`。配置 IAM 的发行者、JWKS、产品编码及对应 UUID（`IAM_PRODUCT_ID`）、只读鉴权缓存、内网成员服务的 HTTPS 地址和证书、两端独立客户端、BFF 同源地址与密钥。登记回调路径为 `/api/v2/bff/callback`，不可配置外部 `BFF_ME_URL`。业务缓存和 IAM 只读缓存分开，后者不可用时单次权威回源。
+
+Web 从 `GET /api/v2/bff/session` 恢复本人资料与 CSRF 头，使用独立 HttpOnly Cookie。小程序持原有认证流程取得的访问令牌读取 `GET /api/v2/me`。两端后续本人子路由均携带 `X-Session-Ref` 与 `X-Context-Version`，切换还须携带 `Idempotency-Key`。本入口不挂载旧路由或后台任务。
+
+## 巡店 V2 业务增量 1.0.0 · 门店报损角标
+
+2027-01-02 冻结 [独立 OpenAPI](store-v2/loss-alerts.yaml)、[正反例](store-v2/loss-alerts.json)和[指纹](store-v2/SHA256SUMS)。小程序在本人视角就绪后，按首页或选店页当次用途调用 `POST /api/v2/stores/loss-alerts/batch`，最多一页 100 店。返回达到阈值的有权门店 ID，空结果撤下本页角标。请求上下文或页面改变后丢弃迟到结果。该查询只读，站内通知继续按原规则单独去重。公共底座版本、旧巡店业务契约及其指纹不变。在巡店根目录执行 `shasum -a 256 -c docs/contracts/store-v2/SHA256SUMS` 和 `python3 -B -m unittest discover -s docs/contracts`。
+
+### V2 未结工作与交接人员
+
+2027-01-02 冻结巡店 [工作交接 1.0.0](store-v2/work-members.yaml)、[同名任职样例](store-v2/work-members.json)和[指纹](store-v2/work-members.sha256)。V2 首页和交接页统一使用 `GET /api/v2/work/members`，取代旧版 S5 的人员列表及无绑定提醒。按可见的完整未结职责列出原任职和门店，首页分别汇总执行、复核、待确认巡查。预览与提交保留原业务路径和数据结构，按 OPEN 交接。旧环境与 IAM 公共契约均不变。根目录执行 `shasum -a 256 -c docs/contracts/store-v2/work-members.sha256` 和 `python3 -B -m unittest discover -s docs/contracts`。

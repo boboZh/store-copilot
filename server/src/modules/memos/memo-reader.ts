@@ -104,28 +104,41 @@ export class MemoReader {
     const ownStores = has('memo.own.read') ? stores : [];
     const managedStores = has('memo.managed.read') ? stores : [];
     const floorStores = has('memo.handover.read') ? stores : [];
-    const resource = 'memos:' + digest({ ...input, cursor: undefined });
+    const self = plan.replica?.restriction === 'SELF';
+    const resource =
+      'memos:' +
+      digest({
+        ...input,
+        cursor: undefined,
+        ...(actor.platform && { ref: actor.sessionRef, version: actor.contextVersion }),
+      });
     let cursor = input.cursor ? parse(position, decodeCursor(resource, input.cursor)) : undefined;
+    // 范围统一约束父记录。卡片与父记录共享同一门店，避免在每个可见分支、
+    // 置顶判断和子查询里重复展开上万个相同的门店参数。
+    const rules: Prisma.MemoCardWhereInput[] = [];
+    if (floorStores.length)
+      rules.push({
+        category: { code: 'HANDOVER' },
+        ...(self && {
+          memo: { OR: [{ creatorMembershipId: user }, { handoverTargetMembershipId: user }] },
+        }),
+      });
+    if (managedStores.length)
+      rules.push({
+        category: { code: { notIn: ['HANDOVER', 'OTHER'] } },
+        ...(self && { memo: { creatorMembershipId: user } }),
+      });
+    if (ownStores.length)
+      rules.push({ category: { code: { not: 'HANDOVER' } }, memo: { creatorMembershipId: user } });
     const visible: Prisma.MemoCardWhereInput = {
       categoryId: input.category_id,
       category: { workstream: 'A' },
-      OR: [
-        { category: { code: 'HANDOVER' }, memo: { storeId: { in: floorStores } } },
-        {
-          category: { code: { notIn: ['HANDOVER', 'OTHER'] } },
-          memo: { storeId: { in: managedStores } },
-        },
-        {
-          category: { code: { not: 'HANDOVER' } },
-          memo: { storeId: { in: ownStores }, creatorMembershipId: user },
-        },
-      ],
+      OR: rules,
     };
     const authorized: Prisma.VoiceMemoWhereInput[] = [{ cards: { some: visible } }];
-    // Only the author can see pending, failed or empty extractions. Card
-    // filters must not let the author or another reader probe hidden cards.
-    if (!input.category_id && !input.tag_item_id)
-      authorized.push({ creatorMembershipId: user, storeId: { in: ownStores } });
+    // 分类和标签过滤仍只考虑可见卡片。仅作者可查看尚未出卡的原始记录。
+    if (ownStores.length && !input.category_id && !input.tag_item_id)
+      authorized.push({ creatorMembershipId: user });
 
     const rows: Row[] = [];
     // Only a visible redline card in the filtered result can move a memo
@@ -147,6 +160,7 @@ export class MemoReader {
             pinned: first,
             stores,
             floorStores,
+            self,
             ownStores,
             managedStores,
             take,

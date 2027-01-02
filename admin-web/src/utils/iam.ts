@@ -55,13 +55,17 @@ export async function continueInvitation(
 	win: Window,
 	base: string,
 	api: string,
+	isolated = false,
 ) {
 	const { location, history } = win
 	if (!location.hash.startsWith('#invitation_context')) return false
 	const match = /^#invitation_context=([\w-]{43})$/.exec(location.hash)
 	history.replaceState(history.state, '', location.pathname + location.search)
 	try {
-		const endpoint = new URL(api.replace(/\/$/, '') + '/v1/bff/invitation', location.origin)
+		const endpoint = new URL(
+			api.replace(/\/$/, '') + (isolated ? '/v2' : '/v1') + '/bff/invitation',
+			location.origin,
+		)
 		if (!match || location.pathname !== base || location.search || endpoint.origin !== location.origin)
 			throw new Error()
 		await login(win, async () => {
@@ -75,9 +79,9 @@ export async function continueInvitation(
 			})
 			if (!response.ok) throw new Error()
 			const result = await response.json()
-			const target = new URL(result.data.authorization_url)
+			const target = new URL((isolated ? result : result.data).authorization_url)
 			if (
-				result.code !== 0 ||
+				(!isolated && result.code !== 0) ||
 				target.protocol !== 'https:' ||
 				!target.pathname.endsWith('/oauth2/authorize') ||
 				target.searchParams.get('invitation_context') !== match[1]

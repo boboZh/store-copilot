@@ -1,6 +1,8 @@
 import { STORE_LIFECYCLE_LABEL, type StoreLifecycleStage, type UserProfile } from '@/types/domain';
 import { send } from '@/utils/transport';
 import { RequestError } from '@/types/api';
+import { appConfig } from '@/config';
+import { platformProfile } from '@/api/platform';
 import { validId } from './auth';
 
 interface MeResponse {
@@ -69,7 +71,7 @@ export function mapProfile(me: MeResponse): UserProfile {
         exact(r, 'id name kind') &&
         validId(r.id) &&
         text(r.name) &&
-        ['CUSTOM', 'PRESET'].includes(r.kind),
+        ['CUSTOM', 'PRESET'].includes(r.kind ?? ''),
     ) ||
     !unique(me.roles.map((r) => r.id)) ||
     !Array.isArray(me.stores) ||
@@ -134,6 +136,7 @@ export function mapProfile(me: MeResponse): UserProfile {
 }
 
 export async function fetchProfile(token: string) {
+  if (appConfig.platformV2) return platformProfile(token);
   try {
     return mapProfile(
       await send<MeResponse>({
@@ -157,6 +160,7 @@ export function contextHeaders(context: Context) {
   return { 'X-Session-Ref': context.sessionRef, 'X-Context-Version': context.contextVersion };
 }
 export async function chooseRole(token: string, context: Context, roleId: string) {
+  if (appConfig.platformV2) throw new Error('请使用视角选择器');
   return mapProfile(
     await send<MeResponse>({
       url: '/me/role',

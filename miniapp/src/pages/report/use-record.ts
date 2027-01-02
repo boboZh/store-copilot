@@ -34,7 +34,7 @@ export function useRecord<T extends { id: string }>(
       p?.currentRoleId,
       p?.grantId,
       p?.access,
-      p?.permissions?.slice().sort(),
+      p?.platform ? p.platform.view : p?.permissions?.slice().sort(),
       p?.stores?.map((s) => s.storeId).sort(),
     ]);
   }

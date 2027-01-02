@@ -11,7 +11,10 @@ import { SopFiles, SopExports } from './modules/sop/export';
 import { Promotion } from './modules/sop/promotion';
 import { DeparturesController } from './modules/departures/departures.controller';
 import { DeparturesService } from './modules/departures/departures.service';
-import { TransfersController } from './modules/transfers/transfers.controller';
+import {
+  LegacyWorkController,
+  TransfersController,
+} from './modules/transfers/transfers.controller';
 import { TransfersService } from './modules/transfers/transfers.service';
 import { TransferPeople } from './modules/transfers/transfer-people.service';
 import { ActionPlan } from './modules/actions/action-plan';
@@ -52,7 +55,7 @@ import { BffClient } from './modules/auth/bff-client';
 import { BffController, BrowserGuard } from './modules/auth/bff.controller';
 import { BffSession } from './modules/auth/bff-session';
 import { TenantSwitchService } from './modules/auth/tenant-switch.service';
-import { MeController, IamGuard } from './modules/auth/me.controller';
+import { CloseContextController, MeController, IamGuard } from './modules/auth/me.controller';
 import { TestPhoneController } from './modules/auth/test-phone.controller';
 import { RoleSessions } from './modules/auth/role-session';
 import { IamService } from './modules/auth/iam.service';
@@ -72,7 +75,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { createAppValidationPipe } from './common/pipes/app-validation.pipe';
-import { appConfig, databaseConfig, redisConfig, validateEnv } from './config';
+import { appConfig, databaseConfig, redisConfig, legacyEnv } from './config';
 import { AppLoggerModule } from './infra/observability/logger.module';
 import { PrismaModule } from './infra/prisma/prisma.module';
 import { RedisModule } from './infra/redis/redis.module';
@@ -90,7 +93,7 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
       cache: true,
       expandVariables: true,
       envFilePath: ['.env.local', '.env'],
-      validate: validateEnv,
+      validate: legacyEnv,
       load: [appConfig, databaseConfig, redisConfig],
     }),
     AppLoggerModule,
@@ -99,6 +102,8 @@ import { ProtectedTransactions } from './modules/organization/write-transaction'
     HealthModule,
   ],
   controllers: [
+    LegacyWorkController,
+    CloseContextController,
     NotificationsController,
     SubscriptionsController,
     FilesController,

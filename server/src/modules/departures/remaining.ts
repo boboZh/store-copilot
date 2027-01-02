@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import { Models } from '../../infra/prisma/prisma.service';
 import { verifiedSources } from '../actions/action-sources';
 import { grantView, withGrant } from '../permissions/grant-boundary';
@@ -64,33 +65,41 @@ export async function remaining(tx: Models, membershipId: string) {
     else item.pending_inspection_count = inspection._count;
   }
   const affectedIds = new Set([...stores.keys(), ...primariesBySource.keys()]);
-  const affected = await tx.store.findMany({
-    where: { id: { in: [...affectedIds] } },
-    select: { id: true, status: true, region: { select: { status: true } } },
-    orderBy: { id: 'asc' },
-  });
+  const platform = businessAccess();
+  const affected = platform
+    ? await platform.db.replicaStores([...affectedIds])
+    : await tx.store.findMany({
+        where: { id: { in: [...affectedIds] } },
+        select: { id: true, status: true, region: { select: { status: true } } },
+        orderBy: { id: 'asc' },
+      });
   for (const store of affected) {
     for (const primary of primariesBySource.get(store.id) ?? []) {
-      if (store.region.status !== 'ACTIVE')
+      if ('region' in store && store.region.status !== 'ACTIVE')
         primary.blockers.push(`SOP 来源门店 ${store.id} 所属区域已停用，请恢复后处理`);
-      if (store.status !== 'ACTIVE')
+      if (store.status === 'ARCHIVED') primary.blockers.push(`SOP 来源门店 ${store.id} 已归档`);
+      else if (!platform && store.status !== 'ACTIVE')
         primary.blockers.push(`SOP 来源门店 ${store.id} 已停用，请恢复后处理`);
     }
     const item = stores.get(store.id);
     if (!item) continue;
-    if (store.region.status !== 'ACTIVE') item.blockers.push('区域已停用，请恢复后处理');
-    if (store.status !== 'ACTIVE') item.blockers.push('门店已停用，请恢复后处理');
+    if ('region' in store && store.region.status !== 'ACTIVE')
+      item.blockers.push('区域已停用，请恢复后处理');
+    if (store.status === 'ARCHIVED') item.blockers.push('门店已归档');
+    else if (!platform && store.status !== 'ACTIVE') item.blockers.push('门店已停用，请恢复后处理');
     if (item.assignee_count) item.blockers.push('执行任务尚未交接');
     if (item.reviewer_count) item.blockers.push('复核任务尚未交接');
     if (item.pending_inspection_count) item.blockers.push('待确认巡查尚未交接');
     if (item.default_assignee) item.blockers.push('请更换或清空默认执行人');
     if (item.default_reviewer) item.blockers.push('请更换或清空默认复核人');
   }
-  const grants = await tx.memberGrant.findMany({
-    where: { membershipId, status: 'ACTIVE' },
-    include: withGrant,
-    orderBy: { id: 'asc' },
-  });
+  const grants = platform
+    ? []
+    : await tx.memberGrant.findMany({
+        where: { membershipId, status: 'ACTIVE' },
+        include: withGrant,
+        orderBy: { id: 'asc' },
+      });
   return {
     stores: [...stores.values()].sort((a, b) => a.store_id.localeCompare(b.store_id)),
     grants: grants.map(grantView),

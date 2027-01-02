@@ -1,3 +1,5 @@
+import { jobAccess } from '../permissions/jobs-v2';
+import { prepareMemoNotices } from '../notifications/memo-alerts';
 import { HttpException } from '@nestjs/common';
 import { AiAccess, ObsoleteRound, withinBudget } from './ai-access';
 import type { Checked } from './ai-writer';
@@ -128,6 +130,18 @@ export class AiBatchService {
           )
         : [];
     const check = await withinBudget(deadline, () => this.access.prepare(round, ids));
+    if (jobAccess() && result.stream === 'A') {
+      const source = await this.db.voiceMemo.findFirstOrThrow({ where: { id: job.sourceId } });
+      const tags = await this.db.tagCategory.findMany({
+        where: { id: { in: result.cards.map((c) => c.categoryId) } },
+      });
+      await prepareMemoNotices(
+        this.db,
+        source.storeId,
+        tags.map((t) => t.code),
+        source.handoverTargetMembershipId,
+      );
+    }
     await this.db.$transaction(async (tx) => {
       const verified = await this.access.lock(tx, round, check);
       const where = { ...source(job), aiAttemptCount: batch.aiAttemptCount };

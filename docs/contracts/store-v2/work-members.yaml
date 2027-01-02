@@ -1,0 +1,95 @@
+openapi: 3.1.0
+info:
+  title: 巡店业务增量 · 未结工作与交接人员
+  version: 1.0.0
+paths:
+  /api/v2/work/members:
+    get:
+      operationId: listOpenWorkMembers
+      description: |
+        WEB 的 READY 会话。沿用本人上下文头，Cookie 请求另核对页面预期租户与账号。
+        仅接受下列查询参数。服务端固定 handover.preview 和 OPEN，同一授权和当前视角覆盖主店和全部来源。
+        停用店保留，归档店排除。按店、原任职、职责核对完整未结集合，来源缺失或越界时整项职责不可见。
+        SELF 仅限本人责任。先过滤，再统计。指定 storeId 仅限制主店，不改变来源范围。
+        执行、复核各统计 TODO 与 IN_PROGRESS_OR_VERIFY，待确认巡查统计 PENDING_CONFIRM 的当前负责人。
+        按店和原任职合并，只返回至少一项未结职责的行，按 storeId、membershipId 升序。
+        keyword 去首尾空格后按店名或任一可见未结职责的历史姓名快照包含匹配，保留匹配行完整计数。
+        离企或失去原权限的原任职仍可查，重入企按新任职另列。无角色、绑定判断或业务正文。
+        首页按同一未筛选结果分别汇总三类职责，兼任分别计数。交接页只列未结工作。
+        预览和提交沿用原 /api/v1/work/handover 与 /api/v1/transfers 的请求、响应及一次性版本。
+        两组均按 OPEN 复核，提交前按当前职责、完整来源及 ALLOW_SELF 复验具体接任资格，锁内重核集合和版本。
+      security: [{WebBearer: []}, {SessionCookie: []}]
+      parameters:
+        - {name: X-Session-Ref, in: header, required: true, schema: {type: string, pattern: '^[0-9a-f]{64}$'}}
+        - {name: X-Context-Version, in: header, required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: X-Expected-Tenant-Id, in: header, description: Cookie 必填, schema: {$ref: '#/components/schemas/Id'}}
+        - {name: X-Expected-User-Id, in: header, description: Cookie 必填, schema: {$ref: '#/components/schemas/Id'}}
+        - {name: storeId, in: query, schema: {$ref: '#/components/schemas/Id'}}
+        - {name: keyword, in: query, schema: {type: string, pattern: '\S'}}
+      responses:
+        '200':
+          description: 当前视角下的未结工作，允许空数组
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string}}
+            X-Context-Version: {required: true, schema: {type: string}}
+            Cache-Control: {required: true, schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/WorkMember'}}
+        '400': {$ref: '#/components/responses/Failure'}
+        '401': {$ref: '#/components/responses/Failure'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '429': {$ref: '#/components/responses/Failure'}
+        '500': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    WebBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+    SessionCookie: {type: apiKey, in: cookie, name: __Host-store-v2}
+  schemas:
+    Id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
+    WorkMember:
+      type: object
+      additionalProperties: false
+      required: [membershipId, name, storeId, storeName, assigneeCount, reviewerCount, pendingInspectionCount]
+      properties:
+        membershipId: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+        storeId: {$ref: '#/components/schemas/Id'}
+        storeName: {type: string, minLength: 1}
+        assigneeCount: {type: integer, minimum: 0}
+        reviewerCount: {type: integer, minimum: 0}
+        pendingInspectionCount: {type: integer, minimum: 0}
+      anyOf:
+        - properties: {assigneeCount: {minimum: 1}}
+        - properties: {reviewerCount: {minimum: 1}}
+        - properties: {pendingInspectionCount: {minimum: 1}}
+  responses:
+    Failure:
+      description: |
+        400 INVALID_REQUEST，401 SESSION_REVOKED / REAUTH_REQUIRED，403 ACCESS_DENIED / PRODUCT_NOT_SUBSCRIBED / SCOPE_DENIED，
+        409 ROLE_CONTEXT_CHANGED / VERSION_CONFLICT，429 RATE_LIMITED，500 INTERNAL_ERROR，503 AUTH_STATE_UNAVAILABLE。
+        401 需用户主动重新登录，409 重新核实视角，503 暂停。错误不返回门店明细。
+      headers:
+        Cache-Control: {required: true, schema: {const: no-store}}
+        Retry-After: {schema: {type: integer, minimum: 0, maximum: 86400}}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, request_id]
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum: [INVALID_REQUEST, SESSION_REVOKED, REAUTH_REQUIRED, ACCESS_DENIED, PRODUCT_NOT_SUBSCRIBED,
+                       SCOPE_DENIED, ROLE_CONTEXT_CHANGED, VERSION_CONFLICT, RATE_LIMITED, INTERNAL_ERROR, AUTH_STATE_UNAVAILABLE]
+              message: {type: string, maxLength: 300, pattern: '\S'}
+              request_id: {type: string, maxLength: 128, pattern: '\S'}
+              retry_after: {type: integer, minimum: 0, maximum: 86400}

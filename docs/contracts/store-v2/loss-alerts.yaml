@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: 巡店业务增量 · 门店报损角标
+  version: 1.0.0
+  description: 巡店独立发布。沿用公共底座 3.0.0-draft.4 的身份、上下文和错误约定，不扩展 IAM 节点或本人资料。
+paths:
+  /api/v2/stores/loss-alerts/batch:
+    post:
+      operationId: batchStoreLossAlerts
+      summary: 查询小程序当前页门店达到实时预警阈值的子集
+      description: |
+        只读查询。仅 WECHAT_MINI 本人 Bearer，当前会话必须为 READY。拒绝重复 JSON 键、额外字段及查询参数。
+        身份、租户、任职、角色、授权和视角均取自已验证的服务端会话。purpose 与本页选店用途一致，
+        NEW 仅有效门店，OPEN 含停用，HISTORY 另含归档。按同一授权、当前视角及同版本目录，
+        逐店取 loss.alert.read 和 memo.managed.read 的交集，保留 SELF 等业务可见性限制。
+        无操作资格拒绝整次查询。无权门店、其他租户、不可见及不存在的 ID 一律不返回，不能探测其状态。
+        先限制可读来源，再按租户规则统计北京时间含今日最近 N 个自然日内创建的记事。
+        A 轨 LOSS 分类下命中计入报损标签的不同卡片按店去重，同卡多标签只算一次，纯库存不计。
+        达到下限即命中，默认 7 天至少 5 张。使用当前规则与标签，不依赖历史通知，不发送提醒。
+        只返回请求内命中 ID，按输入顺序，成功时替换本页角标。版本变更、复核不完整或上游不可用时整批失败。
+        客户端清除过期角标，迟到结果不得覆盖新页或新视角。所有响应 no-store。
+      security: [{MiniBearer: []}]
+      parameters:
+        - name: X-Session-Ref
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[0-9a-f]{64}$'}
+        - name: X-Context-Version
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [store_ids, purpose]
+              properties:
+                store_ids: { $ref: '#/components/schemas/Stores', minItems: 1 }
+                purpose: {type: string, enum: [NEW, OPEN, HISTORY]}
+      responses:
+        '200':
+          description: 当前页命中门店，空数组表示本页无可见角标
+          headers:
+            X-Session-Ref: {required: true, schema: {type: string, pattern: '^[0-9a-f]{64}$'}}
+            X-Context-Version: {required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+            Cache-Control: {required: true, schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [alert_store_ids]
+                properties:
+                  alert_store_ids: {$ref: '#/components/schemas/Stores'}
+        '400': {$ref: '#/components/responses/Failure'}
+        '401': {$ref: '#/components/responses/Failure'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '429': {$ref: '#/components/responses/Failure'}
+        '500': {$ref: '#/components/responses/Failure'}
+        '503': {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    MiniBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Stores:
+      type: array
+      maxItems: 100
+      uniqueItems: true
+      items:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  responses:
+    Failure:
+      description: |
+        400 INVALID_REQUEST，401 SESSION_REVOKED / REAUTH_REQUIRED，403 ACCESS_DENIED / PRODUCT_NOT_SUBSCRIBED / SCOPE_DENIED，
+        409 ROLE_CONTEXT_CHANGED / VERSION_CONFLICT，429 RATE_LIMITED，500 INTERNAL_ERROR，503 AUTH_STATE_UNAVAILABLE。
+        401 需用户主动重新登录，409 重新核实视角，503 暂停。错误不返回门店明细。
+      headers:
+        Cache-Control: {required: true, schema: {const: no-store}}
+        Retry-After: {schema: {type: integer, minimum: 0, maximum: 86400}}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, request_id]
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                enum: [INVALID_REQUEST, SESSION_REVOKED, REAUTH_REQUIRED, ACCESS_DENIED, PRODUCT_NOT_SUBSCRIBED,
+                       SCOPE_DENIED, ROLE_CONTEXT_CHANGED, VERSION_CONFLICT, RATE_LIMITED, INTERNAL_ERROR, AUTH_STATE_UNAVAILABLE]
+              message: {type: string, maxLength: 300, pattern: '\S'}
+              request_id: {type: string, maxLength: 128, pattern: '\S'}
+              retry_after: {type: integer, minimum: 0, maximum: 86400}

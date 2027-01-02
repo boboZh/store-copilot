@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 // The same server-built scope is used for Prisma reads and the fixed SQL alias s.
 export type ScopePlan = {
+  replica?: ReturnType<typeof import('./v2-scope').storeSet>;
   tenantId: string;
   membershipId: string;
   roleId: string;
@@ -20,6 +21,7 @@ function prefix(root: string) {
 }
 
 export function storeWhere(plan: ScopePlan): Prisma.StoreWhereInput {
+  if (plan.replica) throw new Error('V2 must query the directory replica');
   return {
     tenantId: plan.tenantId,
     ...(!plan.structural && { status: 'ACTIVE', region: { status: 'ACTIVE' } }),

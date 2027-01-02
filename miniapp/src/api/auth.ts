@@ -224,6 +224,7 @@ export function tokenIdentity(pair: WechatSession) {
       c.tenant_version,
       c.membership_version,
       c.entitlement_version,
+      ...(appConfig.platformV2 ? [c.authz_version] : []),
     ];
     if (
       !validId(c.sid) ||

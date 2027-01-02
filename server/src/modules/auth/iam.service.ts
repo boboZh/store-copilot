@@ -1,3 +1,6 @@
+import { RuntimeV2, fail } from '../../infra/base-platform/runtime-v2';
+import { internalV2 } from '../../infra/base-platform/platform-v2';
+import { Optional } from '@nestjs/common';
 import { createHistogram } from 'node:perf_hooks';
 import {
   ForbiddenException,
@@ -35,6 +38,7 @@ const claims = z.object({
   tenant_version: version,
   membership_version: version,
   entitlement_version: version,
+  authz_version: version.optional(),
 });
 export type Identity = z.infer<typeof claims>;
 const active = z.object({ status: z.enum(['ACTIVE', 'DISABLED']), version }).strict();
@@ -117,7 +121,8 @@ export class IamService {
   constructor(
     private readonly config: ConfigService,
     private readonly cache: IamCache,
-    private readonly platform: BasePlatformClient,
+    @Optional() private readonly platform?: BasePlatformClient,
+    @Optional() private readonly runtime?: RuntimeV2,
   ) {
     const uri = config.get<string>('IAM_JWKS_URL');
     if (uri)
@@ -183,6 +188,7 @@ export class IamService {
     let call = this.pending.get(key);
     if (!call) {
       const started = performance.now();
+      if (!this.platform) throw unavailable();
       call = this.platform
         .recover(query)
         .catch((error) => {
@@ -227,6 +233,7 @@ export class IamService {
     const parsed = claims.safeParse(await this.verify(token, productCode, true));
     if (!parsed.success) throw unauthorized();
     const identity = parsed.data;
+    if (this.runtime && identity.authz_version === undefined) throw unauthorized();
     const configured = this.config.get<string>(
       identity.client_type === 'WEB' ? 'BFF_CLIENT_ID' : 'IAM_MINI_CLIENT_ID',
     );
@@ -241,6 +248,78 @@ export class IamService {
     return identity;
   }
 
+  private async checkV2(id: Identity, query: AuthStateQuery, runtime: RuntimeV2) {
+    const product = uuid.parse(this.config.getOrThrow('IAM_PRODUCT_ID'));
+    const rows = await this.cache.read(query, product).catch(() => []);
+    if (
+      rows.some(
+        (row) => row === 'BLOCKED' || (row as { status?: string } | null)?.status === 'BLOCKED',
+      )
+    )
+      throw unavailable();
+    const [account, tenant, membership, entitlement, session, org, authorization] = rows;
+    const hit = snapshot.safeParse({ account, tenant, membership, entitlement, session });
+    const structure = version.safeParse(org);
+    const baseline = version.safeParse(authorization);
+    if (baseline.success && baseline.data !== id.authz_version) fail('REAUTH_REQUIRED');
+    if (rows.length === 7 && hit.success && structure.success && baseline.success) {
+      this.hits++;
+      check(hit.data, id);
+      return {
+        ...id,
+        org_authz_version: structure.data,
+        authz_version: baseline.data,
+        absoluteExpiresAt: hit.data.session.absoluteExpiresAt,
+        deadline: Math.min(
+          id.exp,
+          hit.data.session.absoluteExpiresAt,
+          hit.data.session.idleExpiresAt,
+          hit.data.entitlement.expiresAt ?? Infinity,
+        ),
+      };
+    }
+    // IAM 在同一可重复读快照核验并按 guard 回填，巡店 Redis 身份只读。
+    const raw = await runtime.call(id.tenant_id, 'readAuthState', {
+      account_id: id.sub,
+      membership_id: id.membership_id,
+      client_id: id.client_id,
+      sid: id.sid,
+    });
+    const parsed = internalV2.readAuthState.response.safeParse(raw);
+    if (!parsed.success) throw unavailable();
+    const state = parsed.data;
+    if (
+      state.authz_version !== id.authz_version ||
+      state.session_authz_version !== id.authz_version
+    )
+      fail('REAUTH_REQUIRED');
+    if (
+      state.account_token_version !== id.account_token_version ||
+      state.tenant_version !== id.tenant_version ||
+      state.membership_version !== id.membership_version ||
+      state.entitlement_version !== id.entitlement_version ||
+      state.session_expires_at <= now()
+    )
+      fail('SESSION_REVOKED');
+    if (
+      state.subscription_starts_at > now() ||
+      (state.subscription_expires_at !== null && state.subscription_expires_at <= now())
+    )
+      fail('PRODUCT_NOT_SUBSCRIBED');
+    if (id.exp <= now()) throw new ExpiredAccessToken();
+    return {
+      ...id,
+      org_authz_version: state.org_authz_version,
+      authz_version: state.authz_version,
+      absoluteExpiresAt: state.session_expires_at,
+      deadline: Math.min(
+        id.exp,
+        state.session_expires_at,
+        state.subscription_expires_at ?? Infinity,
+      ),
+    };
+  }
+
   async authenticate(token: string, webClientId?: string) {
     const identity = await this.verifyAccess(token, webClientId);
     const productCode = identity.aud[0];
@@ -252,6 +331,7 @@ export class IamService {
       sid: identity.sid,
       productCode,
     };
+    if (this.runtime) return this.checkV2(identity, query, this.runtime);
     const cached: unknown[] = await this.cache.read(query).catch(() => []);
     const [account, tenant, membership, entitlement, session] = cached;
     if (
@@ -275,3 +355,5 @@ export class IamService {
   }
 }
 export type Authenticated = Awaited<ReturnType<IamService['authenticate']>>;
+
+export type V2Identity = Extract<Authenticated, { org_authz_version: number }>;

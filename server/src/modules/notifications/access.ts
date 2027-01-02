@@ -1,3 +1,7 @@
+import { businessAccess } from '../permissions/business-v2';
+import { beginJob, jobAccess } from '../permissions/jobs-v2';
+import { fail } from '../../infra/base-platform/runtime-v2';
+import type { PrismaService } from '../../infra/prisma/prisma.service';
 import type { ActionItem, NotificationLog, Scene } from '@prisma/client';
 import { Models } from '../../infra/prisma/prisma.service';
 import { verifiedSources } from '../actions/action-sources';
@@ -71,6 +75,7 @@ export async function eligible<T extends Event>(
   now: Date,
   grant?: string,
   channel: 'WECHAT_SUBSCRIBE' | 'IN_APP' = 'IN_APP',
+  markTargets?: Set<string>,
 ) {
   const ids = (type: Event['bizType']) =>
     events.filter((e) => e.bizType === type).map((e) => e.bizId);
@@ -88,7 +93,9 @@ export async function eligible<T extends Event>(
     ? await tx.memoCard.findMany({
         where: { id: { in: ids('MEMO_CARD') }, category: { workstream: 'A' } },
         include: {
-          memo: { select: { storeId: true, handoverTargetMembershipId: true } },
+          memo: {
+            select: { storeId: true, creatorMembershipId: true, handoverTargetMembershipId: true },
+          },
           category: { select: { code: true } },
         },
       })
@@ -133,6 +140,12 @@ export async function eligible<T extends Event>(
     } else if (e.bizType === 'MEMO_CARD') {
       const c = byCard.get(e.bizId);
       if (!c) continue;
+      if (
+        businessAccess()?.self &&
+        e.scene !== 'HANDOVER_ASSIGNED' &&
+        c.memo.creatorMembershipId !== e.membershipId
+      )
+        continue;
       const store = [c.memo.storeId];
       if (
         e.scene === 'HANDOVER_ASSIGNED' &&
@@ -153,6 +166,50 @@ export async function eligible<T extends Event>(
   }
   const result = new Map<Event, string | null>();
   if (!requirements.length) return result;
+  const platform = businessAccess();
+  if (platform) {
+    if (grant !== platform.context.grant_id) fail('ACCESS_DENIED');
+    const plan = await platform.plan('notification.read');
+    const stores = new Set(await platform.db.scopedStoreIds(plan));
+    const has = await platform.permissions(requirements.flatMap((r) => r.ops));
+    for (const r of requirements) {
+      if (
+        r.event.membershipId === platform.id.membership_id &&
+        r.event.accountId === platform.id.sub &&
+        r.ops.every(has) &&
+        r.stores.every((id) => stores.has(id))
+      ) {
+        result.set(r.event, r.memo);
+        for (const store of r.stores) markTargets?.add(store);
+      }
+    }
+    return result;
+  }
+  const job = jobAccess();
+  if (job) {
+    await job.checkVersion();
+    const groups = new Map<string, Requirement[]>();
+    for (const r of requirements) {
+      const key = JSON.stringify([[...r.stores].sort(), r.ops]);
+      const group = groups.get(key) ?? [];
+      group.push(r);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      const { ops, stores } = group[0];
+      const valid = await job.qualified.candidates(
+        tx,
+        ops,
+        stores,
+        undefined,
+        group.map((r) => r.event.membershipId),
+      );
+      const accounts = new Map(valid.map((m) => [m.membershipId, m.accountId]));
+      for (const r of group)
+        if (accounts.get(r.event.membershipId) === r.event.accountId) result.set(r.event, r.memo);
+    }
+    return result;
+  }
   const allowed = await recipientAccess(
     tx,
     requirements.flatMap((r) => r.stores),
@@ -163,4 +220,13 @@ export async function eligible<T extends Event>(
     if (allowed(event, stores, ops)) result.set(event, memo);
   }
   return result;
+}
+
+export async function prepareDelivery(
+  db: PrismaService,
+  events: Event[],
+  now: Date,
+  channel: 'IN_APP' | 'WECHAT_SUBSCRIBE',
+) {
+  if (await beginJob(db, 'NOTIFY')) await eligible(db, events, now, undefined, channel);
 }

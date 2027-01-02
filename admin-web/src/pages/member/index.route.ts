@@ -6,8 +6,11 @@ export default {
 		{
 			path: '',
 			name: 'Members',
-			component: () => import('./index.vue'),
-			meta: { hidden: true, title: '人员与角色' },
+			component:
+				import.meta.env.VITE_PLATFORM_V2 === 'true'
+					? () => import('./DeparturePage.vue')
+					: () => import('./index.vue'),
+			meta: { hidden: true, title: import.meta.env.VITE_PLATFORM_V2 === 'true' ? '离职交接' : '人员与角色' },
 		},
 	],
 } satisfies RouteRecordRaw

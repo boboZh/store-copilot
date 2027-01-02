@@ -3,7 +3,7 @@ export interface WorkRow {
 	name: string
 	storeId: string
 	storeName: string
-	roles: { id: string; name: string }[]
+	roles?: { id: string; name: string }[]
 	assigneeCount: number
 	reviewerCount: number
 	pendingInspectionCount: number
@@ -25,7 +25,7 @@ async function all<T>(read: Read, path: string) {
 	return rows
 }
 
-export async function loadDashboard(permissions: string[], read: Read) {
+export async function loadDashboard(permissions: string[], read: Read, platform = false) {
 	const result: { stores?: number; members?: number; tags?: number; alerts?: WorkRow[] } = {}
 	const can = (code: string) => permissions.includes(code)
 	await Promise.allSettled([
@@ -41,12 +41,40 @@ export async function loadDashboard(permissions: string[], read: Read) {
 					(result.tags = groups.reduce((n, g) => n + g.items.filter(t => t.status === 'ENABLED').length, 0)),
 			),
 		can('handover.preview') &&
-			read<{ items: WorkRow[] }>('work/members', { pendingOnly: true }).then(({ items }) => {
-				if (items.some(r => !r.membershipId)) throw new Error('交接数据不完整')
-				result.alerts = items.filter(
-					r => !r.roles.length && r.assigneeCount + r.reviewerCount + r.pendingInspectionCount > 0,
-				)
-			}),
+			read<{ items: WorkRow[] }>('work/members', platform ? undefined : { pendingOnly: true }).then(
+				({ items }) => {
+					if (items.some(r => !r.membershipId)) throw new Error('交接数据不完整')
+					if (platform) {
+						if (
+							items.some(
+								row =>
+									'roles' in row ||
+									![row.assigneeCount, row.reviewerCount, row.pendingInspectionCount].every(
+										n => Number.isSafeInteger(n) && n >= 0,
+									) ||
+									!(row.assigneeCount + row.reviewerCount + row.pendingInspectionCount),
+							)
+						)
+							throw new Error('工作汇总数据不完整')
+						result.alerts = items
+						return
+					}
+					result.alerts = items.filter(
+						r => r.roles?.length === 0 && r.assigneeCount + r.reviewerCount + r.pendingInspectionCount > 0,
+					)
+				},
+			),
 	])
 	return result
+}
+
+export function workTotals(rows: WorkRow[]) {
+	return rows.reduce(
+		(total, r) => ({
+			assignee: total.assignee + r.assigneeCount,
+			reviewer: total.reviewer + r.reviewerCount,
+			inspection: total.inspection + r.pendingInspectionCount,
+		}),
+		{ assignee: 0, reviewer: 0, inspection: 0 },
+	)
 }

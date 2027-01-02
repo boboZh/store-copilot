@@ -55,6 +55,7 @@ export type TokenPair = z.infer<typeof tokens> & {
   tenant_version: number;
   account_token_version: number;
   entitlement_version: number;
+  authz_version?: number;
   sub: string;
   sid: string;
   client_id: string;
@@ -187,6 +188,7 @@ export class BffClient {
       tenant_version,
       account_token_version,
       entitlement_version,
+      authz_version,
     } = await this.verifier.verifyAccess(pair.access_token, this.clientId);
     if (
       tenant_id !== pair.tenant_id ||
@@ -206,6 +208,7 @@ export class BffClient {
       tenant_version,
       account_token_version,
       entitlement_version,
+      ...(authz_version !== undefined && { authz_version }),
       expiresAt: Math.min(exp * 1000, started + pair.expires_in * 1000),
     };
   }
@@ -244,7 +247,7 @@ export class BffClient {
   async me(accessToken: string) {
     const url = this.config.get<string>('BFF_ME_URL');
     const identity = await this.verifier.authenticate(accessToken, this.clientId);
-    if (!url) return this.profiles.load(identity);
+    if (!url || 'org_authz_version' in identity) return this.profiles.load(identity);
     const response = await this.fetch(
       url,
       { headers: { Authorization: 'Bearer ' + accessToken } },
@@ -282,6 +285,7 @@ export class BffClient {
       id.membership_id !== pair.membership_id ||
       id.sid !== pair.sid ||
       id.client_id !== pair.client_id ||
+      id.authz_version !== pair.authz_version ||
       id.membership_version !== pair.membership_version
     )
       throw unauthorized();
@@ -318,6 +322,15 @@ export class BffClient {
       throw new ServiceUnavailableException({
         message: '登录客户端配置异常，请联系管理员',
         details: { ...details, reason: 'INVALID_CLIENT' },
+      });
+    if (
+      endpoint === 'refresh' &&
+      body?.error === 'invalid_grant' &&
+      this.config.get('API_PREFIX') === 'api/v2'
+    )
+      throw new UnauthorizedException({
+        message: '请重新登录',
+        details: { ...details, reason: 'REAUTH_REQUIRED' },
       });
     if (response.status === 401 && reason === 'TOKEN_EXPIRED') throw new ExpiredAccessToken();
     if (

@@ -71,7 +71,9 @@ async function one(db: PrismaService, input: Extract<Input, { biz_id: string }>)
   if (fixId) {
     if (card.actionItemId !== fixId || card.memo.storeId !== fixStore) stale();
   } else if (
-    !has('memo.managed.read') &&
+    (!has('memo.managed.read') ||
+      (requestContext.requireSubject().platform?.self &&
+        card.memo.creatorMembershipId !== requestContext.requireSubject().membershipId)) &&
     !(
       has('memo.own.read') &&
       card.memo.creatorMembershipId === requestContext.requireSubject().membershipId

@@ -9,8 +9,16 @@ import { bindTenant } from '@/utils/tenant'
 import { managementEntries, available } from './utils/entries'
 import { hasPermission } from '@/utils/permission'
 
-const modules = import.meta.glob<{ default: RouteRecordRaw }>('./pages/**/*.route.ts', { eager: true })
+// 旧角色维护页仅在对照构建中引入，V2 产物不打包它的路由与写接口。
+const modules = import.meta.glob<{ default: RouteRecordRaw }>(
+	['./pages/**/*.route.ts', '!./pages/role/index.route.ts'],
+	{ eager: true },
+)
 const routes = Object.values(modules).map(module => module.default)
+if (import.meta.env.VITE_PLATFORM_V2 !== 'true') {
+	const legacy = import.meta.glob<{ default: RouteRecordRaw }>('./pages/role/index.route.ts', { eager: true })
+	routes.push(...Object.values(legacy).map(module => module.default))
+}
 
 const router = createRouter({
 	history: createWebHistory(import.meta.env.BASE_URL),

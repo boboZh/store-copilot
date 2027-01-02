@@ -6,6 +6,8 @@ const wsBase = apiBaseUrl.replace(/^http(s?):\/\//i, 'ws$1://');
 
 export const appConfig = {
   appName: import.meta.env.VITE_APP_NAME || '门店智能协同',
+  platformV2: import.meta.env.VITE_PLATFORM_V2 === 'true',
+  platformUrl: apiBaseUrl.replace(/\/v1$/, '/v2'),
   apiBaseUrl,
   voiceUrl:
     wsBase.startsWith('wss://') || (import.meta.env.DEV && wsBase.startsWith('ws://'))

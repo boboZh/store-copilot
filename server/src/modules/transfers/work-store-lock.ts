@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { stale } from './transfer-inputs';
 
@@ -6,9 +7,11 @@ import { stale } from './transfer-inputs';
 // PostgreSQL write lock until commit without exposing raw SQL to business code.
 export async function lockWorkStore(db: PrismaService, storeId: string) {
   if (!db.inTransaction) throw new Error('门店锁必须在事务内获取');
-  const locked = await db.store.updateMany({
-    where: { id: storeId, status: 'ACTIVE' },
-    data: { status: 'ACTIVE' },
-  });
+  const locked = businessAccess()
+    ? await businessAccess()!.db.lockBusinessStore(storeId)
+    : await db.store.updateMany({
+        where: { id: storeId, status: 'ACTIVE' },
+        data: { status: 'ACTIVE' },
+      });
   if (locked.count !== 1) stale();
 }

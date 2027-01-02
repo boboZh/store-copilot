@@ -1,3 +1,4 @@
+import { ownTask } from './scope';
 import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -96,6 +97,7 @@ export async function pool(
   while (rows.length <= input.limit) {
     const batch: Row[] = await db.actionItem.findMany({
       where: {
+        ...ownTask(),
         actionType: 'SOP_SUGGESTION',
         storeId: { in: [...scope.stores] },
         status: input.status === 'PENDING' ? { in: openStatuses } : input.status,
@@ -127,7 +129,7 @@ export async function pool(
 
 export async function authorizedRows(db: PrismaService, scope: TaskScope, ids: string[]) {
   const rows = await db.actionItem.findMany({
-    where: { id: { in: ids }, actionType: 'SOP_SUGGESTION' },
+    where: { ...ownTask(), id: { in: ids }, actionType: 'SOP_SUGGESTION' },
     select: selection,
   });
 

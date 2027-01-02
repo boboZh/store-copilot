@@ -178,7 +178,9 @@ export class FilesService implements OnModuleInit, ReportImages {
       'http://127.0.0.1:' +
         this.config.get('APP_PORT', 3000) +
         '/' +
-        this.config.get('API_PREFIX', 'api/v1');
+        (requestContext.requireSubject().platform
+          ? 'api/v1'
+          : this.config.get('API_PREFIX', 'api/v1'));
     await this.redis.setJson(
       'file:' + ref,
       { owner: owner(), key, resource, expires } satisfies Reference,

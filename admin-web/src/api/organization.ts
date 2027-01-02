@@ -59,6 +59,8 @@ export interface Page<T> {
 export function organization(profile: Profile) {
 	const headers = contextHeaders(profile)
 	async function get<T>(path: string, params?: object) {
+		if (profile.platform && path === 'work/members')
+			return (await request.get<T>('/v2/work/members', { headers, params })).data
 		return (await request.get<{ data: T }>('/v1/' + path, { headers, params })).data.data
 	}
 	async function all<T>(path: string, params: object = {}) {
@@ -79,12 +81,6 @@ export function organization(profile: Profile) {
 			(await request.post<{ data: { transferred: number } }>('/v1/work/handover', data, { headers })).data.data,
 		get,
 		all,
-		save: (resource: 'regions' | 'stores', data: object, id?: string) =>
-			id
-				? request.patch('/v1/' + resource + '/' + id, data, { headers })
-				: request.post('/v1/' + resource, data, { headers }),
-		setStatus: (resource: 'regions' | 'stores', id: string, status: Status) =>
-			request.patch('/v1/' + resource + '/' + id + '/status', { status }, { headers }),
 		saveDefaults: (
 			id: string,
 			revision: string,
@@ -93,10 +89,5 @@ export function organization(profile: Profile) {
 			request.put('/v1/stores/' + id + '/defaults', data, {
 				headers: { ...headers, 'If-Match': '"' + revision + '"' },
 			}),
-		moveStore: (id: string, region_id: string) =>
-			request.patch('/v1/stores/' + id + '/region', { region_id }, { headers }),
-		removeRegion: (id: string) => request.delete('/v1/regions/' + id, { headers }),
-		regions: () => all<Region>('regions'),
-		stores: () => all<Store>('stores'),
 	}
 }

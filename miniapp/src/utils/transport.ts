@@ -3,7 +3,7 @@ import { ApiResponse, ErrorCode, RequestError } from '@/types/api';
 
 export interface RequestOptions {
   url: string;
-  service?: 'business' | 'iam';
+  service?: 'business' | 'iam' | 'platform';
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   data?: Record<string, unknown> | unknown;
   header?: Record<string, string>;
@@ -13,6 +13,7 @@ export interface RequestOptions {
 
 const retryAt = new Map<string, number>();
 const iamErrors = new Map<string, string>([
+  ['REAUTH_REQUIRED', '您的门店或角色权限已变更，请重新登录'],
   ['INVALID_CREDENTIALS', '登录凭证已失效，请重新登录'],
   ['INVALID_TOKEN', '登录凭证无效，请重新登录'],
   ['TOKEN_EXPIRED', '登录凭证已到期，请重新操作'],
@@ -55,7 +56,14 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
   } = options;
 
   const isIam = options.service === 'iam';
-  const baseUrl = isIam ? appConfig.iamBaseUrl : appConfig.apiBaseUrl;
+  const platform = options.service === 'platform';
+  if (platform && (!appConfig.platformV2 || !appConfig.platformUrl.endsWith('/api/v2')))
+    throw new Error('请配置独立联调入口');
+  const baseUrl = platform
+    ? appConfig.platformUrl
+    : isIam
+      ? appConfig.iamBaseUrl
+      : appConfig.apiBaseUrl;
   const fullUrl = /^https?:\/\//.test(url) ? url : `${baseUrl}/${url.replace(/^\/+/, '')}`;
 
   const requestId = generateRequestId();
@@ -109,7 +117,41 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
           resolve(body as T);
           return;
         }
-        if (!isIam && statusCode >= 200 && statusCode < 300 && code === ErrorCode.SUCCESS) {
+        if (
+          platform &&
+          statusCode === 200 &&
+          body &&
+          typeof body === 'object' &&
+          code === undefined
+        ) {
+          const echoed = Object.fromEntries(
+            Object.entries(res.header ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+          );
+          const context = body as { session_ref?: string; context_version?: string };
+          const ref = header['X-Session-Ref'] ?? context.session_ref;
+          const version =
+            url === '/me/context' || url === '/me'
+              ? context.context_version
+              : header['X-Context-Version'];
+          if (
+            !ref ||
+            !version ||
+            echoed['x-session-ref'] !== ref ||
+            echoed['x-context-version'] !== version
+          ) {
+            reject(new Error('本人视角已变化，请重新核对'));
+            return;
+          }
+          resolve(body as T);
+          return;
+        }
+        if (
+          !platform &&
+          !isIam &&
+          statusCode >= 200 &&
+          statusCode < 300 &&
+          code === ErrorCode.SUCCESS
+        ) {
           if (header['X-Session-Ref']) {
             const echoed = Object.fromEntries(
               Object.entries(res.header ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
@@ -132,7 +174,7 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
         }
 
         const unauthorized = statusCode === 401 || code === ErrorCode.UNAUTHORIZED;
-        const reason = isIam ? code : (body?.details as { reason?: string })?.reason;
+        const reason = platform || isIam ? code : (body?.details as { reason?: string })?.reason;
         const iamMessage = typeof reason === 'string' ? iamErrors.get(reason) : undefined;
         const retry = Number(res.header?.['Retry-After'] ?? res.header?.['retry-after']);
         if ([429, 503].includes(statusCode) && Number.isSafeInteger(retry) && retry > 0)
@@ -153,10 +195,10 @@ export function send<T = unknown>(options: RequestOptions): Promise<T> {
             (unauthorized ? '登录状态已失效，请重新登录' : `请求失败 (${statusCode})`),
           code: code ?? (unauthorized ? ErrorCode.UNAUTHORIZED : ErrorCode.INTERNAL_ERROR),
           statusCode: unauthorized ? 401 : statusCode,
-          requestId: (isIam ? body?.request_id : body?.requestId) || requestId,
+          requestId: (platform || isIam ? body?.request_id : body?.requestId) || requestId,
           details: binding
             ? { binding_ticket: body?.binding_ticket, expires_in: body?.expires_in }
-            : isIam
+            : platform || isIam
               ? { reason }
               : body?.details,
         });

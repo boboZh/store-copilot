@@ -23,6 +23,15 @@
           <text v-if="row.action" class="action">{{ row.action }} ›</text>
         </button>
       </view>
+      <PlatformPicker
+        v-if="
+          user.profile?.platform &&
+          !user.switching &&
+          !user.paused &&
+          ['SELECT_ROLE', 'SELECT_VIEW', 'READY'].includes(user.profile.access)
+        "
+        :key="user.viewEpoch"
+      />
       <SwitchSheet
         v-if="activeRow"
         :title="'切换' + activeRow.label"
@@ -46,12 +55,20 @@
           <button :disabled="checking" @tap="refresh">重试</button>
         </view>
         <template v-else>
-          <text v-if="!checking && !user.profile?.roles.length" class="muted hint">{{
-            user.profile?.access === 'NONE'
-              ? '暂无产品访问资格，请联系管理员'
-              : '已进入工作台，请联系管理员分配角色'
-          }}</text>
-          <SubscribeHint v-if="user.currentRole" manual :disabled="checking" />
+          <text
+            v-if="
+              !checking &&
+              !user.profile?.roles.length &&
+              !user.profile?.platform?.access.startsWith('SELECT_')
+            "
+            class="muted hint"
+            >{{
+              user.profile?.access === 'NONE'
+                ? '暂无产品访问资格，请联系管理员'
+                : '已进入工作台，请联系管理员分配角色'
+            }}</text
+          >
+          <SubscribeHint v-if="user.currentRole && !checking" manual />
           <text v-if="draftRoles" class="muted hint">
             本机有其他角色的草稿，请切回「{{ draftRoles }}」并选择原门店。原授权核验通过后才能继续。
           </text>
@@ -103,6 +120,7 @@ import SubscribeHint from '../report/SubscribeHint.vue';
 import { computed, ref } from 'vue';
 import { onHide, onShow } from '@dcloudio/uni-app';
 
+import PlatformPicker from './PlatformPicker.vue';
 import SwitchSheet from './SwitchSheet.vue';
 import { loginWithTestPhone, type Tenant } from '@/api/auth';
 import { RequestError } from '@/types/api';
@@ -142,7 +160,7 @@ const rows = computed<Row[]>(() => {
     action: !user.switching && tenants.value.length > 1 ? '切换' : '',
   });
   const roles = user.profile?.roles ?? [];
-  if (!user.switching && !user.paused && !message.value) {
+  if (!user.profile?.platform && !user.switching && !user.paused && !message.value) {
     const store = user.currentStore;
     if (user.currentRole) {
       const duplicate =
@@ -183,7 +201,10 @@ const choices = computed(() => {
       return user.stores.map((store) => ({
         id: store.storeId,
         name: store.storeName,
-        detail: store.storeCode + ' · ' + STORE_LIFECYCLE_LABEL[store.lifecycleStage],
+        detail:
+          store.storeCode +
+          ' · ' +
+          (store.lifecycleStage ? STORE_LIFECYCLE_LABEL[store.lifecycleStage] : ''),
         alert: store.lossFrequencyAlert,
       }));
     case 'role':

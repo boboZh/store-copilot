@@ -63,13 +63,16 @@ export class NotificationsController {
   ) {}
 
   // Resolve polymorphic references in batches, using the same snapshot as the inbox.
-  private async visibility(tx: import('../../infra/prisma/prisma.service').Models) {
+  private async visibility(
+    tx: import('../../infra/prisma/prisma.service').Models,
+    markTargets?: Set<string>,
+  ) {
     const actor = requestContext.requireSubject();
     await this.access.scope(tx, actor, 'notification.read');
     const grant = actor.grantId;
     if (!grant) denied();
     return async (rows: NotificationLog[]) => {
-      const visible = await eligible(tx, rows, new Date(), grant);
+      const visible = await eligible(tx, rows, new Date(), grant, 'IN_APP', markTargets);
       return rows.flatMap((r) => (visible.has(r) ? [present(r, visible.get(r) ?? null)] : []));
     };
   }
@@ -146,6 +149,16 @@ export class NotificationsController {
   @Header('Cache-Control', 'no-store')
   async read(@Param('id') value: string) {
     const id = parse(uuid, value);
+    const targets = new Set<string>();
+    if (requestContext.requireSubject().platform)
+      await this.db.$transaction(async (tx) => {
+        const row = await tx.notificationLog.findFirstOrThrow({ where: { ...inbox(), id } });
+        if (!(await (await this.visibility(tx, targets))([row])).length)
+          throw new NotFoundException('消息不可用');
+      });
+    await requestContext
+      .requireSubject()
+      .platform?.write('notification.mark', [...targets], ['notification.read']);
     const mark = () =>
       this.db.$transaction(
         async (tx) => {

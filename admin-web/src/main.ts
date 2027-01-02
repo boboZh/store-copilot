@@ -17,7 +17,16 @@ try {
 
 async function bootstrap() {
 	const api = import.meta.env.VITE_API_BASE_URL || '/api'
-	if (await continueInvitation(invitationLogin, window, import.meta.env.BASE_URL, api)) return
+	if (
+		await continueInvitation(
+			invitationLogin,
+			window,
+			import.meta.env.BASE_URL,
+			api,
+			import.meta.env.VITE_PLATFORM_V2 === 'true',
+		)
+	)
+		return
 	const switchUnconfirmed = consumeSwitchNotice(window, import.meta.env.BASE_URL)
 	const roleChanged = location.search === '?role_changed=1'
 	if (roleChanged) history.replaceState(history.state, '', location.pathname)

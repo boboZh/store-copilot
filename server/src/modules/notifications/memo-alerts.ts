@@ -1,3 +1,5 @@
+import { jobAccess } from '../permissions/jobs-v2';
+import { businessAccess } from '../permissions/business-v2';
 import { MemoCard } from '@prisma/client';
 import { requestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -9,15 +11,43 @@ export function pinned(code: string, risk: string) {
   return code === 'COMPLAINT' && risk === 'FOOD_SAFETY_REDLINE';
 }
 
+export async function prepareMemoNotices(
+  db: PrismaService,
+  storeId: string,
+  codes: string[],
+  target?: string | null,
+) {
+  if (!businessAccess() && !jobAccess()) return;
+  if (target)
+    await localCandidates(
+      db,
+      ['notification.read', 'memo.handover.read', 'memo.handover.ack'],
+      [storeId],
+      undefined,
+      [target],
+    );
+  if (codes.includes('LOSS'))
+    await localCandidates(
+      db,
+      ['notification.read', 'memo.managed.read', 'loss.alert.read'],
+      [storeId],
+    );
+  if (codes.includes('COMPLAINT'))
+    await localCandidates(db, ['notification.read', 'memo.managed.read'], [storeId]);
+}
+
 export async function notifyRisk(db: PrismaService, storeId: string, code: string, card: MemoCard) {
   const loss = code === 'LOSS';
   if (!loss && !pinned(code, card.riskLevel)) return;
   if (loss) {
     // Serialize the threshold check and daily deduplication across different source cards.
-    const lock = await db.store.updateMany({
-      where: { id: storeId, status: 'ACTIVE' },
-      data: { status: 'ACTIVE' },
-    });
+    const lock =
+      businessAccess() || jobAccess()
+        ? await db.lockBusinessStore(storeId)
+        : await db.store.updateMany({
+            where: { id: storeId, status: 'ACTIVE' },
+            data: { status: 'ACTIVE' },
+          });
     if (!lock.count) throw new ConflictException('门店不可用');
   }
   const now = new Date();

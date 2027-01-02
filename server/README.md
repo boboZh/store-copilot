@@ -4,6 +4,16 @@
 
 基于 **Node.js 22 + TypeScript + NestJS (Fastify) + PostgreSQL (Prisma) + Redis (ioredis)** 的核心服务端骨架。
 
+## 公共底座 V2 隔离联调
+
+仅在独立测试环境使用。旧版对照环境继续使用原数据库和原启动入口，禁止混用数据库、缓存命名空间和登录会话。
+
+1. 参考 [隔离测试脚本](test/platform-v2/run-db.sh) 建立空库 `store_v2_*`，预置 `store_seed_owner`、`rbac_runtime`、`store_directory_sync` 三个独立角色。部署账号执行 `npm run prisma:deploy`，依次应用 [目录与上下文](prisma/platform-v2/install.sql)、[上下文回执](prisma/platform-v2/context.sql)、[业务表与权限](prisma/platform-v2/business.sql)、[退役旧授权表](prisma/platform-v2/retire.sql)。最后一步仅在首次同步及登录之前的空库执行，遇到业务数据或未解开的依赖即终止。禁止对 V2 运行账号套用旧库全表授权或旧 RBAC 种子。
+2. 构建后使用专用的 `DIRECTORY_DATABASE_URL`（用户为 `store_directory_sync`）、`IAM_DIRECTORY_URL`、`IAM_DIRECTORY_CERT`、`IAM_DIRECTORY_KEY` 和信任链配置执行 `node dist/sync-directory.js <租户 UUID>`。首次拉全量，后续按目录版本同步。业务账号只读副本。副本授权版本不符时暂停相关请求，完成同步后再试。
+3. API 进程使用 `rbac_runtime`、`API_PREFIX=api/v2`、`REDIS_KEY_PREFIX=store_v2:<隔离环境>:`、`BASE_PLATFORM_MODE=http`、独立 Web 和小程序客户端及 store-api 证书，按 [入口校验](src/main-v2.ts) 配置，运行 `node dist/main-v2.js`。本人、工作交接人员和角标使用冻结的 V2 路径，原有业务、文件代理和语音保留 `/api/v1` 路径，授权统一使用 V2。配置 `PUBLIC_API_BASE_URL` 时需包含业务前缀。两端构建设置 `VITE_PLATFORM_V2=true`。
+4. 启用后台时另起 `node dist/worker.js`，使用同一隔离库及缓存、独立的 `IAM_WORKER_CERT` 和 `IAM_WORKER_KEY`。按启用的作业配置 `IAM_AI_JOB_PURPOSE`、`IAM_NOTIFY_JOB_PURPOSE`，须与 IAM 针对 store-worker 登记的用途一致。缺少用途、证书或实时授权时停止相关作业，禁止借用前台会话。
+5. 服务端目录执行 `bash test/platform-v2/run-db.sh` 使用一次性 PostgreSQL 验证目录、会话和业务一致性。该脚本模拟 IAM 与外部投递通道，执行 `npm run build` 后运行 `bash test/platform-v2/run-db.sh --joint` 连接临时 IAM 服务，详见 [M4-05 验证记录](../docs/iam-store-rbac/m4-cutover.md)。
+
 ## 已内置能力
 
 - **基础配置**：`@nestjs/config` + `zod` 启动期环境变量强校验（`src/config/`）

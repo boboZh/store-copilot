@@ -3,5 +3,5 @@ export const pending = (row: WorkRow) => row.assigneeCount + row.reviewerCount +
 export function matchRow(row: WorkRow, membership: unknown, store: unknown, filter: string) {
 	if ((membership && row.membershipId !== membership) || (store && row.storeId !== store)) return false
 	if (filter === 'all') return true
-	return pending(row) > 0 && (filter === 'pending' || row.roles.length === 0)
+	return pending(row) > 0 && (filter === 'pending' || row.roles?.length === 0)
 }

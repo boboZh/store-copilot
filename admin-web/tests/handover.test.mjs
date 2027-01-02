@@ -20,3 +20,26 @@ test('handover selects the specified membership and store and counts each respon
 	assert.equal(available(entry, ['handover.submit']), false)
 	assert.equal(available(entry, ['handover.preview']), true)
 })
+
+import { loadDashboard, workTotals } from '../src/pages/home/dashboard.ts'
+import { readFileSync } from 'node:fs'
+test('V2 counts every open duty and does not infer a missing grant', async () => {
+	const data = JSON.parse(readFileSync(new URL('../../docs/contracts/store-v2/work-members.json', import.meta.url)))
+	const dashboard = await loadDashboard(
+		['handover.preview'],
+		async (path, params) => {
+			assert.equal(path, 'work/members')
+			assert.equal(params, undefined)
+			return data
+		},
+		true,
+	)
+	assert.deepEqual(workTotals(dashboard.alerts), { assignee: 2, reviewer: 1, inspection: 1 })
+	assert.equal(matchRow(data.items[0], null, null, 'unbound'), false)
+	const legacy = await loadDashboard(
+		['handover.preview'],
+		async () => ({ items: [{ ...data.items[0], roles: [] }] }),
+		true,
+	)
+	assert.equal(legacy.alerts, undefined)
+})

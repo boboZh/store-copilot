@@ -1,3 +1,4 @@
+import { isWorkerV2 } from '../permissions/jobs-v2';
 import { shanghaiTime } from '../../common/time/shanghai';
 import { AiAccess, Round } from './ai-access';
 import { Injectable } from '@nestjs/common';
@@ -78,7 +79,12 @@ export class AiContextService {
 
   async load(job: Round): Promise<AiContext | null> {
     const where = sourceFilter(job);
-    const select = { storeLifecycleSnapshot: true, store: { select: { name: true } } } as const;
+    const isolated = isWorkerV2(this.db);
+    const select = {
+      storeLifecycleSnapshot: true,
+      storeId: true,
+      store: isolated ? false : { select: { name: true } },
+    } as const;
     const source =
       job.stream === 'A'
         ? await this.db.voiceMemo.findFirst({
@@ -104,7 +110,9 @@ export class AiContextService {
       stream: job.stream,
       transcript: 'rawText' in source ? source.rawText : source.contentText,
       referenceTime: shanghaiTime(new Date()),
-      storeName: source.store.name,
+      storeName: isolated
+        ? (await this.db.replicaStores([source.storeId]))[0].name
+        : source.store.name,
       stage: source.storeLifecycleSnapshot,
       inspectMode: 'rawText' in source ? (source.submittedInspectMode ?? source.inspectMode) : null,
       people,

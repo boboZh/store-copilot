@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import { NotFoundException } from '@nestjs/common';
 import { Models } from '../../infra/prisma/prisma.service';
 import { verifiedSources } from '../actions/action-sources';
@@ -35,6 +36,8 @@ export const taskFields = {
 
 export async function batch(tx: Models, scope: Scope): Promise<Batch> {
   const { sourceMembershipId, storeId, kind } = scope;
+  const platform = businessAccess();
+  if (platform?.self && platform.id.membership_id !== sourceMembershipId) denied();
   if (
     !(await tx.businessProfile.findFirst({
       where: { membershipId: sourceMembershipId },

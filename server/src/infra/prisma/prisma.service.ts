@@ -1,3 +1,6 @@
+import { fail } from '../base-platform/runtime-v2';
+import type { Subject } from '../../modules/permissions/store-access.service';
+import { lossAlertsSql } from './loss-alerts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   ForbiddenException,
@@ -14,7 +17,7 @@ import { ScopePlan, storeSql } from './store-scope';
 import { tenantQuery } from './tenant-query';
 
 export type Models = Pick<Prisma.TransactionClient, Uncapitalize<Prisma.ModelName>>;
-type Transaction = { dirty: boolean; client?: Models };
+type Transaction = { locked?: boolean; dirty: boolean; client?: Models };
 type Options = { isolationLevel?: Prisma.TransactionIsolationLevel };
 type InteractiveOptions = Options & { maxWait?: number; timeout?: number };
 const scopeModels = new Set([
@@ -175,6 +178,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   // Callers acquire control, session and profile locks in that order before business locks.
   async lockTenantAuthz(mode: 'share' | 'update') {
+    const state = this.#transactions.getStore();
+    if (state) state.locked = true;
     const tx = this.#lockTransaction();
     const tenant = requestContext.requireTenant();
     const lock = mode === 'update' ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`;
@@ -185,6 +190,105 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       if (!control) throw new Error('缺少租户控制行');
       return control;
     });
+  }
+
+  get holdingLocks() {
+    return !!this.#transactions.getStore()?.locked;
+  }
+
+  async verifySnapshot(actor: Subject) {
+    const access = actor.platform;
+    if (!access) return;
+    const tx = this.#lockTransaction();
+    const { id, context } = access;
+    if (Date.now() >= id.deadline * 1000) fail('SESSION_REVOKED');
+    const node = context.view.kind === 'TENANT' ? null : context.view.id;
+    await this.#fixedSql.run(true, async () => {
+      const [row] = await tx.$queryRaw<{ version: bigint | null }[]>`
+       SELECT v.org_authz_version AS version FROM role_sessions s
+       JOIN business_profiles p USING(tenant_id,membership_id)
+       LEFT JOIN org_replica_versions v USING(tenant_id)
+       WHERE s.tenant_id=${actor.tenantId} AND s.client_id=${actor.clientId} AND s.session_ref=${actor.sessionRef}
+        AND s.membership_id=${actor.membershipId}::uuid AND p.account_id=${actor.accountId}::uuid
+        AND p.access_status<>'DISABLED' AND p.removed_at IS NULL AND p.last_membership_version<=${actor.membershipVersion}
+        AND s.closed_at IS NULL AND s.expires_at>now() AND s.context_version=${actor.contextVersion}
+        AND s.role_id=${actor.roleId}::uuid AND s.grant_id=${actor.grantId}::uuid
+        AND s.authz_version=${id.authz_version} AND s.org_authz_version<=${id.org_authz_version}
+        AND s.view_kind=${context.view.kind} AND s.node_id IS NOT DISTINCT FROM ${node}::uuid`;
+      if (!row) fail('ROLE_CONTEXT_CHANGED');
+      if (row.version !== BigInt(id.org_authz_version)) fail('AUTH_STATE_UNAVAILABLE');
+    });
+  }
+
+  async directoryVersion() {
+    const tenant = requestContext.requireTenant();
+    const tx = (this.#transactions.getStore()?.client ?? this.#client) as Prisma.TransactionClient;
+    const rows = await this.#fixedSql.run(
+      true,
+      async () =>
+        await tx.$queryRaw<{ version: bigint }[]>`
+      SELECT org_authz_version AS version FROM org_replica_versions WHERE tenant_id=${tenant}`,
+    );
+    if (!rows.length) fail('AUTH_STATE_UNAVAILABLE');
+    return Number(rows[0].version);
+  }
+  async replicaStores(ids?: readonly string[], plan?: ScopePlan) {
+    const tenant = requestContext.requireTenant();
+    if (
+      plan &&
+      (!plan.replica ||
+        plan.tenantId !== tenant ||
+        plan.membershipId !== requestContext.requireMember().membershipId)
+    )
+      fail('ACCESS_DENIED');
+    const tx = (this.#transactions.getStore()?.client ?? this.#client) as Prisma.TransactionClient;
+    const wanted = ids ? Prisma.sql`AND s.store_id=ANY(${[...ids]}::uuid[])` : Prisma.empty;
+    const allowed = plan?.replica
+      ? Prisma.sql`AND s.store_id IN (${plan.replica.stores})`
+      : Prisma.empty;
+    return this.#fixedSql.run(
+      true,
+      async () =>
+        await tx.$queryRaw<
+          {
+            id: string;
+            name: string;
+            status: string;
+            lifecycleStage: import('@prisma/client').StoreLifecycleStage;
+          }[]
+        >`
+      SELECT s.store_id id,n.name,n.effective_status status,s.lifecycle_stage AS "lifecycleStage" FROM stores s
+      JOIN org_nodes n ON s.tenant_id=n.tenant_id AND s.store_id=n.id WHERE s.tenant_id=${tenant}
+      ${wanted} ${allowed} ORDER BY s.store_id`,
+    );
+  }
+
+  // V2 目录只读。原有未结集合互斥改用业务行，保留确认流程的 NOWAIT 语义。
+  async lockBusinessStore(id: string, nowait = false) {
+    const tenant = requestContext.requireTenant();
+    const tx = this.#lockTransaction();
+    return this.#fixedSql.run(true, async () => {
+      const rows =
+        await tx.$queryRaw`SELECT store_id FROM work_store_locks WHERE tenant_id=${tenant}
+        AND store_id=${id}::uuid FOR UPDATE ${nowait ? Prisma.sql`NOWAIT` : Prisma.empty}`;
+      if (!Array.isArray(rows) || rows.length !== 1) return { count: 0 };
+      return {
+        count: await tx.$executeRaw`UPDATE work_store_locks SET revision=revision+1
+       WHERE tenant_id=${tenant} AND store_id=${id}::uuid`,
+      };
+    });
+  }
+
+  async closeMembership(membershipId: string) {
+    const tenant = requestContext.requireTenant();
+    const tx = this.#lockTransaction();
+    await this.#fixedSql.run(
+      true,
+      async () =>
+        await tx.$executeRaw`
+    UPDATE role_sessions SET closed_at=now(),role_id=NULL,grant_id=NULL,view_kind=NULL,node_id=NULL,
+      context_version=context_version+1 WHERE tenant_id=${tenant} AND membership_id=${membershipId}::uuid AND closed_at IS NULL`,
+    );
   }
 
   async lockRoleSession(clientId: string, sessionRef: string) {
@@ -244,6 +348,13 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       plan.membershipId !== requestContext.requireMember().membershipId
     )
       throw new ForbiddenException('范围不属于当前身份');
+    if (plan.replica) {
+      const query = plan.replica.stores;
+      const rows = await this.#fixedSql.run(true, async () =>
+        tx.$queryRaw<{ store_id: string }[]>(query),
+      );
+      return rows.map((r) => r.store_id);
+    }
     return this.#fixedSql.run(true, async () => {
       const rows = await tx.$queryRaw<
         { id: string }[]
@@ -285,6 +396,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
           type: 'MEMO_CARD';
           tagItemId: string;
           floorStores: string[];
+          self?: boolean;
           ownStores: string[];
           managedStores: string[];
           pinned: boolean;
@@ -321,8 +433,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
           WHERE b.tenant_id = ${tenant} AND b.biz_type = 'MEMO_CARD'
             AND b.tag_item_id = ${filter.tagItemId}::uuid AND ${common}
             AND k.workstream = 'A' AND (
-              (k.code = 'HANDOVER' AND p.store_id = ANY(${filter.floorStores}::uuid[]))
-              OR (k.code NOT IN ('HANDOVER', 'OTHER') AND p.store_id = ANY(${filter.managedStores}::uuid[]))
+              (k.code = 'HANDOVER' AND p.store_id = ANY(${filter.floorStores}::uuid[])
+              ${filter.self ? Prisma.sql`AND (p.creator_membership_id=${membershipId}::uuid OR p.handover_target_membership_id=${membershipId}::uuid)` : Prisma.empty})
+              OR (k.code NOT IN ('HANDOVER', 'OTHER') AND p.store_id = ANY(${filter.managedStores}::uuid[]) ${filter.self ? Prisma.sql`AND p.creator_membership_id=${membershipId}::uuid` : Prisma.empty})
               OR (k.code <> 'HANDOVER' AND p.store_id = ANY(${filter.ownStores}::uuid[]) AND p.creator_membership_id = ${membershipId}::uuid)
             )
           GROUP BY p.id
@@ -364,26 +477,10 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     if (!storeIds.length) return new Set<string>();
     const tenant = requestContext.requireTenant();
     const tx = (this.#transactions.getStore()?.client ?? this.#client) as Prisma.TransactionClient;
-    const trigger = triggerId ? Prisma.sql`AND bool_or(c.id = ${triggerId}::uuid)` : Prisma.empty;
     const rows = await this.#fixedSql.run(
       true,
       async () =>
-        await tx.$queryRaw<{ store_id: string }[]>`
-      WITH clock AS (SELECT (${now}::timestamptz AT TIME ZONE 'Asia/Shanghai')::date AS today)
-      SELECT m.store_id
-      FROM voice_memos m CROSS JOIN clock
-      JOIN tenant_rules r ON r.tenant_id = m.tenant_id
-      JOIN memo_cards c ON c.tenant_id = m.tenant_id AND c.memo_id = m.id
-      JOIN biz_tag_relations b ON b.tenant_id = c.tenant_id AND b.biz_type = 'MEMO_CARD' AND b.biz_id = c.id
-      JOIN tag_items t ON t.tenant_id = c.tenant_id AND t.id = b.tag_item_id AND t.category_id = c.category_id
-      JOIN tag_categories k ON k.tenant_id = c.tenant_id AND k.id = c.category_id
-      WHERE m.tenant_id = ${tenant} AND m.store_id = ANY(${storeIds}::uuid[])
-        AND k.workstream = 'A' AND k.code = 'LOSS' AND t.counts_as_loss
-        AND today - (m.created_at AT TIME ZONE 'Asia/Shanghai')::date < r.loss_days
-        AND m.created_at < ((today + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-      GROUP BY m.store_id, r.loss_count
-      HAVING count(DISTINCT c.id) >= r.loss_count ${trigger}
-    `,
+        await tx.$queryRaw<{ store_id: string }[]>(lossAlertsSql(tenant, storeIds, now, triggerId)),
     );
     return new Set(rows.map((row) => row.store_id));
   }
@@ -402,6 +499,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
           AND ai_status='PENDING_CONFIRM' AND revision=${revision}
         RETURNING store_id`;
       if (updated.length !== 1) return false;
+      if (requestContext.hasSubject() && requestContext.requireSubject().platform)
+        return (await this.lockBusinessStore(updated[0].store_id, true)).count === 1;
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM stores WHERE tenant_id=${tenant} AND id=${updated[0].store_id}::uuid
         FOR NO KEY UPDATE NOWAIT`;
@@ -435,7 +534,11 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       if (Array.isArray(work)) return client.$transaction(work, options);
       return client.$transaction(async (tx) => {
         state.client = tx;
-        return work(tx);
+        const actor = requestContext.hasSubject() ? requestContext.requireSubject() : undefined;
+        if (actor?.platform) await this.verifySnapshot(actor);
+        const result = await work(tx);
+        if (actor?.platform) await this.verifySnapshot(actor);
+        return result;
       }, options);
     });
     if (state.dirty) await this.#invalidate();

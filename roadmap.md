@@ -124,6 +124,74 @@
 
 ## 2026-12-29 17:27（北京时间） · 优化小程序「跟进待办」按钮
 
+## 2027-01-02 19:13（北京时间） · M4-05 两仓联验与第一轮切换（隔离环境通过）
+
+- [联验脚本](server/test/platform-v2/joint/run.sh)在临时副本使用 IAM 已登录手机号定向邀请、V2 授权和实签令牌。[巡店调用端](server/test/platform-v2/joint/consumer.cjs)核验双租户、角色和视角切换、本人交班、同名店、候选资格、后台身份、更名、调区、停用店按历史姓名查找及 OPEN 交接、撤权拒绝。[切换记录](docs/iam-store-rbac/m4-cutover.md)列出对照差异、复现命令、故障补偿、延迟和回退证据。
+- 联验首次发现万店记事列表返回 500。[记事读取](server/src/modules/memos/memo-reader.ts)将重复门店约束合并到父记录，[副本查询](server/src/infra/prisma/prisma.service.ts)只取所需 ID，保留 SELF 及子卡可见条件。[回归用例](server/test/platform-v2/me.it.ts)先复现再修正。10 店与 10,000 店每组 10 次列表均仅调用 10 次范围接口，0 次分批过滤，本人响应均 552 字节，实测递归范围行数与授权一致。
+- 确认无本地授权回退后，[退役脚本](server/prisma/platform-v2/retire.sql)只在新建 V2 空库移除 8 张旧表及相关函数，随后重新联验。[旧入口](server/src/config/env.schema.ts)拒绝 V2 库名和缓存前缀，[后台进程](server/src/worker.ts)分离环境。[Web 路由](admin-web/src/router.ts)和[旧维护请求](admin-web/src/api/legacy-organization.ts)隔离，V2 构建不含旧维护入口，原环境保留独立回退能力。
+- IAM 25 套 404 项、巡店契约 75 项和 4 个指纹、V2 实库 31 项、V2 单测 22 项通过。旧环境 S 全量在改动期间遇到 legacyEnv 导出编译错误，代码稳定后重跑 70 套 778 项全部通过（含上述 22 项）。随后补充目录 mTLS 超时测试并单跑该套 6 项通过。关闭 V2 后重新独立启动旧环境，入口、记事、交接 45 项通过。Web 80 项、小程序 272 项、类型检查、lint、构建、旧 Web 回退构建和 git diff --check 通过。
+- Chrome 模拟接口核对未结工作汇总、工作交接和旧维护 URL 404。小程序完成页面脚本及微信编译。IAM 联验从已登录的测试账号开始，未串联浏览器重定向和外部短信。微信真机主动重登、离线恢复及双端真实体验留待集中验收。外部语音识别、模型、存储与通知投递使用替身。未操作共享网关或生产库，未改 IAM 公共契约和 plan.md，无新增契约偏差。M3 的扫码申请另验。
+
+## 2027-01-02 18:58（北京时间） · M4-04 巡店业务授权与未结职责交接（巡店侧已验证）
+
+- [业务路由](server/src/business.module.ts)接入 V2 会话。[操作授权](server/src/modules/permissions/business-v2.ts)按当前角色与视角取同版本目录范围，查询先过滤再计数、分页，提交按完整目标核验。[资格复验](server/src/modules/permissions/qualifications-v2.ts)区分具体职责和代管他人数据，只分批任职，不拆分来源店。保留用户已接受的超限边界。
+- [人员查询](server/src/modules/transfers/transfer-people.service.ts)、[交接页](admin-web/src/pages/member/Handover.vue)与[首页](admin-web/src/pages/home/dashboard.ts)采用已冻结的巡店增量接口。按店和原任职统计未结执行、复核、待确认巡查，保留旧姓名搜索、停用店 OPEN 交接。V2 不读本地角色、不判断无绑定。原业务预览、提交及历史快照不变。
+- [业务库脚本](server/prisma/platform-v2/business.sql)分离目录权限与原有逐店业务锁，保留业务外键和默认字典。[后台核验](server/src/modules/permissions/jobs-v2.ts)按原授权复验 AI，发送前复核收件人。[接入说明](server/README.md)记录独立环境、证书和作业用途。
+- [隔离实库](server/test/platform-v2/run-db.sh) 30 项通过，覆盖交接撤权回滚与审计、单条转派后的执行及复核关系、SELF 交班与回执、通知已读、默认人、补传、语音、图片、跨店 SOP 导出和后台资格。契约 75 项、V2 单测 21 项、旧版 S 全量 777 项、Web 80 项通过。类型、lint、构建及 git diff --check 通过。Chrome 以模拟 API 核对首页 2/1/1、工作交接、旧筛选及旧路由；小程序沿用 M4-03 的 272 项结果。
+- 未改 IAM 公共契约或原计划。联调中的 IAM、存储与投递使用测试替身，未真实发送。两仓邀请、独立证书、真实 IAM 对账和切换演练由 M4-05 验证，尚未下线对照实现。
+
+## 2027-01-02 18:32（北京时间） · M4-04 巡店未结工作增量契约冻结
+
+- [确认记录](docs/open-questions.md#L3)已更新。[独立 OpenAPI 1.0.0](docs/contracts/store-v2/work-members.yaml)冻结 V2 工作交接人员响应、按历史姓名检索、OPEN 范围及首页三类未结职责汇总。旧路径保留给对照环境，预览和提交的原业务契约继续使用。
+- 样例、独立 SHA-256 指纹和 [契约测试](docs/contracts/test_work_members.py)已补齐。两项指纹和 75 项契约测试通过，git diff --check 通过。未修改 IAM 公共契约，业务实现与验收继续在 M4-04 进行。
+
+## 2027-01-02 15:21（北京时间） · M4-04 部分实现，工作交接角色展示待确认
+
+- [超限裁决](docs/open-questions.md#L10)已落实。[内网调用](server/src/infra/base-platform/runtime-v2.ts)仅在完整来源店数组长度超限时保留原请求，一次送交 IAM。保留上游拒绝码及请求标识，异常成功也不放行。[模拟测试](server/test/platform-v2/contract.spec.ts)覆盖 201 店查询和复验，未新增写入上限、并集计算、并发控制或拆批。
+- [V2 隔离入口](server/src/main-v2.ts)注册小程序角标接口。[控制器](server/src/modules/auth/v2-me.controller.ts)验证闭合输入，[会话](server/src/modules/auth/v2-role-sessions.ts)核对当前角色视角，[数据库读取](server/src/modules/auth/v2-session-store.ts)取双权限交集并保留 SELF，统计后复验副本和会话。[报损 SQL](server/src/infra/prisma/loss-alerts.ts)复用原有北京时间和不同卡片统计。[隔离库业务脚本](server/prisma/platform-v2/business.sql)解除业务审计和 AI 对本地角色、授权、权限表的依赖，保留原任职、账号和门店约束。仅在一次性测试库执行。
+- 契约 72 项、服务端 V2 单测 21 项、[隔离库](server/test/platform-v2/run-db.sh) 22 项、旧版记事与标签实库回归 16 项、Web 交接测试 1 项通过。服务端类型检查、lint、构建及 git diff --check 通过。IAM 使用模拟响应，本轮未做真实双仓联验。
+- [交接展示待确认](docs/open-questions.md#L3)。冻结的候选与资格响应均拒绝额外的 role_id 或 roles，首页和交接页把空数组判为无绑定。按执行规则第 6 条暂停，未改冻结契约。其余业务路由、交班和责任校验、语音、附件、导出、AI 与通知接入及全卡回归未完成，M4-05 未开始。
+
+## 2027-01-02 15:14（北京时间） · M4-04 恢复执行
+
+- [用户确认](docs/open-questions.md#L10)接受超过 200 家来源门店的极低概率边界，不阻塞、不列 Major。沿用完整来源复核，超限由 IAM 拒绝，不为此新增巡店写入上限、来源并集计算、并发控制或拆批逻辑。此项更新为决策记录，功能验证随 M4-04 进行。
+
+## 2027-01-02 14:27（北京时间） · M4-04 跨店来源与接任资格核对暂停
+
+- [待确认事项](docs/open-questions.md#L10)记录跨店 SOP 和交接资格的上限冲突。2027-01-02 14:27 使用 Node 22 构建产物与模拟关联行复现来源验证，200、201 家来源店均可形成完整来源集合。Python JSON Schema 与 TypeScript 运行时均在 201 店时拒绝候选查询及复核。分批都合格无法证明同一授权覆盖全批。
+- 按执行规则第 6 条暂停。M4-04 尚未实施业务、角标服务、语音、AI、通知和后台改造，未做本卡业务回归。M4-05 未开始，未下线旧环境，IAM 公共契约不变。
+
+## 2027-01-02 14:26（北京时间） · M4-03 双端接入 V2 角色、视角与按页动作
+
+- [共用解析](shared/platform-v2.ts)检查最小资料、角色摘要、节点用途、视角切换回执、完整动作结果和角标子集。使用显式隔离构建开关，保留旧环境对照，不以 V1 角色接口兜底。[Web](admin-web/src/layout/ContextPicker.vue)按用途分页搜索，可进入组织、门店及 IAM 允许的全部范围。切换后跨页重载，旧维护入口退出隔离路由，保留默认人、离职、工作交接和业务配置。
+- [小程序选择器](miniapp/src/pages/mine/PlatformPicker.vue)丢弃旧页与旧用途的迟到结果。[本人请求](miniapp/src/api/platform.ts)按当前页探测动作，按 ID 区分同名门店，读取独立批量角标。[会话](miniapp/src/stores/user.ts)核对授权基线，切换复验后按原授权隔离离线队列。改权后清会话并弹窗，登录页需点击微信登录。未变更业务路径留在同一个隔离网关。
+- 按原锁文件安装补齐依赖。Node 22.22，Web 79 项、小程序 272 项、契约 72 项全部通过，无跳过。修正可选角色类型引发的类型检查失败后，两端类型、lint、隔离构建和 git diff --check 通过。Chrome 运行 Web 构建，夹具核对头、选择器、切换、菜单、旧角色 URL 与全范围选项收回。小程序通过页面脚本及实际微信编译验证同名店、角标撤下、分页迟到、无自动登录与队列隔离。
+- 仍待 M4-04 接通真实业务查询，M4-05 核对真实 IAM 签发、微信真机登录、离线恢复与双端体验。当前页面与模拟响应不能替代联验。无冻结契约变更。
+
+## 2027-01-02 14:17（北京时间） · M4-03 前置 · 门店报损角标独立业务契约冻结
+
+- [确认结论](docs/open-questions.md#L17)已更新。[业务增量 1.0.0](docs/contracts/store-v2/loss-alerts.yaml)定义小程序独立批量查询、输入输出、双权限和来源复核、统计口径、版本错误及迟到结果处理。未改 IAM 公共契约、既有巡店业务契约或其版本锁。
+- Python 3.11 统一契约测试 72 项通过，含新增 [5 项](docs/contracts/test_loss_alerts.py)检查 OpenAPI、闭合字段、用途、页大小、结果子集、错误和指纹。三组指纹共 18 项通过。仅冻结本次增量，应用接入及实库统计分别随 M4-03、M4-04 验证。
+
+## 2027-01-02 13:30（北京时间） · M4-03 双端接入核对暂停
+
+- [待确认事项](docs/open-questions.md#L17)记录了报损角标的契约缺口。逐项核对既有需求、小程序首页和选店、旧本人资料、V2 发布清单与两份 OpenAPI。当前 V2 既无可承载实时预警的本人或节点字段，也未找到独立的业务读取接口。按执行规则第 6 条暂停，未修改冻结契约、双端源码或锁文件，M4-04、M4-05 未开始。
+- 环境单列。双端离线安装均报 ENOTCACHED，Web 缺 xml-name-validator，小程序缺 recorder-core。尚未执行双端测试、构建、页面及真机核验。两仓未切换。
+
+## 2027-01-02 13:29（北京时间） · M4-02 身份、本人视角与范围复核
+
+- [独立入口](server/src/main-v2.ts)使用独立 Cookie 与业务缓存，沿用 BFF 同源校验。[身份](server/src/modules/auth/iam.service.ts)核验 JWT 授权版本与七键，缺失只回源一次，保护中停止。授权变化要求重登。[内网请求](server/src/infra/base-platform/runtime-v2.ts)按冻结模型验证响应，成员服务复核候选集合和版本。
+- [本人路由](server/src/modules/auth/v2-me.controller.ts)保留邀请回执，返回最小资料，必填 purpose 并按视角绑定游标。[切换服务](server/src/modules/auth/v2-role-sessions.ts)先向 IAM 复验，后锁本地会话，原子写版本、回执与审计。[范围与动作](server/src/modules/permissions/authorization-v2.ts)走单次批量 check、同版本范围 SQL，保留本人限制，拒绝过期副本与不完整结果。
+- Node 22.22、PostgreSQL 16、Redis 7.2。契约 67 项和两组指纹、V2 单测 19 项、隔离库 21 项通过。新增迟到版本用例首次因夹具固定返回版本 1 失败，改为随请求场景更新后全量复测通过。覆盖 A→B→A、幂等重放与并发、邀请跨人、10 和 10,000 店只调用一次 scope。S 库全量 69 套件 775 项通过，类型、lint、构建通过。构建产物未登录访问本人 401，旧路径 404，临时服务均已关闭。
+- 未改冻结契约。路由验证采用实际数据库与 IAM 模拟响应，未替代两仓联调。业务对象本人关系、双端重登和真实 IAM 签发按后续卡验收。
+
+## 2027-01-02 13:17（北京时间） · M4-01 巡店 V2 消费契约与独立目录副本
+
+- [契约入口](docs/contracts/README.md#公共底座-v2--m4-01-隔离环境)复用 M0 子集和夹具。[严格类型](server/src/infra/base-platform/platform-v2.ts)覆盖 12 个内网与 5 个本人操作，校验候选双策略、用途、主体互斥、分页、版本与响应。旧锁 9 项和 V2 锁 7 项均一致。
+- [空库脚本](server/prisma/platform-v2/install.sql)在独立库将门店关联到通用节点，拆除会话的本地角色、授权依赖，增加视角、版本与最近幂等键和摘要。[同步命令](server/src/sync-directory.ts)使用独立证书和数据库角色。[目录同步](server/src/infra/prisma/directory-sync.ts)先取同一快照的全部页面，再按读取时的基线原子提交。仅结构变更重算后代有效状态，经营资料同步保留默认人和会话。
+- Node 22.22.0、Prisma 6.19.3、PostgreSQL 16、Redis 7.2、Python 3.11。契约 67 项、V2 [独立数据库](server/test/platform-v2/run-db.sh) 10 项、D 库 SQL 与权限 309 项、S 库全部 68 套件 765 项通过，无跳过。首次默认人夹具缺租户行被外键拒绝，补齐后重跑通过。类型、lint、构建、新旧目录生成检查通过。
+- 夹具 10,000 店加总部与区域共 21 页，覆盖跨页换码、祖先停用、调区、迟到提交、同步中断、日期及地址清空、租户隔离和只读权限。构建产物连接本地 mTLS 夹具连续同步 2、1、0 行。临时服务关闭，旧环境未改。尚未切换业务入口，真实 IAM 与双端联验、列表性能另按后续卡验证。
+
 ## 2027-01-01 09:13（北京时间） · M2-01 巡店 V2 发布清单
 
 - [生成器](server/prisma/generate-platform-v2.mjs)先以只读模式核对旧矩阵、运行目录和迁移，再独立生成[首版清单](server/prisma/platform-v2-catalog.json)。83 项移出 23 项，保留 60 项业务操作与资格。按原矩阵逐项核对 6 个模板和 140 条关联。总部运营模板编码为 `HQ_OPERATIONS`，不转换原产品管理员身份。旧运行路径与数据库迁移未改。

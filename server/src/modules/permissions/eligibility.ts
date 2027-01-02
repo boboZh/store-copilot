@@ -1,3 +1,5 @@
+import { jobAccess } from './jobs-v2';
+import { businessAccess } from './business-v2';
 import { ForbiddenException } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/exceptions/error-code.enum';
@@ -210,6 +212,10 @@ export async function localCandidates(
   if ('source' in duty && duty.source === 'INSPECTION' && ids.length !== 1) return [];
   const operations = 'source' in duty ? duty.operations : duty;
   if (!ids.length || !operations.length || limited?.length === 0) return [];
+  const platform = businessAccess();
+  if (platform) return platform.candidates(tx, operations, ids, verified, limited, grantId);
+  const job = jobAccess();
+  if (job) return job.qualified.candidates(tx, operations, ids, verified, limited);
   const targets = await tx.store.findMany({
     where: { id: { in: ids }, ...activeStore },
     select: { id: true, region: { select: { path: true } } },

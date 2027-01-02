@@ -74,7 +74,11 @@
 							<strong>{{ storeName(row.store_id) }}</strong>
 							<small>{{ row.store_id }}</small>
 							<el-button
-								v-if="rights.handover && activeStore(row.store_id) && handoverLink(person, row)"
+								v-if="
+									rights.handover &&
+									(profile.platform || activeStore(row.store_id)) &&
+									handoverLink(person, row)
+								"
 								link
 								type="primary"
 								@click="$router.push(handoverLink(person, row)!)"
@@ -119,19 +123,21 @@
 						<p class="blockers">{{ row.blockers.join('。') }}</p>
 					</article>
 				</template>
-				<h3>办结时撤销的授权</h3>
-				<el-table v-if="person.grants.length" :data="person.grants">
-					<el-table-column label="角色" min-width="170">
-						<template #default="{ row }">{{ roleLabel(row.role_id) }}</template>
-					</el-table-column>
-					<el-table-column label="使用范围" min-width="180">
-						<template #default="{ row }">{{ scopeLabel(row.use_scopes) }}</template>
-					</el-table-column>
-					<el-table-column label="分配范围" min-width="180">
-						<template #default="{ row }">{{ scopeLabel(row.assign_scopes) }}</template>
-					</el-table-column>
-				</el-table>
-				<p v-else>当前没有待撤销的本地授权。</p>
+				<template v-if="!profile.platform">
+					<h3>办结时撤销的授权</h3>
+					<el-table v-if="person.grants.length" :data="person.grants">
+						<el-table-column label="角色" min-width="170">
+							<template #default="{ row }">{{ roleLabel(row.role_id) }}</template>
+						</el-table-column>
+						<el-table-column label="使用范围" min-width="180">
+							<template #default="{ row }">{{ scopeLabel(row.use_scopes) }}</template>
+						</el-table-column>
+						<el-table-column label="分配范围" min-width="180">
+							<template #default="{ row }">{{ scopeLabel(row.assign_scopes) }}</template>
+						</el-table-column>
+					</el-table>
+					<p v-else>当前没有待撤销的本地授权。</p>
+				</template>
 			</template>
 			<p v-else-if="!loading">尚未确认余量，请重新核对后再办理。</p>
 		</template>
@@ -176,7 +182,7 @@ const action = computed(() => decision(person.value, selected.value, rights))
 const confirmation = computed(() => {
 	const label = person.value?.name + ' · ' + selected.value
 	return action.value === 'complete'
-		? '确认撤销本地授权并停用 ' + label + ' 的本产品访问？'
+		? (profile.platform ? '确认办结交接并停用 ' : '确认撤销本地授权并停用 ') + label + ' 的本产品访问？'
 		: '确认开始办理 ' + label + ' 的离职并停止新派入？'
 })
 function statusLabel(person: HistoryRow) {
@@ -193,7 +199,7 @@ function activeStore(id: string) {
 }
 function storeName(id: string) {
 	const store = props.stores.find(s => s.id === id) ?? activeStore(id)
-	return store ? store.name + ' · ' + store.store_code : '门店'
+	return store ? store.name + ' · ' + store.store_code : '门店 · ' + id
 }
 function closeDefaults() {
 	defaults.value = undefined

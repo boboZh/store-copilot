@@ -34,7 +34,11 @@ export class TagAdmin {
         if (additional) await this.authorization.scope(tx, actor, additional);
         const { id, value } = await work();
         const permissionCode = op === 'rule.update' ? 'rule.read' : 'tag.read';
-        if (await tx.rolePermission.count({ where: { roleId: actor.roleId, permissionCode } }))
+        if (
+          actor.platform
+            ? (await actor.platform.current())(permissionCode)
+            : await tx.rolePermission.count({ where: { roleId: actor.roleId, permissionCode } })
+        )
           result = value;
         return { id, count: 1 };
       },

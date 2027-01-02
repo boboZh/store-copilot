@@ -1,3 +1,5 @@
+import { businessAccess } from '../permissions/business-v2';
+import { taskDuties, localCandidates } from '../permissions/eligibility';
 import { ConfigService } from '@nestjs/config';
 import { capabilities, open } from './action-access';
 import { denied } from '../permissions/authorization-errors';
@@ -31,6 +33,23 @@ export class ActionsService {
     );
     const keys = 'image_urls' in input ? input.image_urls : [];
     await this.files.verify('ACTION', keys, before.storeId, op, id);
+    if (
+      businessAccess() &&
+      before.actionType === 'COMPLIANCE_FIX' &&
+      (input.type === 'SUBMIT_VERIFY' || input.type === 'REJECT')
+    ) {
+      const pending = input.type === 'SUBMIT_VERIFY';
+      const duty = taskDuties.COMPLIANCE_FIX[pending ? 'review' : 'execute'];
+      const targets = [pending ? before.reviewerMembershipId : before.assigneeMembershipId];
+      await localCandidates(this.db, duty, [before.storeId], undefined, targets);
+      await localCandidates(
+        this.db,
+        ['notification.read', ...duty],
+        [before.storeId],
+        undefined,
+        targets,
+      );
+    }
     await this.work.write(
       op,
       before.storeId,

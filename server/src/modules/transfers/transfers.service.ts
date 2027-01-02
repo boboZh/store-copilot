@@ -83,7 +83,10 @@ export class TransfersService {
         return { ids, profiles };
       },
     );
-    return { ids: before.ids, check: await this.people.check(before.profiles) };
+    const check = await this.people.check(before.profiles);
+    if (target && requestContext.requireSubject().platform)
+      await this.eligible(this.db, scope, work, { ids: before.ids, check }, target);
+    return { ids: before.ids, check };
   }
   private async eligible(
     tx: Models,

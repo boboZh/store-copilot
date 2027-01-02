@@ -59,7 +59,16 @@ export class MemoActions {
     const author =
       card.memo.creatorMembershipId === requestContext.requireSubject().membershipId &&
       has('memo.own.read');
-    if (!type || !(author || has('memo.managed.read'))) denied('BUSINESS_CONDITION_DENIED');
+    if (
+      !type ||
+      !(
+        author ||
+        (has('memo.managed.read') &&
+          (!requestContext.requireSubject().platform?.self ||
+            card.memo.creatorMembershipId === requestContext.requireSubject().membershipId))
+      )
+    )
+      denied('BUSINESS_CONDITION_DENIED');
     return { card, type, author, store: card.memo.storeId } as const;
   }
   async options(id: string) {

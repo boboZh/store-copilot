@@ -9,7 +9,11 @@
       <view class="context">
         <text class="badge"
           >{{ userStore.roleName }} ·
-          {{ STORE_LIFECYCLE_LABEL[userStore.currentStore.lifecycleStage] }}</text
+          {{
+            userStore.currentStore.lifecycleStage
+              ? STORE_LIFECYCLE_LABEL[userStore.currentStore.lifecycleStage]
+              : '门店'
+          }}</text
         >
         <NoticeBell
           v-if="userStore.can('notification.read')"
@@ -27,6 +31,19 @@
           >
         </view>
         <image src="/static/brand/xiaoqing.png" mode="aspectFit" class="guide" aria-hidden="true" />
+      </view>
+    </view>
+    <view
+      v-else-if="visible && !userStore.paused && userStore.profile?.platform?.access === 'READY'"
+      class="welcome"
+    >
+      <view class="content">
+        <text class="badge">{{ userStore.roleName || '当前角色' }}</text>
+        <text class="title">{{ userStore.profile.platform.view_name || '全部获准范围' }}</text>
+        <navigator class="switch" url="/pages/mine/index" open-type="switchTab"
+          >切换角色与视角 ›</navigator
+        >
+        <NoticeBell v-if="userStore.can('notification.read')" />
       </view>
     </view>
     <navigator
@@ -51,9 +68,18 @@
     >
       离线录入文字和图片
     </button>
-    <template v-if="hasStore">
+    <template
+      v-if="
+        visible &&
+        !userStore.paused &&
+        (userStore.currentStore || userStore.profile?.platform?.access === 'READY')
+      "
+    >
       <view
-        v-if="userStore.can('memo.create') || userStore.can('inspection.create')"
+        v-if="
+          userStore.currentStore &&
+          (userStore.can('memo.create') || userStore.can('inspection.create'))
+        "
         class="record"
         role="button"
         hover-class="pressed"
@@ -132,6 +158,7 @@ const hasStore = computed(() =>
   ),
 );
 const switchLabel = computed(() => {
+  if (userStore.profile?.platform) return '切换角色与视角';
   const stores = userStore.stores.length > 1;
   const roles = (userStore.profile?.roles.length ?? 0) > 1;
   if (stores && roles) return '切换门店与角色';
@@ -144,6 +171,7 @@ const emptyMessage = computed(() => {
   if (userStore.paused || failed.value) return '权限待核对，请前往我的重试';
   if (userStore.profile?.access === 'NONE') return '暂无产品访问资格，请联系管理员';
   if (userStore.profile?.access === 'BASIC') return '暂无角色，请联系管理员分配';
+  if (userStore.profile?.access === 'SELECT_VIEW') return '请选择工作视角';
   return userStore.currentRole ? '当前角色暂无可用门店' : '请选择一个角色进入工作台';
 });
 function record() {

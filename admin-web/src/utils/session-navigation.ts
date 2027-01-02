@@ -3,7 +3,7 @@ import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-rou
 
 interface SessionUser {
 	userId: string
-	restore(signal: AbortSignal): Promise<boolean>
+	restore(signal: AbortSignal, path: string): Promise<boolean>
 	$reset(): void
 }
 
@@ -28,7 +28,7 @@ export function createSessionGuard(user: SessionUser, identity: Identity, router
 		const login = identity.loginTarget()
 		if (login) return '/' + login
 		try {
-			const restored = await user.restore(signal)
+			const restored = await user.restore(signal, path)
 			if (signal.aborted || !identity.check()) return false
 			if (!restored) {
 				identity.reload()

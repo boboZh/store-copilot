@@ -7,7 +7,9 @@ import {
   upstreamDetails,
   unavailable,
 } from '../../infra/base-platform/base-platform.client';
-import { BadRequestException, Injectable, ForbiddenException } from '@nestjs/common';
+import { RuntimeV2, fail } from '../../infra/base-platform/runtime-v2';
+import { V2Request } from '../../infra/base-platform/platform-v2';
+import { BadRequestException, Injectable, ForbiddenException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context';
@@ -64,7 +66,12 @@ const unknownMember = z
   .object({ membership_id: uuid, membership_status: z.literal('UNKNOWN') })
   .strict();
 const resultSchema = z
-  .object({ items: z.array(z.union([verified, unknownMember])).min(1).max(200) })
+  .object({
+    items: z
+      .array(z.union([verified, unknownMember]))
+      .min(1)
+      .max(200),
+  })
   .strict();
 
 // Keep the public 503 unchanged. Only a complete, well-formed C04 response can
@@ -118,7 +125,10 @@ const cursorPage = z.number().int().min(2).max(Number.MAX_SAFE_INTEGER);
 @Injectable()
 export class MemberDirectory {
   private readonly fixtures?: z.output<typeof fixture>[];
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly runtime?: RuntimeV2,
+  ) {
     if (config.get('BASE_PLATFORM_MODE') === 'mock' && config.get('NODE_ENV') !== 'production') {
       try {
         this.fixtures = z
@@ -204,6 +214,47 @@ export class MemberDirectory {
           ? encodeCursor(resource, page + 1)
           : null,
     };
+  }
+
+  // 策略与目标由服务端职责决定。交互主体必须与当前已验证的任职相同。
+  private async candidatesV2<K extends 'listCandidates' | 'checkEligibility'>(
+    route: K,
+    body: V2Request<K>,
+    orgVersion: number,
+  ) {
+    if (!this.runtime) throw unavailable();
+    const tenant = requestContext.requireTenant();
+    if ('operator' in body) {
+      const member = requestContext.requireMember();
+      const { subject, org_authz_version } = body.operator;
+      if (
+        subject.account_id !== member.accountId ||
+        subject.membership_id !== member.membershipId ||
+        org_authz_version !== orgVersion
+      )
+        fail('ACCESS_DENIED');
+    }
+    const result = await this.runtime.call(tenant, route, body);
+    if (result.org_authz_version !== orgVersion) fail('VERSION_CONFLICT');
+    const requested = body.membership_ids;
+    if (requested && result.items.some((item) => !requested.includes(item.membership_id)))
+      throw unavailable();
+    return result;
+  }
+
+  async candidates(body: V2Request<'listCandidates'>, orgVersion: number) {
+    return this.candidatesV2('listCandidates', body, orgVersion);
+  }
+
+  async eligibility(body: V2Request<'checkEligibility'>, orgVersion: number) {
+    const result = await this.candidatesV2('checkEligibility', body, orgVersion);
+    const flags = new Map(result.items.map((item) => [item.membership_id, item.eligible]));
+    if (
+      flags.size !== body.membership_ids.length ||
+      body.membership_ids.some((id) => !flags.has(id))
+    )
+      throw unavailable();
+    return flags;
   }
 
   async verify(tenant: string, membershipIds: string[]): Promise<Membership[]> {

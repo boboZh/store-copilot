@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import { writeWithConsent } from '../notifications/scenes';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception';
@@ -82,9 +83,11 @@ export class ReportWork {
     const plan = await this.auth.scope(tx, requestContext.requireSubject(), op);
     const unique = [...new Set(ids)];
     if (!unique.length) outsideScope();
-    const rows = await tx.store.findMany({
-      where: { AND: [storeWhere(plan), { id: { in: unique } }] },
-    });
+    const rows = plan.replica
+      ? await this.db.replicaStores(unique, plan)
+      : await tx.store.findMany({
+          where: { AND: [storeWhere(plan), { id: { in: unique } }] },
+        });
     if (rows.length !== unique.length) return rejectStoreAccess(tx, unique);
     return rows;
   }
@@ -100,6 +103,11 @@ export class ReportWork {
     additionalStores: string[] = [],
   ) {
     const a = requestContext.requireSubject();
+    const ids = [...new Set([storeId, ...additionalStores])].sort();
+    if (a.platform) {
+      await a.platform.enter(op);
+      await a.platform.write(op, ids, op === 'memo.handover.ack' ? ['memo.handover.read'] : []);
+    }
     try {
       return await writeWithConsent(
         this.db,
@@ -108,7 +116,6 @@ export class ReportWork {
           if ((await this.db.lockRoleSession(a.clientId, a.sessionRef)) !== a.membershipId)
             changed('SESSION_CHANGED');
           await this.db.lockProfiles([a.membershipId, ...related]);
-          const ids = [...new Set([storeId, ...additionalStores])].sort();
           const stores = await this.stores(tx, op, ids);
           const store = stores.find((s) => s.id === storeId);
           if (!store) outsideScope();
@@ -116,10 +123,12 @@ export class ReportWork {
             where: { membershipId: a.membershipId },
           });
           for (const id of ids) {
-            const lock = await tx.store.updateMany({
-              where: { id, status: 'ACTIVE' },
-              data: { status: 'ACTIVE' },
-            });
+            const lock = businessAccess()
+              ? await businessAccess()!.db.lockBusinessStore(id)
+              : await tx.store.updateMany({
+                  where: { id, status: 'ACTIVE' },
+                  data: { status: 'ACTIVE' },
+                });
             if (!lock.count) outsideScope();
           }
           return work(tx, store, actor.nameSnapshot);

@@ -1,3 +1,4 @@
+import { ownTask } from './scope';
 import { rejectStoreAccess } from '../permissions/store-access.service';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -49,6 +50,7 @@ async function reviewBoundaries(
     const rows = await db.actionItem.findMany({
       where: {
         id: after ? { gt: after } : undefined,
+        ...ownTask(),
         actionType: 'SOP_SUGGESTION',
         storeId: { in: [...stores] },
         OR: [
@@ -132,7 +134,13 @@ export async function aggregate(
   const cards = await db.memoCard.findMany({
     where: {
       ...common,
-      memo: { storeId },
+      memo: {
+        storeId,
+        ...(requestContext.hasSubject() &&
+          requestContext.requireSubject().platform?.self && {
+            creatorMembershipId: requestContext.requireSubject().membershipId,
+          }),
+      },
       category: { workstream: 'A', code: 'COMPLAINT' },
       OR: [{ actionItemId: null }, { actionItem: { promotedSopId: null } }],
     },
@@ -143,6 +151,7 @@ export async function aggregate(
     where: {
       ...common,
       storeId,
+      ...ownTask(),
       actionType: 'COMPLIANCE_FIX',
       sourceMemoCards: { none: { category: { workstream: 'A', code: 'COMPLAINT' } } },
     },

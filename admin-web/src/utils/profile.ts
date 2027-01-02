@@ -1,4 +1,6 @@
+import type { Summary } from '../../../shared/platform-v2'
 export interface Profile {
+	platform?: Summary
 	account_id: string
 	tenant_id: string
 	membership_id: string
@@ -6,7 +8,7 @@ export interface Profile {
 	display_name: string
 	session_ref: string
 	context_version: string
-	access: 'NONE' | 'BASIC' | 'AUTHORIZED'
+	access: Summary['access'] | 'AUTHORIZED'
 	roles: { id: string; name: string; kind: 'ADMIN' | 'PRESET' | 'CUSTOM' }[]
 	current_role_id: string | null
 	grant_id: string | null

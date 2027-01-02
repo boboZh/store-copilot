@@ -18,8 +18,9 @@
 			</span>
 		</div>
 		<div class="right">
+			<ContextPicker v-if="user.profile?.platform" />
 			<el-select
-				v-if="user.profile?.roles.length"
+				v-else-if="user.profile?.roles.length"
 				aria-label="当前角色"
 				placeholder="选择角色"
 				class="roles"
@@ -52,6 +53,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import ContextPicker from './ContextPicker.vue'
+import { bff, isolated } from '@/utils/platform'
 import request from '@/utils/request'
 import { type Tenant, parseTenants } from '@/utils/iam'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -68,8 +71,8 @@ async function openTenants(open = true) {
 	if (busy.value) return
 	busy.value = true
 	try {
-		const response = await request.get('/v1/bff/tenants')
-		tenants.value = parseTenants(response.data.data, user.userId, user.tenantId)
+		const response = await request.get(bff + '/tenants')
+		tenants.value = parseTenants(isolated ? response.data : response.data.data, user.userId, user.tenantId)
 		visible.value = open
 	} catch (error) {
 		if (error instanceof Error && error.message.includes('账号或企业')) ElMessage.warning(error.message)

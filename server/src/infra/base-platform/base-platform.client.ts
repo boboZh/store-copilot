@@ -89,10 +89,13 @@ export async function internalRequest(
   body?: unknown,
   timeoutMs?: number,
 ): Promise<InternalResponse> {
-  const base = config.get<string>('IAM_MEMBERS_URL');
-  const cert = config.get<string>('IAM_MEMBERS_CERT');
-  const key = config.get<string>('IAM_MEMBERS_KEY');
-  const ca = config.get<string>('IAM_MEMBERS_CA');
+  const directory = /^\/internal\/iam\/v2\/tenants\/[0-9a-f-]{36}\/directory$/.test(path);
+  const prefix = directory ? 'IAM_DIRECTORY' : 'IAM_MEMBERS';
+  const base = config.get<string>(prefix + '_URL');
+  const cert = config.get<string>(prefix + '_CERT');
+  const key = config.get<string>(prefix + '_KEY');
+  const ca = config.get<string>(prefix + '_CA');
+  if (directory && (!base || !/^https:\/\/[^/?#@\s]+\/?$/.test(base))) throw unavailable();
   if (path.includes('/wechat/')) {
     if (
       config.get('IAM_SERVICE_ID') !== 'store-worker' ||
@@ -132,7 +135,7 @@ export async function internalRequest(
           res.on('data', (chunk) => {
             chunks.push(chunk);
             size += chunk.length;
-            if (size > 1024 * 1024) res.destroy(unavailable());
+            if (size > (directory ? 16 : 1) * 1024 * 1024) res.destroy(unavailable());
           });
           res.on('end', () => {
             try {

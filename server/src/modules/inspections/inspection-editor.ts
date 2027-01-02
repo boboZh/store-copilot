@@ -1,3 +1,4 @@
+import { requestContext } from '../../common/context/request-context';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InspectionSession } from '@prisma/client';
 import { z } from 'zod';
@@ -102,6 +103,21 @@ export class InspectionEditor {
     );
     const { session, next, current } = before;
     const check = await this.people.check(before.rows);
+    if (requestContext.requireSubject().platform && next) {
+      await validatePeople(this.db, session.storeId, check, next.target_membership_ids);
+      const type = next.generate_action ? next.suggested_action_type : null;
+      if (type && next.assignee_membership_id) {
+        const duty =
+          type === 'SOP_SUGGESTION' ? taskDuties.SOP_SUGGESTION.INSPECTION : taskDuties[type];
+        await validatePeople(
+          this.db,
+          session.storeId,
+          check,
+          [next.assignee_membership_id],
+          duty.execute,
+        );
+      }
+    }
     const cardId = await this.work.write(
       op,
       session.storeId,

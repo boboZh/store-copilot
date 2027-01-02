@@ -1,3 +1,4 @@
+import { businessAccess } from '../permissions/business-v2';
 import { DispatchPublisher } from '../notifications/notification-queue';
 import { writeWithConsent } from '../notifications/scenes';
 import {
@@ -153,7 +154,9 @@ export class Confirmations {
     const stores = [...new Set(source)].sort();
     if (!stores.length) outsideScope();
     if (
-      (await tx.store.count({ where: { AND: [storeWhere(plan), { id: { in: stores } }] } })) !==
+      (plan.replica
+        ? (await this.db.replicaStores(stores, plan)).length
+        : await tx.store.count({ where: { AND: [storeWhere(plan), { id: { in: stores } }] } })) !==
       stores.length
     )
       return rejectStoreAccess(tx, stores);
@@ -288,6 +291,8 @@ export class Confirmations {
         }
       }
       const initial = await this.verify(input, adapter, archive);
+      if (actor.platform) await this.read((tx) => this.evaluate(tx, input, adapter, initial));
+      await actor.platform?.write(input.operation, initial.stores);
       const result = await writeWithConsent(
         this.db,
         async (tx) => {
@@ -303,10 +308,12 @@ export class Confirmations {
             await adapter.claim(tx, initial.version);
           } else {
             for (const storeId of initial.stores) {
-              const lock = await tx.store.updateMany({
-                where: { id: storeId, status: 'ACTIVE' },
-                data: { status: 'ACTIVE' },
-              });
+              const lock = businessAccess()
+                ? await businessAccess()!.db.lockBusinessStore(storeId)
+                : await tx.store.updateMany({
+                    where: { id: storeId, status: 'ACTIVE' },
+                    data: { status: 'ACTIVE' },
+                  });
               if (lock.count !== 1) staleConfirmation();
             }
           }

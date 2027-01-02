@@ -30,13 +30,10 @@ export class IamCache implements OnModuleDestroy {
     });
   }
 
-  async read({
-    accountId,
-    tenantId,
-    membershipId,
-    productCode,
-    sid,
-  }: AuthStateQuery): Promise<unknown[]> {
+  async read(
+    { accountId, tenantId, membershipId, productCode, sid }: AuthStateQuery,
+    productId?: string,
+  ): Promise<unknown[]> {
     if (!this.client) return [];
     const values = await this.client.mget(
       'iam:account:ver:' + accountId,
@@ -44,9 +41,16 @@ export class IamCache implements OnModuleDestroy {
       'iam:membership:' + accountId + ':' + tenantId + ':' + membershipId,
       'iam:entitlement:' + tenantId + ':' + productCode,
       'iam:session:state:' + sid,
+      ...(productId
+        ? [
+            'iam:org:authz:' + tenantId,
+            'iam:authz:' + tenantId + ':' + membershipId + ':' + productId,
+          ]
+        : []),
     );
     return values.map((raw) => {
       try {
+        if (raw === 'BLOCKED') return { status: 'BLOCKED' };
         return raw ? parseWire(raw) : null;
       } catch {
         return null;

@@ -167,7 +167,7 @@ export const report = {
   receivers: (store: string) => get<TaskPerson[]>('/stores/' + store + '/handover-options'),
   memos: (store_id: string, category_id?: string, cursor?: string) =>
     get<Page<Memo>>('/memos', {
-      store_id,
+      store_id: store_id || undefined,
       ...(category_id ? { category_id } : {}),
       ...(cursor ? { cursor } : {}),
     }),

@@ -206,14 +206,15 @@ import userModule from '@/store/user.module'
 import { identity } from '@/utils/identity'
 import { regionTree, canCreateRegion, canMove } from './scope-changes'
 import { regionLabels } from '../role/access'
-import { organization, reason, useList, stages, type Region, type Store, type Status } from '@/api/organization'
+import { legacyOrganization } from '@/api/legacy-organization'
+import { reason, useList, stages, type Region, type Store, type Status } from '@/api/organization'
 import DefaultsDialog from './DefaultsDialog.vue'
 import ScopeDialog from './ScopeDialog.vue'
 import RecordsTable from './RecordsTable.vue'
 import './management.scss'
 
 const profile = userModule().profile!
-const api = organization(profile)
+const api = legacyOrganization(profile)
 const has = (op: string) => profile.permissions.includes(op)
 const defaultsStore = ref<Store>()
 const inspected = ref<Store>()

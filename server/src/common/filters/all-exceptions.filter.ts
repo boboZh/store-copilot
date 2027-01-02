@@ -1,4 +1,11 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Logger,
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { FastifyReply, FastifyRequest } from 'fastify';
@@ -14,7 +21,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   constructor(
     private readonly configService: ConfigService,
     @InjectPinoLogger(AllExceptionsFilter.name)
-    private readonly logger: PinoLogger,
+    private readonly logger: PinoLogger | Logger,
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {

@@ -1,0 +1,6 @@
+{
+  "items": [
+    {"membershipId":"11111111-1111-4111-8111-111111111111","name":"原任职","storeId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","storeName":"一店","assigneeCount":2,"reviewerCount":1,"pendingInspectionCount":0},
+    {"membershipId":"22222222-2222-4222-8222-222222222222","name":"原任职","storeId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","storeName":"一店","assigneeCount":0,"reviewerCount":0,"pendingInspectionCount":1}
+  ]
+}

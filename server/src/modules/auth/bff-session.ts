@@ -1,3 +1,4 @@
+import { RuntimeFailure } from '../../infra/base-platform/runtime-v2';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -107,6 +108,7 @@ export class BffSession {
           next.tenant_version !== pair.tenant_version ||
           next.account_token_version !== pair.account_token_version ||
           next.entitlement_version !== pair.entitlement_version ||
+          next.authz_version !== pair.authz_version ||
           next.sub !== pair.sub ||
           next.sid !== pair.sid ||
           next.client_id !== pair.client_id ||
@@ -143,7 +145,10 @@ export class BffSession {
         return await load(retry.pair);
       }
     } catch (error) {
-      if (error instanceof UnauthorizedException)
+      if (
+        error instanceof UnauthorizedException ||
+        (error instanceof RuntimeFailure && error.getStatus() === 401)
+      )
         await this.redis.del(sessionKey(id), JSON.stringify(attempted));
       throw error;
     }

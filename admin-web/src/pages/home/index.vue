@@ -31,12 +31,26 @@
 							<img src="@/assets/images/xiaoqing.png" alt="" />
 							<div>
 								<h2>
-									无绑定待交接
-									<span v-if="!loading && !failed">{{ alerts.length }}</span>
+									{{ user.profile?.platform ? '未结工作汇总' : '无绑定待交接' }}
+									<span v-if="!user.profile?.platform && !loading && !failed">
+										{{ alerts.length }}
+									</span>
 								</h2>
-								<p>以下人员在对应门店没有有效角色，但仍有未结事项。请核对离职、调店或换区情况。</p>
+								<template v-if="user.profile?.platform">
+									<p v-if="!loading && !failed">
+										执行任务 {{ total.assignee }} · 复核任务 {{ total.reviewer }} · 待确认巡查
+										{{ total.inspection }}
+									</p>
+								</template>
+								<p v-else>
+									以下人员在对应门店没有有效角色，但仍有未结事项。请核对离职、调店或换区情况。
+								</p>
 							</div>
-							<router-link to="/member/handover?filter=unbound">查看全部</router-link>
+							<router-link
+								:to="user.profile?.platform ? '/member/handover' : '/member/handover?filter=unbound'"
+							>
+								查看全部
+							</router-link>
 						</div>
 						<el-alert v-if="failed" title="交接提醒加载失败，请刷新重试" type="error" :closable="false" />
 						<el-table v-else-if="!loading" :data="alerts.slice(0, 6)" empty-text="暂无需要核对的交接">
@@ -86,14 +100,14 @@ import GcPage from '@/components/custom-page/index.vue'
 import GcAuth from '@/components/custom-auth/index.vue'
 import userModule from '@/store/user.module'
 import { managementEntries, available } from '@/utils/entries'
-import { loadDashboard, type WorkRow } from './dashboard'
-import request from '@/utils/request'
-import { contextHeaders } from '@/utils/tenant'
+import { workTotals, loadDashboard, type WorkRow } from './dashboard'
+import { organization } from '@/api/organization'
 const user = userModule()
 const emptyMessage = computed(() => {
 	const p = user.profile
 	if (p?.access === 'NONE') return '暂无产品访问资格，请联系企业管理员'
 	if (p?.access === 'BASIC') return '已进入工作台，请联系管理员分配角色'
+	if (p?.access === 'SELECT_VIEW') return '请从右上角选择工作视角'
 	if (!p?.current_role_id) return '请从右上角选择一个角色进入工作台'
 	return '当前角色暂无可查看的管理内容'
 })
@@ -102,6 +116,7 @@ const stores = ref<number>(),
 	members = ref<number>(),
 	tags = ref<number>(),
 	alerts = ref<WorkRow[]>([])
+const total = computed(() => workTotals(alerts.value))
 const loading = ref(false),
 	failed = ref(false)
 const cards = computed(() =>
@@ -121,16 +136,12 @@ const links = computed(() =>
 )
 async function reload() {
 	const p = user.profile
-	if (loading.value || !p?.current_role_id) return
+	if (loading.value || !p?.current_role_id || p.access === 'SELECT_VIEW') return
 	loading.value = true
 	failed.value = false
 	stores.value = members.value = tags.value = undefined
 	alerts.value = []
-	const headers = contextHeaders(p)
-	const data = await loadDashboard(
-		p.permissions,
-		async (path, params) => (await request.get('/v1/' + path, { params, headers })).data.data,
-	)
+	const data = await loadDashboard(p.permissions, organization(p).get, !!p.platform)
 	if (user.profile?.session_ref === p.session_ref && user.profile.context_version === p.context_version) {
 		stores.value = data.stores
 		members.value = data.members

@@ -45,12 +45,6 @@ export class TransfersController {
   }
 
   @RequireOperation('handover.preview')
-  @Get('work/members')
-  members(@Query() query: unknown) {
-    return this.people.members(parse(memberQuery, query));
-  }
-
-  @RequireOperation('handover.preview')
   @Get('work/handover')
   async handover(@Query() query: unknown) {
     const { ids, version, options } = await this.service.preview(parse(handoverQuery, query), true);
@@ -63,5 +57,16 @@ export class TransfersController {
   submitHandover(@Query() query: unknown, @Body() body: unknown) {
     parse(empty, query);
     return this.service.commit(parse(handoverBody, body));
+  }
+}
+
+@Controller()
+@ApiBearerAuth()
+export class LegacyWorkController {
+  constructor(private readonly people: TransferPeople) {}
+  @RequireOperation('handover.preview')
+  @Get('work/members')
+  members(@Query() query: unknown) {
+    return this.people.members(parse(memberQuery, query));
   }
 }

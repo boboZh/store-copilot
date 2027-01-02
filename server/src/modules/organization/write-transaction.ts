@@ -179,6 +179,7 @@ export class ProtectedTransactions {
   async checkEntry(op: Operation, method: string, id?: string, membershipId?: string) {
     const actor = requestContext.requireSubject();
     try {
+      if (actor.platform) return await actor.platform.enter(op);
       await this.db.$transaction((tx) => this.auth.scope(tx, actor, op), {
         isolationLevel: 'RepeatableRead',
       });
@@ -273,6 +274,10 @@ export class ProtectedTransactions {
       if (compareRevision.has(op) && (!ifMatch || !/^"[0-9]+"$/.test(ifMatch)))
         throw new BadRequestException('需要带引号的 If-Match 版本');
       await command.prepare?.();
+      if (actor.platform) {
+        const checked = await this.read(command, async (_tx, resource) => resource);
+        await actor.platform.write(op, checked.storeIds);
+      }
       const hash = keyed.has(op) ? fingerprint(command, actor) : null;
       return await this.db.$transaction(
         async (tx) => {
@@ -347,6 +352,11 @@ export class ProtectedTransactions {
               idempotencyKey: hash ? key : null,
               metadata: {
                 result: 'SUCCESS',
+                ...(actor.platform && {
+                  org_authz_version: actor.platform.id.org_authz_version,
+                  authz_version: actor.platform.id.authz_version,
+                  store_ids: [...checked.storeIds],
+                }),
                 ...(result.verifiedTarget && {
                   iam_versions: {
                     operator: versions(actor),

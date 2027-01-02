@@ -1,3 +1,4 @@
+import { BusinessAccess, businessAccess } from './business-v2';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { requestContext } from '../../common/context/request-context';
 import { Models } from '../../infra/prisma/prisma.service';
@@ -8,6 +9,7 @@ import { changed, denied, outsideScope } from './authorization-errors';
 
 // The IAM adapter supplies these verified values. Only the session row selects a role.
 export type Subject = {
+  platform?: BusinessAccess;
   tenantId: string;
   accountId: string;
   membershipId: string;
@@ -59,6 +61,12 @@ export async function rejectStoreAccess(
   ids: readonly string[],
 ): Promise<never> {
   const unique = [...new Set(ids)];
+  const access = businessAccess();
+  if (access) {
+    if ((await access.db.replicaStores(unique)).length !== unique.length)
+      throw new NotFoundException();
+    outsideScope();
+  }
   if ((await tx.store.count({ where: { id: { in: unique } } })) !== unique.length)
     throw new NotFoundException();
   outsideScope();
@@ -129,6 +137,7 @@ export class AuthorizationService {
   // An active business role is required, but no particular operation or store.
   async miniSubject(tx: Models, actor: Subject) {
     if (actor.clientType !== 'WECHAT_MINI') denied();
+    if (actor.platform) return actor.platform.db.verifySnapshot(actor);
     const { role, grant } = await this.checkedSession(tx, actor);
     if (
       !grant?.grantScopes.length ||
@@ -141,6 +150,7 @@ export class AuthorizationService {
 
   async scope(tx: Models, actor: Subject, op: Operation): Promise<ScopePlan> {
     const definition = entryOperation(op, actor.clientType);
+    if (actor.platform) return actor.platform.plan(op);
     const { role, grant, admin } = await this.checkedSession(tx, actor, op);
     if (!definition.configurable && !admin) denied('NOT_PRODUCT_ADMIN');
     if (!role.rolePermissions.length) denied();
@@ -176,6 +186,13 @@ export class AuthorizationService {
   private async requireStores(tx: Models, plan: ScopePlan, stores: readonly string[]) {
     const ids = [...new Set(stores)];
     if (!ids.length) denied('BUSINESS_CONDITION_DENIED');
+    if (plan.replica) {
+      const access = businessAccess();
+      if (!access) denied();
+      if ((await access.db.replicaStores(ids, plan)).length !== ids.length)
+        return rejectStoreAccess(tx, ids);
+      return;
+    }
     const where = { id: { in: ids } };
     if ((await tx.store.count({ where })) !== ids.length) throw new NotFoundException();
     if ((await tx.store.count({ where: { AND: [where, storeWhere(plan)] } })) !== ids.length)

@@ -1,3 +1,4 @@
+import { prepareDelivery } from './access';
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { NotificationLog, Prisma } from '@prisma/client';
@@ -149,6 +150,7 @@ export class WechatDelivery {
   }
 
   private async inspect(initial: NotificationLog, claim: boolean) {
+    await prepareDelivery(this.db, [initial], this.clock(), 'WECHAT_SUBSCRIBE');
     return this.db.$transaction(
       async (tx) => {
         await this.db.lockTenantAuthz('share');
@@ -226,6 +228,7 @@ export class WechatDelivery {
   // The handshake can outlive a refusal or reassignment. Read the claimed
   // attempt under the same locks as inspect, then release them before I/O.
   private async stillEligible(row: NotificationLog, attemptId: string, sequence: bigint) {
+    await prepareDelivery(this.db, [row], this.clock(), 'WECHAT_SUBSCRIBE');
     return this.db.$transaction(
       async (tx) => {
         await this.db.lockTenantAuthz('share');

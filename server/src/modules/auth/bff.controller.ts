@@ -23,7 +23,12 @@ import { BffSession, lifetime, nonce } from './bff-session';
 
 import { IdentityEntry } from '../permissions/identity-entry';
 import { iamId } from '../../infra/base-platform/wire';
-const session = '__Host-store-session';
+export const v2Requests = new WeakSet<FastifyRequest>();
+function sessionName(req: FastifyRequest) {
+  return req.routeOptions?.url?.startsWith('/api/v2/') || v2Requests.has(req)
+    ? '__Host-store-v2'
+    : '__Host-store-session';
+}
 const login = '__Host-store-login';
 
 function loginError(status: number, reason: unknown) {
@@ -50,7 +55,7 @@ function read(req: FastifyRequest, name: string) {
 }
 
 export function sessionId(req: FastifyRequest) {
-  return read(req, session);
+  return read(req, sessionName(req));
 }
 
 // The random HttpOnly session id stays server-side and rotates on login and tenant change.
@@ -162,7 +167,7 @@ export class BffController {
     reply.header('Set-Cookie', cookie(name, '', 0));
     try {
       const result = await this.sessions.login(state, error === undefined ? code : undefined);
-      reply.header('Set-Cookie', cookie(session, result.id, lifetime));
+      reply.header('Set-Cookie', cookie(sessionName(req), result.id, lifetime));
       return reply.redirect(
         this.client.origin + '/' + (result.fallback ? '?tenant_fallback=1' : '') + '#sso-success',
       );
@@ -224,8 +229,8 @@ export class BffController {
   async switchTenant(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const body = z.object({ tenant_id: iamId }).strict().safeParse(req.body);
     if (!body.success) throw new BadRequestException();
-    const id = await this.sessions.switchTenant(read(req, session), body.data.tenant_id);
-    reply.header('Set-Cookie', cookie(session, id, lifetime));
+    const id = await this.sessions.switchTenant(read(req, sessionName(req)), body.data.tenant_id);
+    reply.header('Set-Cookie', cookie(sessionName(req), id, lifetime));
   }
 
   @IdentityEntry()
@@ -239,7 +244,7 @@ export class BffController {
     } catch {
       this.logger.warn('管理端退出后未能确认服务端会话撤销');
     }
-    reply.header('Set-Cookie', [cookie(session, '', 0), cookie(login, '', 0)]);
+    reply.header('Set-Cookie', [cookie(sessionName(req), '', 0), cookie(login, '', 0)]);
     return { revoked, portal_logout_url: revoked ? this.client.portalLogoutUrl : null };
   }
 }

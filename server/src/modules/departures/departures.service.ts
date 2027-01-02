@@ -154,20 +154,25 @@ export class DeparturesService {
           where: { membershipId, accessStatus: person.accessStatus },
           data: { accessStatus: 'DISABLED' },
         });
-        await tx.roleSession.updateMany({
-          where: { membershipId, closedAt: null },
-          data: { closedAt: now, roleId: null, grantId: null, contextVersion: { increment: 1 } },
-        });
+        const platform = requestContext.requireSubject().platform;
+        if (platform) await platform.db.closeMembership(membershipId);
+        else
+          await tx.roleSession.updateMany({
+            where: { membershipId, closedAt: null },
+            data: { closedAt: now, roleId: null, grantId: null, contextVersion: { increment: 1 } },
+          });
         await tx.invitationReceipt.updateMany({
           where: { membershipId, revokedAt: null },
           data: { revokedAt: now },
         });
-        await tx.grantScope.deleteMany({ where: { grantId: { in: grants.map((g) => g.id) } } });
-        const revoked = await tx.memberGrant.updateMany({
-          where: { membershipId, status: 'ACTIVE' },
-          data: { status: 'REVOKED', revokedAt: now, revision: { increment: 1 } },
-        });
-        if (revoked.count !== grants.length) changed('REVISION_CONFLICT');
+        if (!platform) {
+          await tx.grantScope.deleteMany({ where: { grantId: { in: grants.map((g) => g.id) } } });
+          const revoked = await tx.memberGrant.updateMany({
+            where: { membershipId, status: 'ACTIVE' },
+            data: { status: 'REVOKED', revokedAt: now, revision: { increment: 1 } },
+          });
+          if (revoked.count !== grants.length) changed('REVISION_CONFLICT');
+        }
         done = await tx.departure.update({
           where: {
             tenantId_id: { tenantId: requestContext.requireTenant(), id },

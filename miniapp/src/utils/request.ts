@@ -23,6 +23,8 @@ export function handleBusinessFailure(
     user.expire();
     throw error;
   }
+  if (error.statusCode === 403 && reason === 'ACCESS_DENIED' && user.profile?.platform)
+    return user.checkView(sent.epoch);
   if (
     error.statusCode === 403 &&
     ['PRODUCT_NOT_SUBSCRIBED', 'LOCAL_USER_NOT_AUTHORIZED', 'ACCESS_DENIED'].includes(reason)
