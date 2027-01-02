@@ -45,24 +45,22 @@ export function voiceConfig(config: ConfigService) {
   const upstreamUrl = config.getOrThrow<string>('DASHSCOPE_WS_URL');
   const major = config.get<string>('ASR_MODEL_MAJOR', '');
   const backup = config.get<string>('ASR_MODEL_FALLBACK', '');
+  // 空词表允许使用原生识别，也允许未启用 ASR 的部署启动其他服务。
+  const nativeOptions: AsrOptions | undefined =
+    apiKey && major && backup
+      ? { apiKey, upstreamUrl, major: { model: major }, backup: { model: backup } }
+      : undefined;
   const tenants = new Map<string, AsrOptions>();
-  const owners = new Map<string, string>();
   for (const [tenant, ids] of Object.entries(entries)) {
-    if (!apiKey || !major || !backup) throw new Error('ASR API key and both models are required');
+    if (!nativeOptions) throw new Error('ASR API key and both models are required');
     if (tenant !== tenant.toLowerCase()) throw new Error('ASR tenant IDs must be lowercase');
-    for (const id of [ids.major, ids.backup]) {
-      if (owners.has(id) && owners.get(id) !== tenant)
-        throw new Error('ASR vocabulary cannot be shared across tenants');
-      owners.set(id, tenant);
-    }
     tenants.set(tenant, {
-      apiKey,
-      upstreamUrl,
-      major: { model: major, vocabularyId: ids.major },
-      backup: { model: backup, vocabularyId: ids.backup },
+      ...nativeOptions,
+      major: { ...nativeOptions.major, vocabularyId: ids.major },
+      backup: { ...nativeOptions.backup, vocabularyId: ids.backup },
     });
   }
-  return { tenants };
+  return { tenants, nativeOptions };
 }
 
 const target = z
@@ -132,6 +130,7 @@ interface VoiceGateway {
   path: string;
   access: Pick<VoiceAccess, 'authorize'>;
   tenants: ReadonlyMap<string, AsrOptions>;
+  nativeOptions: AsrOptions | undefined;
 }
 
 export async function registerVoiceGateway(server: FastifyInstance, gateway: VoiceGateway) {
@@ -184,9 +183,9 @@ export async function registerVoiceGateway(server: FastifyInstance, gateway: Voi
             );
           const { tenant, expiresAt, context } = await check();
           if (expiresAt <= Date.now()) return deny();
-          const options = gateway.tenants.get(tenant);
+          const options = gateway.tenants.get(tenant) ?? gateway.nativeOptions;
           if (!options) {
-            logger.warn('语音握手失败，当前租户未配置 ASR_TENANT_VOCABULARIES');
+            logger.warn('语音握手失败，缺少 ASR 密钥或主备模型配置');
             return unavailable();
           }
           sessions.set(request.raw, {

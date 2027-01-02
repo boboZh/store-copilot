@@ -64,6 +64,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
   let stopAt: number | undefined;
   let lastPreview: { id: string; at: number } | undefined;
   let cancelConnect: (() => void) | undefined;
+  let firstFrameTimer: ReturnType<typeof setTimeout> | undefined;
   let finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   installRecordingCleanup((error) => {
@@ -170,6 +171,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
 
   function end(reason: string): boolean {
     generation++;
+    clearTimeout(firstFrameTimer);
     clearTimeout(finishTimer);
     cancelConnect?.();
     cancelConnect = undefined;
@@ -211,6 +213,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
   }
 
   function onTranscript(event: Extract<ServerEvent, { type: 'transcript' }>): void {
+    if (event.text && recorder.isSimulator) message.value = '';
     if (replaceInterim) {
       if (!event.text) return;
       // 只有收到补识别文字才撤下主模型中间稿，切换失败仍可恢复原文。
@@ -289,7 +292,10 @@ export function useVoiceInput(options: VoiceInputOptions) {
               break;
             case 'finished':
               if (stopAt !== undefined) finishMs.value = Date.now() - stopAt;
-              end('识别完成，可编辑或继续录音');
+              if (text.value.slice(baseText.length).trim()) end('识别完成，可编辑或继续录音');
+              else if (!frames.value) end('未采集到音频，请检查麦克风权限后重录');
+              else if (firstSignalAt === undefined) end('声音太小，请靠近麦克风重录');
+              else end('未识别到文字，请重录或手动输入');
               break;
           }
         } catch {
@@ -315,6 +321,11 @@ export function useVoiceInput(options: VoiceInputOptions) {
         }
       }
     }
+    const first = !frames.value;
+    if (first) {
+      clearTimeout(firstFrameTimer);
+      if (recorder.isSimulator) message.value = '已采集到音频，等待发送';
+    }
     queuedBytes.value += frame.byteLength;
     peakQueuedMs.value = Math.max(peakQueuedMs.value, queuedMs.value);
     frames.value++;
@@ -323,11 +334,47 @@ export function useVoiceInput(options: VoiceInputOptions) {
     tail = tail
       .then(() => send(frame, session))
       .then(() => {
-        if (session === generation) queuedBytes.value -= frame.byteLength;
+        if (session !== generation) return;
+        queuedBytes.value -= frame.byteLength;
+        if (first && recorder.isSimulator && phase.value === 'recording' && !segments.size) {
+          message.value = '正在发送音频，请说话';
+        }
       })
       .catch(() => {
         if (session === generation) end('音频发送失败，已保留文字草稿');
       });
+  }
+
+  // 模拟器有时只触发 onStart，整段没有 PCM。只在用户仍在录音且从未
+  // 收到音频时重启一次采集，沿用当前连接，不重放、不读取临时文件。
+  async function beginCapture(session: number, retry = false): Promise<void> {
+    const active = () => session === generation && phase.value !== 'finishing';
+    if (retry) {
+      message.value = '模拟器未收到音频，正在重启麦克风，连接后请重说';
+      recorder.stop();
+      if (!active()) return;
+      firstFrameTimer = setTimeout(() => {
+        if (active() && !frames.value) end('模拟器未采集到音频，请检查麦克风或使用真机预览');
+      }, 5000);
+    }
+    await recorder.start(
+      (frame) => enqueue(frame, session),
+      active,
+      (reason) => {
+        if (active()) end(reason);
+      },
+    );
+    if (!active()) return;
+    phase.value = 'recording';
+    if (!recorder.isSimulator || frames.value || retry) return;
+    message.value = '正在等待模拟器麦克风输入';
+    clearTimeout(firstFrameTimer);
+    firstFrameTimer = setTimeout(() => {
+      if (!active() || frames.value) return;
+      void beginCapture(session, true).catch(() => {
+        if (active()) end('模拟器麦克风重启失败，请重录或使用真机预览');
+      });
+    }, 2500);
   }
 
   async function start(): Promise<void> {
@@ -359,14 +406,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
       if (!options.url || !authorization) throw new Error('语音服务地址或授权信息未配置');
       await connect(session, authorization);
       if (session !== generation) return;
-      await recorder.start(
-        (frame) => enqueue(frame, session),
-        () => session === generation,
-        (reason) => {
-          if (session === generation) end(reason);
-        },
-      );
-      if (session === generation) phase.value = 'recording';
+      await beginCapture(session);
     } catch (error) {
       if (session === generation) end(error instanceof Error ? error.message : '录音启动失败');
     }
@@ -374,6 +414,8 @@ export function useVoiceInput(options: VoiceInputOptions) {
 
   async function stop(): Promise<void> {
     if (phase.value !== 'recording') return;
+    clearTimeout(firstFrameTimer);
+    if (recorder.isSimulator) message.value = '';
     stopAt = Date.now();
     phase.value = 'finishing';
     const session = generation;

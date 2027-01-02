@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onUnmounted } from 'vue';
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app';
 import type { Action } from '@/api/report';
 import { beijing } from '../report/model';
@@ -52,7 +52,10 @@ export function due(row: Action, now: number) {
 }
 
 // Only re-render when a visible deadline passes or the business day changes.
-export function useClock(rows: () => Action[], homeRefresh?: () => void) {
+export function useClock(
+  rows: () => Action[],
+  home?: { active: () => boolean; refresh: () => void },
+) {
   const now = ref(Date.now());
   let timer: ReturnType<typeof setInterval> | undefined;
   function stop() {
@@ -65,7 +68,7 @@ export function useClock(rows: () => Action[], homeRefresh?: () => void) {
       const current = Date.now();
       if (shanghaiDay(now.value) !== shanghaiDay(current)) {
         now.value = current;
-        homeRefresh?.();
+        home?.refresh();
       } else if (
         rows().some((item) => {
           if (!item.deadline_at || item.is_overdue) return false;
@@ -76,8 +79,8 @@ export function useClock(rows: () => Action[], homeRefresh?: () => void) {
         now.value = current;
     }, 1000);
   }
-  if (homeRefresh) {
-    onMounted(start);
+  if (home) {
+    watch(home.active, (active) => (active ? start() : stop()), { immediate: true });
     onUnmounted(stop);
   } else {
     onShow(start);

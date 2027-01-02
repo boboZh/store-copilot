@@ -1,0 +1,88 @@
+@use '../../uni.scss' as *;
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14rpx;
+  margin: 20rpx 0;
+}
+.thumbnail {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18rpx;
+}
+.thumbnail image,
+.add-photo {
+  display: block;
+  width: 100%;
+  height: 168rpx;
+  background: $sc-subtle;
+}
+.add-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 1px dashed $sc-control-border;
+  border-radius: 18rpx;
+  font-size: 26rpx;
+  line-height: 1.4;
+  color: $sc-primary;
+}
+.add-photo::after {
+  border: none;
+}
+.add-photo[disabled] {
+  color: $sc-disabled-ink;
+  background: $sc-disabled;
+}
+.add-icon {
+  font-size: 48rpx;
+  line-height: 1;
+}
+.remove-photo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 6rpx;
+  margin: 0;
+  width: 80rpx;
+  height: 80rpx;
+  display: flex;
+  justify-content: flex-end;
+  // 覆盖微信原生按钮的禁用和按压底色，透明热区只显示圆形图标。
+  background: transparent !important;
+  border: 0;
+  box-shadow: none;
+}
+.remove-photo[disabled] .close-icon,
+.remove-photo-pressed .close-icon {
+  opacity: 0.6;
+}
+.remove-photo::after {
+  border: none;
+}
+.close-icon {
+  position: relative;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.68);
+}
+.close-icon::before,
+.close-icon::after {
+  content: '';
+  position: absolute;
+  top: 20rpx;
+  left: 10rpx;
+  width: 24rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: white;
+  transform: rotate(45deg);
+}
+.close-icon::after {
+  transform: rotate(-45deg);
+}

@@ -96,14 +96,18 @@
       />
       <ResponsibilityEditor
         v-if="active && (row.status === 'TODO' || row.status === 'IN_PROGRESS_OR_VERIFY')"
+        ref="responsibility"
         :item="row.task"
         :reviewing="dueForReview"
+        :defer-error="error"
+        :needs-refresh="stale || !!review"
         :disabled="busy || stale || !!review"
         @save="change"
         @refresh="reload()"
       />
       <VerificationEditor
         v-if="canVerify"
+        ref="verification"
         :key="row.id + row.status + (latestReview?.id || '')"
         :prep="isPrep"
         :store-id="row.store_id"
@@ -170,18 +174,35 @@
         <text class="heading">流转记录</text>
         <text v-if="!row.logs.length" class="note">暂无记录</text>
         <view v-for="log in row.logs" :key="log.id" class="event">
-          <text class="label">{{ log.operator_name_snapshot }} · {{ logTitle(log) }}</text>
-          <text class="note">{{ beijing(log.created_at) }}</text>
+          <view class="event-header">
+            <text class="label">{{ log.operator_name_snapshot }} · {{ logTitle(log) }}</text>
+            <text class="note">{{ beijing(log.created_at) }}</text>
+          </view>
           <text v-if="changeSummary(log)" class="note">{{ changeSummary(log) }}</text>
-          <text class="copy">{{ log.content_text }}</text>
+          <text v-if="logContent(log)" class="copy">{{ logContent(log) }}</text>
           <Photos v-if="!suspended" :images="log.images" />
         </view>
         <button v-if="row.next" class="btn" :disabled="busy" @tap="more">查看更早记录</button>
+      </view>
+      <view v-if="showDefer || showSubmit" class="action-space" :class="{ extended: showReminder }">
+        <view class="action-bar">
+          <text v-if="showReminder" class="reminder">提交验收时可选微信提醒，跳过也能提交。</text>
+          <button v-if="showDefer" class="btn" :disabled="blocked" @tap="openDefer">延期</button>
+          <button
+            v-if="showSubmit"
+            class="btn primary"
+            :disabled="blocked || !verification?.ready"
+            @tap="submitVerification"
+          >
+            提交验收
+          </button>
+        </view>
       </view>
     </template>
   </view>
 </template>
 <script setup lang="ts">
+import { canSubscribe } from '@/api/subscription';
 import SopPromote from '../todo/SopPromote.vue';
 import type { ConfirmedPromotion } from '@/api/sop';
 
@@ -201,7 +222,7 @@ import { fetchLogs, type ActionLog } from '@/api/actions';
 import { beijing, actionNames } from '../report/model';
 import { useRecord, type UnloadedResult } from '../report/use-record';
 import Photos from '../report/Photos.vue';
-import { changeSummary, readAction } from './read';
+import { changeSummary, logContent, readAction } from './read';
 import { taskBadge, due, useClock } from './presentation';
 const user = useUserStore();
 const progressMode = ref(false);
@@ -363,6 +384,20 @@ const canVerify = computed(() => {
     allowed(type + 'review')
   );
 });
+const responsibility = ref<InstanceType<typeof ResponsibilityEditor>>();
+const verification = ref<InstanceType<typeof VerificationEditor>>();
+const showDefer = computed(() => active.value && responsibility.value?.showDefer);
+const showSubmit = computed(() => isFix.value && canVerify.value && row.value?.status === 'TODO');
+const showReminder = computed(
+  () => showSubmit.value && !blocked.value && verification.value?.ready && canSubscribe(),
+);
+function openDefer() {
+  if (blocked.value || !showDefer.value) return;
+  return responsibility.value?.open('defer');
+}
+function submitVerification() {
+  if (!blocked.value && showSubmit.value) return verification.value?.submit();
+}
 function resolvePrep(complete: boolean) {
   const item = row.value,
     content_text = resolution.value.trim();
@@ -507,6 +542,7 @@ function change(input: Change) {
       }
     },
     () => {
+      if (input.operation === 'defer') responsibility.value?.closeDefer();
       if (submittedReview && editor.value === submittedReview) submittedReview.clear();
       uni.showToast({ title: input.operation === 'transfer' ? '已转派' : '已延期', icon: 'none' });
     },
@@ -561,6 +597,36 @@ function propose(input: ConfirmedPromotion) {
 </script>
 <style scoped lang="scss">
 @use '../report/report.scss';
+.action-space {
+  height: calc(48px + 40rpx);
+}
+.action-space.extended {
+  padding-bottom: 56rpx;
+}
+.reminder {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: #486760;
+}
+.action-bar {
+  flex-wrap: wrap;
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 20rpx;
+  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: white;
+  box-shadow: 0 -4rpx 24rpx rgba(19, 70, 60, 0.08);
+}
+.action-bar .btn {
+  flex: 1;
+  margin: 0;
+}
 .transfer-mask {
   position: fixed;
   inset: 0;
@@ -582,5 +648,21 @@ function propose(input: ConfirmedPromotion) {
 .event {
   border-top: 1px solid #d6e2df;
   margin-top: 24rpx;
+}
+.event-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 26rpx;
+}
+.event-header .label {
+  min-width: 0;
+  margin: 0;
+}
+.event-header .note {
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin: 0;
 }
 </style>

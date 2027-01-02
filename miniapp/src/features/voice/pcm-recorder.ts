@@ -51,6 +51,10 @@ export function installRecordingCleanup(onError: (message: string) => void): voi
 }
 
 export class PcmRecorder {
+  get isSimulator() {
+    return wx.getDeviceInfo?.().platform === 'devtools';
+  }
+
   private chunk?: SampleChunk;
   private clearIndex = 0;
   private generation = 0;

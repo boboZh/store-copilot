@@ -1,5 +1,6 @@
 <template>
-  <view v-if="mayDefer || mayTransfer || warning" class="panel">
+  <view v-if="deferring" class="defer-mask" @touchmove.stop.prevent @tap.stop />
+  <view v-if="mode || mayTransfer || warning" class="panel" :class="{ 'defer-dialog': deferring }">
     <text v-if="warning" class="alert">{{ warning }}</text>
     <button v-if="warning" class="btn" :disabled="disabled" @tap="emit('refresh')">刷新待办</button>
     <view v-if="!mode" class="choices">
@@ -12,7 +13,6 @@
       >
         转派任务
       </button>
-      <button v-if="mayDefer" class="btn" :disabled="disabled" @tap="open('defer')">延期</button>
     </view>
     <template v-else>
       <text class="heading">{{ transferring ? '转派任务' : '延期' }}</text>
@@ -58,6 +58,7 @@
           >将由{{ label(target) }}执行，复核人不变。</text
         >
       </template>
+      <text v-if="deferring && deferError" class="alert">{{ deferError }}</text>
       <view class="choices">
         <button class="btn" :disabled="disabled" @tap="mode = ''">取消</button>
         <button
@@ -87,7 +88,13 @@ interface TransferOptions {
   assignees: Person[];
   version: string;
 }
-const props = defineProps<{ item: Action; disabled: boolean; reviewing: boolean }>();
+const props = defineProps<{
+  item: Action;
+  disabled: boolean;
+  reviewing: boolean;
+  deferError?: string;
+  needsRefresh?: boolean;
+}>();
 const emit = defineEmits<{ save: [change: Change]; refresh: [] }>();
 const user = useUserStore();
 const options = ref<TransferOptions>();
@@ -105,6 +112,7 @@ const mayDefer = computed(
     'canDefer' in props.item &&
     props.item.canDefer === true,
 );
+const deferring = computed(() => mode.value === 'defer');
 const transferring = computed(() => mode.value === 'transfer');
 const required = computed(
   () => transferring.value || props.reviewing || props.item.risk_level === 'FOOD_SAFETY_REDLINE',
@@ -145,10 +153,14 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+function closeDefer() {
+  if (deferring.value) mode.value = '';
+}
+watch(() => props.reviewing, closeDefer);
 watch(
-  () => props.reviewing,
-  () => {
-    if (mode.value === 'defer') mode.value = '';
+  () => props.needsRefresh,
+  (refresh) => {
+    if (refresh) closeDefer();
   },
 );
 async function open(kind: 'defer' | 'transfer') {
@@ -218,9 +230,30 @@ function confirm() {
     });
   }
 }
+const showDefer = computed(() => mayDefer.value && !mode.value);
+defineExpose({ showDefer, open, closeDefer });
 </script>
 <style scoped lang="scss">
 @use '../report/report.scss';
+.defer-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.4);
+}
+.defer-dialog {
+  position: fixed;
+  z-index: 101;
+  left: 32rpx;
+  right: 32rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  max-height: 86vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+}
 .field {
   box-sizing: border-box;
 }

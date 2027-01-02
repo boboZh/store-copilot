@@ -142,6 +142,17 @@ export function validateEnv(rawEnv: Record<string, unknown>): EnvConfig {
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
   const env = parsed.data;
+  // 本地 HTTPS 网关同时代理 BFF 和小程序 API。文件引用必须与小程序的业务地址一致。
+  if (
+    env.NODE_ENV === 'development' &&
+    !env.PUBLIC_API_BASE_URL &&
+    env.BFF_ORIGIN.startsWith('https://')
+  ) {
+    const prefix = env.API_PREFIX.replace(/^\/+|\/+$/g, '');
+    env.PUBLIC_API_BASE_URL = envSchema.shape.PUBLIC_API_BASE_URL.parse(
+      prefix ? env.BFF_ORIGIN + '/' + prefix : env.BFF_ORIGIN,
+    );
+  }
   if (
     env.IAM_TEST_PHONE_ENABLED &&
     (env.NODE_ENV === 'production' || env.BASE_PLATFORM_MODE !== 'mock')

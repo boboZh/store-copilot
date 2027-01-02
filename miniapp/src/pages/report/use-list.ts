@@ -13,6 +13,7 @@ export function useList<T extends { id: string }>(
     next = ref<string | null>(null);
   const pauseMessage = '服务暂时不可用，请重新核验后重试';
   let revision = 0;
+  let shown = false;
   function reset() {
     revision++;
     rows.value = [];
@@ -20,6 +21,7 @@ export function useList<T extends { id: string }>(
     busy.value = false;
   }
   async function load(more = false) {
+    if (!shown) return;
     if (more && (!next.value || busy.value)) return;
     if (user.paused && busy.value) return;
     if (!more) reset();
@@ -53,10 +55,18 @@ export function useList<T extends { id: string }>(
     }
   }
   onShow(() => {
+    shown = true;
     void load();
   });
-  onHide(reset);
-  onUnload(reset);
+  // 转场中原页面仍可见，只作废请求。返回从第一页重读，身份变化仍同步清空。
+  onHide(() => {
+    shown = false;
+    revision++;
+  });
+  onUnload(() => {
+    shown = false;
+    reset();
+  });
   onReachBottom(() => {
     void load(true);
   });

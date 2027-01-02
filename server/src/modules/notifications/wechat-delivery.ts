@@ -187,11 +187,17 @@ export class WechatDelivery {
         const task = await tx.actionItem.findFirstOrThrow({
           where: { id: row.bizId },
           select: {
+            store: { select: { name: true } },
+            category: { select: { name: true, isSystemFixed: true } },
+            actionType: true,
             deadlineAt: true,
             logs: { ...latestVerification, select: { createdAt: true } },
           },
         });
         const message = renderMessage(item, row, {
+          store: task.store.name,
+          category: task.category.isSystemFixed ? task.category.name : undefined,
+          actionType: task.actionType,
           deadline: task.deadlineAt,
           submitted: task.logs[0]?.createdAt,
         });

@@ -18,6 +18,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import Redis from 'ioredis';
 import { requestContext } from '../src/common/context/request-context';
+import { storeAppId, storeTemplateConfig } from '../src/config/wechat-templates';
+import { templates } from '../src/modules/notifications/scenes';
 import { dayOf, type Outcome } from '../src/modules/notifications/delivery';
 import { WechatDelivery } from '../src/modules/notifications/wechat-delivery';
 import { WechatIamError } from '../src/modules/notifications/wechat-iam';
@@ -54,7 +56,7 @@ async function setup(
 ) {
   const f = await tasks(http, ['action.rectify.execute', 'action.rectify.review']);
   const { membershipId, tenantId, clientId } = f.actor;
-  const item = {
+  const fixture = {
     ...subscriptions(http, f.actor).items.find((t) => t.scene === scene)!,
     app_id: appId,
   };
@@ -63,9 +65,13 @@ async function setup(
     WECHAT_SEND_ENABLED_AT: '2020-01-01T00:00:00Z',
     IAM_MINI_CLIENT_ID: clientId,
     WECHAT_APP_ID: appId,
-    WECHAT_ENV: item.environment,
-    WECHAT_SUBSCRIPTION_TEMPLATES: JSON.stringify([item]),
+    WECHAT_ENV: fixture.environment,
+    WECHAT_SUBSCRIPTION_TEMPLATES:
+      appId === storeAppId
+        ? storeTemplateConfig(clientId, fixture.environment)
+        : JSON.stringify([fixture]),
   });
+  const item = templates(config, clientId).find((t) => t.scene === scene)!;
   const bindingId = randomUUID();
   const where = { tenantId, scene, membershipId, clientId, appId, templateId: item.template_id };
   await raw.wechatSubscriptionPreference.create({
@@ -98,6 +104,7 @@ async function setup(
         tenantId,
         actionItemId: action.id,
         logType: 'SUBMIT_VERIFY',
+        createdAt: morning,
         operatorMembershipId: f.other.membershipId,
         operatorAccountId: f.other.accountId,
         operatorNameSnapshot: '甲',
@@ -165,6 +172,47 @@ async function setup(
     inside,
   };
 }
+
+it.each(['FOOD_SAFETY_DISPATCH', 'VERIFY_PENDING', 'OVERDUE_ALERT'] as const)(
+  'delivers the registered %s fields using the current store and task',
+  async (scene) => {
+    const f = await setup(scene, storeAppId);
+    await raw.store.updateMany({
+      where: { tenantId: f.tenantId, id: f.shop },
+      data: { name: '杭州西湖店' },
+    });
+    await f.change({ title: '用户原文 13800000000', description: 'https://example.com/' });
+    await delay(220); // These cases share the same AppID rate limit.
+    await f.run();
+    const row = await f.read();
+    expect(row).toMatchObject({ sendStatus: 'SENT', templateId: f.item.template_id });
+    const message = f.send.mock.calls[0][0];
+    expect(message.page).toBe('pages/todo/detail?id=' + row.bizId + '&tenant=' + f.tenantId);
+    const store = { value: '杭州西湖店' };
+    const task = { value: f.category.name + '·合规整改' };
+    if (scene === 'FOOD_SAFETY_DISPATCH') {
+      expect(message.data).toEqual({
+        thing2: store,
+        thing1: { value: '食安红线整改派单' },
+        thing4: { value: '发现食品安全红线问题' },
+        thing5: { value: '请立即查看并处理' },
+      });
+    } else if (scene === 'VERIFY_PENDING') {
+      expect(message.data).toEqual({
+        thing1: store,
+        thing2: task,
+        time3: { value: '2026-12-28 09:00' },
+      });
+    } else {
+      expect(message.data).toEqual({
+        thing1: store,
+        thing2: task,
+        time3: { value: '2026-12-28 08:59' },
+        thing4: { value: '任务已逾期，请及时跟进处理' },
+      });
+    }
+  },
+);
 
 it.each([
   'grant',

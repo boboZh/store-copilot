@@ -57,26 +57,28 @@
           <text class="label">现场图片</text>
           <text class="hint">{{ voice.imagePaths.length }} / {{ MAX_IMAGES }}</text>
         </view>
-        <view class="photos">
-          <view v-for="(path, index) in voice.imagePaths" :key="path" class="photo">
+        <view class="photo-grid">
+          <view v-for="(path, index) in voice.imagePaths" :key="path" class="thumbnail">
             <image :src="path" mode="aspectFill" />
             <button
               :aria-label="'移除第' + (index + 1) + '张图片'"
               :disabled="voice.busy || editing"
-              class="remove"
-              @tap="removeImage(index)"
+              class="remove-photo"
+              hover-class="remove-photo-pressed"
+              @tap.stop="removeImage(index)"
             >
-              移除
+              <view class="close-icon" />
             </button>
           </view>
           <button
             v-if="voice.imagePaths.length < MAX_IMAGES"
-            class="add"
+            class="add-photo"
             :disabled="voice.busy || editing"
             :loading="voice.choosingImages"
             @tap="addImages"
           >
-            {{ voice.choosingImages ? '处理中' : '＋ 拍照或选图' }}
+            <text v-if="!voice.choosingImages" class="add-icon">＋</text>
+            {{ voice.choosingImages ? '处理中' : '拍照或选图' }}
           </button>
         </view>
         <report-choice
@@ -87,6 +89,7 @@
           @select="setChoice"
           @invalid="receiverInvalid = $event"
         />
+        <text v-if="voice.message" class="notice">{{ voice.message }}</text>
         <text v-if="voice.switchingBackup" class="hint">正在连接备用模型</text>
         <button v-if="voice.phase === 'recording'" class="button stop" @tap="voice.stop()">
           停止录音
@@ -153,13 +156,23 @@
           queue.syncing ? '正在同步' : '待同步'
         }}，可在“我的”查看状态。
       </text>
-      <text v-if="voice.message" class="notice">{{ voice.message }}</text>
       <text v-if="voice.warning" class="notice warning">{{ voice.warning }}</text>
       <text class="notice"
         >来电或切到后台会停止录音。草稿仅保存在本机，不保存录音，未转写的内容需补录。</text
       >
     </template>
-    <text v-else>正在核对门店权限…</text>
+    <view v-else aria-label="正在加载录入页">
+      <view class="header">
+        <view class="placeholder" />
+        <view class="placeholder short" />
+      </view>
+      <view class="panel">
+        <text class="label">录入内容</text>
+        <view class="placeholder input" />
+        <text class="label">现场图片</text>
+        <view class="placeholder photo" />
+      </view>
+    </view>
   </view>
 </template>
 
@@ -429,6 +442,7 @@ onUnmounted(dispose);
 </script>
 
 <style scoped lang="scss">
+@use '../report/photo-grid.scss';
 .page {
   min-height: 100vh;
   background: linear-gradient(#e0f6ef, #f2f6f5 380rpx);
@@ -447,6 +461,26 @@ onUnmounted(dispose);
   align-items: center;
   gap: 16rpx;
   margin-bottom: 24rpx;
+}
+.placeholder {
+  background: #e3eeeb;
+  border-radius: 20rpx;
+  width: 40%;
+  height: 48rpx;
+}
+.placeholder.short {
+  width: 22%;
+}
+.placeholder.input {
+  width: 100%;
+  height: 22vh;
+  min-height: 120px;
+  margin: 24rpx 0;
+}
+.placeholder.photo {
+  width: 30%;
+  height: 148rpx;
+  margin-top: 24rpx;
 }
 .title {
   font-size: 36rpx;
@@ -536,9 +570,7 @@ textarea {
   border-radius: 24rpx;
   margin-bottom: 24rpx;
 }
-.switcher button,
-.add,
-.remove {
+.switcher button {
   min-height: 48px;
   margin: 0;
   padding: 12rpx;
@@ -562,9 +594,7 @@ button::after {
   font-weight: 600;
   color: #006e61;
 }
-.switcher button[disabled],
-.add[disabled],
-.remove[disabled] {
+.switcher button[disabled] {
   color: #5c6d68;
   background: #e5ebe9;
 }
@@ -572,32 +602,6 @@ button::after {
   display: block;
   padding-bottom: 24rpx;
   color: #365651;
-}
-.photos {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16rpx;
-}
-.photo {
-  overflow: hidden;
-  background: #f5f8f7;
-  border-radius: 16rpx;
-}
-.photo image {
-  display: block;
-  width: 100%;
-  height: 180rpx;
-}
-.remove {
-  background: transparent;
-  color: #b12c36;
-}
-.add {
-  padding-inline: 4rpx;
-  min-height: max(48px, 160rpx);
-  border: 1px dashed #006e61;
-  color: #006e61;
-  font-size: 26rpx;
 }
 .receipt {
   display: flex;

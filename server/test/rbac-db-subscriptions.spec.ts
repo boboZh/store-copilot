@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { requestContext } from '../src/common/context/request-context';
+import { storeAppId, storeTemplateConfig } from '../src/config/wechat-templates';
 import { sweepReceipts } from '../src/modules/notifications/consent';
 import { managementApp, managementTenant } from './management-fixture';
 import { subscriptions } from './subscription-fixture';
@@ -18,6 +19,28 @@ async function setup(accountId?: string) {
   const wx = subscriptions(http, actor);
   return { ...f, ...wx, actor };
 }
+it('offers the three Store templates and records choices by ID even in reverse order', async () => {
+  const f = await setup();
+  f.config.set('WECHAT_APP_ID', storeAppId);
+  f.config.set('WECHAT_SUBSCRIPTION_TEMPLATES', storeTemplateConfig(f.actor.clientId, 'trial'));
+  const offer = await f.prepare();
+  expect(offer.items).toEqual([
+    { scene: 'FOOD_SAFETY_DISPATCH', template_id: 'rkzdHDwybFSezUKh_SPIvXJy-MYqtVPK4cza4eHNpUU' },
+    { scene: 'VERIFY_PENDING', template_id: '8ujIV2RRVchaAuKnXEGPSf9lYCVMSJJ8fJrw0zkhQwQ' },
+    { scene: 'OVERDUE_ALERT', template_id: 'GDC2Wdc6xn62ZqoMmtJxqkJZwaGyBtVpEWyKQ5BDtjA' },
+  ]);
+  const body = f.receipt(offer, ['reject', 'accept', 'unknown']);
+  body.items.reverse();
+  expect((await f.post('result', body)).statusCode).toBe(200);
+  const choices = await raw.wechatSubscriptionPreference.findMany({
+    where: { tenantId: f.tenantId, membershipId: f.actor.membershipId, appId: storeAppId },
+  });
+  expect(Object.fromEntries(choices.map((row) => [row.scene, row.status]))).toEqual({
+    FOOD_SAFETY_DISPATCH: 'DENIED',
+    VERIFY_PENDING: 'PENDING',
+    OVERDUE_ALERT: 'UNKNOWN',
+  });
+});
 it('offers three approved personal templates to each business role without a store or task', async () => {
   const f = await setup();
   const { tenantId } = f;

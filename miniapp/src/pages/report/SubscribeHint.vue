@@ -1,12 +1,14 @@
 <template>
-  <button v-if="manual" class="subscribe-row" @tap="request">
+  <button v-if="manual" class="subscribe-row" :disabled="disabled" @tap="request">
     <view class="intro">
       <text class="heading">订阅微信提醒</text>
       <text class="summary">食安派单、整改待验收、任务超期</text>
     </view>
     <text class="action">申请 ›</text>
   </button>
-  <text v-else-if="canSubscribe()" class="hint">可逐项订阅微信提醒，拒绝不影响提交。</text>
+  <text v-else-if="!hideHint && canSubscribe()" class="hint"
+    >可逐项订阅微信提醒，拒绝不影响提交。</text
+  >
 </template>
 <script setup lang="ts">
 import { watch } from 'vue';
@@ -18,11 +20,20 @@ import {
   prefetchReminders,
   subscriptionContext,
 } from '@/api/subscription';
-const props = defineProps<{ operation?: string; manual?: boolean }>();
+const props = defineProps<{
+  hideHint?: boolean;
+  operation?: string;
+  manual?: boolean;
+  disabled?: boolean;
+}>();
 const user = useUserStore();
-watch(subscriptionContext, () => void prefetchReminders(), { immediate: true });
-onShow(() => void prefetchReminders());
+function prepare() {
+  if (!props.disabled) void prefetchReminders();
+}
+watch([subscriptionContext, () => props.disabled], prepare, { immediate: true });
+onShow(prepare);
 function request() {
+  if (props.disabled) return;
   if (props.manual || (props.operation && user.can(props.operation)))
     requestReminders(!!props.manual);
 }

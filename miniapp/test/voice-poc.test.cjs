@@ -513,7 +513,7 @@ test('real recorder-core resamples 59 seconds of simulated WeChat frames without
   assert.equal(buffers.filter(Boolean).length, 1);
 });
 
-function businessVoice(storage = new Map(), changes = {}) {
+function businessVoice(storage = new Map(), changes = {}, simulator = false) {
   const { reactive } = require('vue');
   const user = reactive({
     isLoggedIn: true,
@@ -585,7 +585,9 @@ function businessVoice(storage = new Map(), changes = {}) {
       };
     },
     PcmRecorder: class {
+      isSimulator = simulator;
       async start(frame) {
+        callbacks.starts = (callbacks.starts ?? 0) + 1;
         callbacks.frame = frame;
       }
       stop() {
@@ -844,5 +846,69 @@ test('连接过程中切后台，设备迟到的 open 仍会关闭，不能再�
   assert.equal(task.stopped, true);
   assert.equal(s.callbacks.frame, undefined);
   assert.equal(voice.busy, false);
+  voice.dispose();
+});
+
+test('模拟器启动后无音频，在同一连接重启一次并在停止前实时发送', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = businessVoice(undefined, {}, true);
+  const voice = s.open();
+  const task = await s.begin(voice);
+  t.mock.timers.tick(2500);
+  await tick();
+  assert.equal(s.callbacks.starts, 2);
+  assert.equal(s.connections.length, 1);
+  assert.match(voice.message, /重说/);
+  s.callbacks.frame(new Int16Array([1200]).buffer);
+  await tick();
+  assert.equal(task.sent[0].byteLength, 2);
+  assert.match(voice.message, /正在发送音频/);
+  t.mock.timers.tick(6000);
+  assert.equal(voice.phase, 'recording');
+  assert.equal(s.callbacks.starts, 2);
+  await voice.stop();
+  assert.equal(task.sent[1], '{"type":"finish"}');
+  task.receive({ type: 'finished' });
+  voice.dispose();
+});
+
+test('模拟器再次无帧时明确失败，用户停止和离页都取消重试', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = businessVoice(undefined, {}, true);
+  const voice = s.open();
+  await s.begin(voice);
+  t.mock.timers.tick(2500);
+  await tick();
+  t.mock.timers.tick(5000);
+  assert.equal(voice.phase, 'idle');
+  assert.match(voice.message, /未采集到音频/);
+  const task = await s.begin(voice);
+  await voice.stop();
+  task.receive({ type: 'finished' });
+  t.mock.timers.tick(8000);
+  assert.equal(s.callbacks.starts, 3);
+  await s.begin(voice);
+  voice.hide();
+  t.mock.timers.tick(8000);
+  assert.equal(s.callbacks.starts, 4);
+  voice.dispose();
+});
+
+test('没有音频、静音和有声无文字分别提示，追加失败保留原文', async () => {
+  const s = businessVoice();
+  const voice = s.open();
+  voice.text = '旧文字';
+  for (const [frame, hint] of [
+    [null, /未采集到音频/],
+    [0, /声音太小/],
+    [2000, /未识别到文字/],
+  ]) {
+    const task = await s.begin(voice);
+    if (frame !== null) s.callbacks.frame(new Int16Array([frame]).buffer);
+    await voice.stop();
+    task.receive({ type: 'finished' });
+    assert.match(voice.message, hint);
+    assert.equal(voice.text, '旧文字');
+  }
   voice.dispose();
 });
