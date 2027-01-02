@@ -53,6 +53,8 @@ npm run build       # 构建生产产物
 
 ## AI 异步拆卡基础
 
+本机 HTTP 联调先运行 [IAM 内网脚本](../../iam-center/deploy/clients/store-copilot/local-internal.sh)，在 `server/.env.worker.local` 设置 `IAM_WORKER_CERT` 和 `IAM_WORKER_KEY`，分别指向 IAM 的 `deploy/tls/store-local/store-worker.pem`、`store-worker.key`。此文件仅由后台加载，优先于 `.env.local` 和 `.env`，已有进程环境变量优先。沿用 API 的 `IAM_MEMBERS_CA` 和 `IAM_MEMBERS_URL`。在 `server` 下构建后运行 `npm run worker:ai`。启动会处理本机共享队列，并将超时批次置为失败。已超时的记事可从原详情页重新解析。
+
 M2-S04 提供 BullMQ 投递、独立 Nest Worker 启动函数、双轨上下文和结构化结果校验。HTTP 进程导入 [AiModule](src/modules/ai/ai.module.ts)，仅在首次投递时建立业务 Redis 队列连接。任务使用业务 Redis 配置和独立 BullMQ 前缀。词典继续使用既有的租户缓存 `t:{tenantId}:tags:{A|B}`。
 
 - 业务事务提交后，在可信租户上下文调用 `AiQueue.enqueue(stream, sourceId, retryCount)`。队列按轨道、租户、原单 UUID、业务重试次数构造任务 ID。首次初始化失败后关闭该队列，下一次投递或查询重新连接。单次等待超时保留仍在连接的实例。队列去重只覆盖仍在队列中的同 ID 任务。已完成、失败任务会移除，最终幂等由业务状态和条件写保证。任务数据中不包含原文、花名册、凭据或模型结果。
@@ -100,13 +102,15 @@ M2-S05 执行[业务契约 0.1.8](../docs/contracts/README.md)。隔离库先核
 
 ### 识别与词表配置
 
-复用服务端 `ASR_API_KEY`、`DASHSCOPE_WS_URL`（WSS）、`ASR_MODEL_MAJOR` 和 `ASR_MODEL_FALLBACK`。在服务端环境单独配置 `ASR_TENANT_VOCABULARIES`，以小写租户 UUID 为键，值为各模型对应的云端热词表 ID。下例仅示意结构。
+正式语音使用服务端 `ASR_API_KEY`、`DASHSCOPE_WS_URL`（WSS）、`ASR_MODEL_MAJOR` 和 `ASR_MODEL_FALLBACK`。租户热词表可选。`ASR_TENANT_VOCABULARIES` 默认为 `{}`，未列出的租户通过鉴权和门店授权后直接使用模型原生识别，主备模型均省略 `vocabulary_id`。
+
+需要热词增强时，以小写租户 UUID 为键，分别填写与主备模型匹配的云端词表 ID。多个租户可以显式引用相同的词表。更新共享词表会影响所有引用它的租户，建议只收录适合共同使用的词条。下例中两家企业共用主备词表。
 
 ```dotenv
-ASR_TENANT_VOCABULARIES='{"00000000-0000-4000-8000-000000000001":{"major":"example-major","backup":"example-backup"}}'
+ASR_TENANT_VOCABULARIES='{"00000000-0000-4000-8000-000000000001":{"major":"example-major","backup":"example-backup"},"00000000-0000-4000-8000-000000000002":{"major":"example-major","backup":"example-backup"}}'
 ```
 
-配置启动时加载，缺项、非法 JSON 或不同租户共用同一热词表 ID 会拒绝启动。默认空映射，未配置的租户鉴权后返回 503，不回退到开发词表。映射不包含热词内容，需事先在对应模型下建表。正式链路不读取 POC 令牌或其两份全局词表 ID。
+配置启动时加载。非法 JSON、租户条目缺少任一模型的词表 ID 或 ID 为空会导致启动失败。缺少 ASR 密钥或任一模型名时，已有租户词表配置会导致启动失败，空映射则允许服务启动，但语音握手在鉴权后返回 503。正式链路不读取 POC 令牌或其两份全局词表 ID。
 
 升级成功后沿用[语音流事件格式](../docs/poc/uni-app-voice-stream.md#本项目协议)。收到 ready 后发送 16 kHz 单声道、16 位小端 PCM 二进制帧，单帧最多 64 KiB，结束只发送 `{"type":"finish"}`。按 segmentId 替换修订，等待 finished。云端主备切换只在内存保留有限未确认帧。录音和转写不写日志、数据库或对象存储。正式入口不使用 POC 的 15 分钟时限和 4 连接调试限制。
 

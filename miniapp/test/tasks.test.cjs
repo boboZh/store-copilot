@@ -25,6 +25,20 @@ test('待办跨页回读最新验收证据，详情和日志不一致时中止�
   submission.log_type = 'REJECT';
   await assert.rejects(() => readAction('record'), /重新读取/);
 });
+test('流转记录显示真实延期原因，隐藏默认文案，保留其他操作原文', () => {
+  const { load, modules } = setup();
+  modules['@/api/actions'] = {};
+  const { logContent } = load('pages/todo/read.ts');
+  const log = { log_type: 'DEFER', content_text: '延期' };
+  assert.equal(logContent({ ...log, meta: { reason: null } }), '');
+  assert.equal(logContent({ ...log, meta: { reason: '  ' } }), '');
+  assert.equal(logContent({ ...log, meta: { reason: '设备放假' } }), '延期原因：设备放假');
+  assert.equal(logContent({ ...log, meta: { reason: '延期' } }), '延期原因：延期');
+  assert.equal(logContent(log), '');
+  assert.equal(logContent({ ...log, content_text: '等配件' }), '延期原因：等配件');
+  assert.equal(logContent({ ...log, log_type: 'PROGRESS' }), '延期');
+});
+
 test('截止精确到毫秒，已完成不标超期，筹备与整改显示不同复核状态', () => {
   const { load } = setup();
   const { due, statusText } = load('pages/todo/presentation.ts');
@@ -62,16 +76,26 @@ test('同人整改必须先提交后验收，失去操作资格不能靠旧点�
       throw failure(0);
     },
   };
-  const page = load('pages/todo/detail.vue', 'canVerify,verify,confirmReview,review,reload,row');
+  const available = require('vue').ref(false);
+  modules['@/api/subscription'].canSubscribe = () => available.value;
+  const page = load('pages/todo/detail.vue', 'canVerify,verification,showReminder,showSubmit,verify,confirmReview,review,reload,row');
   hooks.load({ id: 'record' });
   hooks.show();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(page.canVerify.value, true);
+  assert.equal(page.showSubmit.value, true);
+  page.verification.value = { ready: true };
+  assert.equal(page.showReminder.value, false);
+  available.value = true;
+  assert.equal(page.showReminder.value, true);
+  page.verification.value.ready = false;
+  assert.equal(page.showReminder.value, false);
   await page.verify({ operation: 'approve' });
   assert.equal(calls, 0);
   await page.verify({ operation: 'submit-verify' });
   assert.equal(page.review.value, 'check');
   assert.equal(page.row.value.status, 'IN_PROGRESS_OR_VERIFY');
+  assert.equal(page.showSubmit.value, false);
   await page.verify({ operation: 'approve' });
   assert.equal(calls, 1);
   page.confirmReview();
@@ -354,6 +378,42 @@ test('仅有关注列表权限时不导航，也不请求待办详情与日志',
   openTask('record');
 });
 
+test('延期弹窗取消重开还原原期限，需刷新时关闭并阻止旧表单提交', async () => {
+  const { load, modules } = setup();
+  modules['@/utils/request'] = {};
+  const props = modules.vue.reactive({
+    item: {
+      deadline_at: '2027-01-01T23:59:00+08:00',
+      canDefer: true,
+      allowed_operations: ['action.defer'],
+    },
+    needsRefresh: false,
+    reviewing: false,
+    disabled: false,
+  });
+  const form = load(
+    'pages/todo/ResponsibilityEditor.vue',
+    'open,closeDefer,deferring,date,reason,ready,confirm',
+    { defineProps: () => props, defineEmits: () => () => assert.fail('不应提交') },
+  );
+  await form.open('defer');
+  assert.equal(form.deferring.value, true);
+  assert.equal(form.ready.value, false);
+  form.reason.value = '临时调整';
+  form.date.value = '2027-01-02T23:59:00+08:00';
+  assert.equal(form.ready.value, true);
+  form.closeDefer();
+  assert.equal(form.deferring.value, false);
+  await form.open('defer');
+  assert.equal(form.reason.value, '');
+  assert.equal(form.date.value, props.item.deadline_at);
+  form.date.value = '2027-01-02T23:59:00+08:00';
+  props.needsRefresh = true;
+  await tick();
+  assert.equal(form.deferring.value, false);
+  form.confirm();
+});
+
 test('只有延期权的实际复核人到复盘日须双填，之前仅填普通延期内容', () => {
   const { load, modules } = setup();
   modules['@/utils/request'] = {};
@@ -366,14 +426,16 @@ test('只有延期权的实际复核人到复盘日须双填，之前仅填普�
   };
   const sent = [];
   const form = (reviewing) =>
-    load('pages/todo/ResponsibilityEditor.vue', 'mayDefer,open,date,reason,conclusion,confirm', {
+    load('pages/todo/ResponsibilityEditor.vue', 'mayDefer,showDefer,open,date,reason,conclusion,confirm', {
       defineProps: () => ({ item, reviewing, disabled: false }),
       defineEmits: () => (_, value) => sent.push(value),
     });
   const later = '2026-12-30T00:00:00+08:00';
   const due = form(true);
   assert.equal(due.mayDefer.value, true);
+  assert.equal(due.showDefer.value, true);
   due.open('defer');
+  assert.equal(due.showDefer.value, false);
   due.date.value = later;
   due.reason.value = '推迟';
   due.confirm();
@@ -674,7 +736,7 @@ test('AC43 详情卸载后才收到回执，可见的个人待办和首页从头
         modules['../todo/responsibility'] = modules['./responsibility'];
         modules['../todo/presentation'] = modules['./presentation'];
         modules.vue = { ...modules.vue, onMounted: (fn) => show.push(fn), onUnmounted() {} };
-        list = load('pages/home/HomeTasks.vue', 'rows');
+        list = load('pages/home/HomeTasks.vue', 'rows', { defineProps: () => ({ active: true }) });
       } else {
         modules['@dcloudio/uni-app'].onShow = (fn) => show.push(fn);
         modules['@dcloudio/uni-app'].onReachBottom = () => {};

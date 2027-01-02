@@ -78,7 +78,17 @@ VITE_IAM_BASE_URL=https://iam.example.com/api
 
 **启用**　在授权测试范围核实[台账](wechat-review.md)后，API 和所有副本同时配置同一客户端、AppID、环境、模板及 `WECHAT_SEND_ENABLED_AT`，取本次启用的带时区 ISO 8601 时刻。普通重启保留该值，每次从停发恢复必须更新。缺失、非法或未到时刻均停发。只有 `WECHAT_SEND_ENABLED=true` 且模板有效才下发申请。只消费启用后创建的 REAL 事件。同一 AppID 的所有租户和副本共用同一业务 Redis 实例、DB、键前缀和 QPS。配置不得混用不同环境的数据库与队列。
 
-**映射**　每个已审核模板额外提供非空 `fields` 数组，每项只含 `key` 和 `source`。键和来源各自唯一。按官方[发送接口](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)填写审核字段原名。thing 加数字取 summary（固定摘要，最多 20 字），phrase 加数字取 status（最多 5 个汉字），time 或 date 加数字取 deadline 或仅待验收的 submitted（北京时间到分）。不兼容的字段、缺失时间或无有效落点不得带病上线。修改映射或环境需更新 version 并按新启用时间切换。无自由文本、任意网址或来自拍摄内容的字段。落点固定为 pages/todo/detail，只有 id、tenant 两个参数，页面复验当前任职及原单权限。
+**三套整改模板**　[配置生成器](../server/src/config/wechat-templates.ts)对应 `wxce80debca7b67e81`，按[审核台账](wechat-review.md)核对目标登记、模板和页面。先在 server 目录执行 `npm run build`。在已导出目标环境 `IAM_MINI_CLIENT_ID`、`WECHAT_ENV` 的部署终端执行以下命令，给 API 和 Worker 注入相同值。生成器输出的 `approved: true` 表示该映射被选用，不能证明微信已受理消息。生成配置不会开启真发。
+
+```sh
+export WECHAT_APP_ID=wxce80debca7b67e81
+WECHAT_SUBSCRIPTION_TEMPLATES="$(node dist/config/wechat-templates.js)" || exit 1
+export WECHAT_SUBSCRIPTION_TEMPLATES
+```
+
+环境取 developer、trial 或 formal，分别生成版本 `20261230-v1-<环境>`。写入 .env 文件时将单行 JSON 用单引号包裹。关闭真发时预取仍返回空列表。更新映射时同步更新生成器版本，按新启用时间切换。后台需单独配置 store-worker 证书和私钥，核实 IAM 已授权该小程序的取证和收件解析操作。
+
+**映射**　每个模板提供非空 `fields` 数组，每项只含 `key` 和 `source`。键和来源各自唯一。三套整改模板按 ID 校验 AppID、场景和完整字段映射。专用 thing 字段取 store（门店）、task（系统分类与任务类型）、notice（通知类型）、reason（通知原因）或 tip（提示语），最多 20 字。通用模板保留 summary（固定摘要）和 phrase 的 status（最多 5 个汉字）。time 或 date 取 deadline 或仅待验收的 submitted（北京时间到分）。按[发送接口](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)填写原字段名。禁止发送任务原文、任意网址或拍摄内容。落点固定为 pages/todo/detail，只有 id、tenant 两个参数，页面复验当前任职及原单权限。
 
 **保护与排查**　按登记客户端与 AppID 合并取证，本地最多缓存 60 秒并提前 5 秒失效。取证、收件、微信超时分别为 3、3、5 秒，独立熔断，连续 5 次依赖故障暂停 30 秒，单次半开。C04 站内核验默认每秒 1 批，按两仓容量配置 NOTIFICATION_VERIFY_QPS。晨扫每页 50 项。每 5 秒单飞补队，按派单、核对、定时三类各最多 100 条，每租户每类最多 50 条。消息任务只含租户和记录 ID。APM 和出口代理必须禁采微信 URL、报文、请求头及异常原文，禁止自动重试、代理改写与重定向。按尝试 ID、操作、错误类别和耗时定位，禁止复制凭证或用户标识。按[错误表](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)核对映射、字段、页面及证书。暂态最多重试三次，按 5、30、120 秒加至多 20% 抖动，不早于 Retry-After。40001、42001 仅补发一次，43101 只暂停匹配版本，SENT 只表示平台受理。
 

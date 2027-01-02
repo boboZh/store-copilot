@@ -12,27 +12,33 @@
 import { ref, watch } from 'vue';
 import { useAppStore, useUserStore } from '@/stores';
 import { fetchNotices } from '@/api/notifications';
+const props = defineProps<{ active: boolean }>();
 const user = useUserStore();
 const app = useAppStore();
 function openInbox() {
-  if (user.can('notification.read') && app.isConnected)
+  if (props.active && user.can('notification.read') && app.isConnected)
     uni.navigateTo({ url: '/pages/notifications/index' });
 }
 const unread = ref<number>();
 watch(
-  () => [user.viewEpoch, user.can('notification.read'), app.isConnected],
-  async (_, __, onCleanup) => {
+  [
+    () => props.active,
+    () => user.viewEpoch,
+    () => user.can('notification.read'),
+    () => app.isConnected,
+  ],
+  async ([active, epoch, allowed, online], previous, onCleanup) => {
     let current = true;
     onCleanup(() => {
       current = false;
     });
-    unread.value = undefined;
-    if (!user.can('notification.read') || !app.isConnected) return;
+    if (!allowed || !online || epoch !== previous?.[1]) unread.value = undefined;
+    if (!active || !allowed || !online) return;
     try {
       const result = await fetchNotices(undefined, 1);
       if (current) unread.value = result.unread_count;
     } catch {
-      // Do not display a stale unread count.
+      if (current) unread.value = undefined;
     }
   },
   { immediate: true, flush: 'sync' },

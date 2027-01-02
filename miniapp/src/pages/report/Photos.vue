@@ -3,12 +3,30 @@
     <text v-if="selected" class="note"
       >勾选关联图片 · 已选 {{ selected.length }} / {{ images.length }}</text
     >
-    <view class="grid">
-      <view v-for="(photo, i) in images" :key="photo.object_key" class="tile">
+    <view class="photo-grid">
+      <view
+        v-for="(photo, i) in images"
+        :key="photo.object_key"
+        class="thumbnail"
+        :class="{ overlay: overlayCheckbox }"
+      >
         <image v-if="paths[i]" :src="paths[i]" mode="aspectFill" @tap="preview(paths[i])" />
         <text v-else class="note">{{ failed[i] ? '图片失效，请刷新' : '读取中…' }}</text>
         <button
-          v-if="selected"
+          v-if="selected && overlayCheckbox"
+          class="check-button"
+          aria-role="checkbox"
+          :aria-checked="selected.includes(photo.object_key)"
+          :aria-label="'关联第' + (i + 1) + '张图片'"
+          :disabled="disabled"
+          @tap.stop="emit('change', toggle(selected, photo.object_key))"
+        >
+          <view class="check-box" :class="{ checked: selected.includes(photo.object_key) }">
+            <text v-if="selected.includes(photo.object_key)">✓</text>
+          </view>
+        </button>
+        <button
+          v-else-if="selected"
           :class="{ selected: selected.includes(photo.object_key) }"
           :disabled="disabled"
           @tap="emit('change', toggle(selected, photo.object_key))"
@@ -25,7 +43,12 @@ import { downloadPrivate, releasePrivate } from '@/api/files';
 import { useUserStore } from '@/stores';
 import type { Photo } from '@/api/report';
 import { toggle } from './model';
-const props = defineProps<{ images: Photo[]; selected?: string[]; disabled?: boolean }>();
+const props = defineProps<{
+  images: Photo[];
+  selected?: string[];
+  disabled?: boolean;
+  overlayCheckbox?: boolean;
+}>();
 const emit = defineEmits<{ change: [keys: string[]] }>();
 const paths = ref<string[]>([]);
 const failed = ref<boolean[]>([]);
@@ -64,22 +87,7 @@ function preview(current: string) {
 </script>
 <style lang="scss" scoped>
 @use './report.scss';
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14rpx;
-  margin: 20rpx 0;
-}
-.tile {
-  border-radius: 18rpx;
-  overflow: hidden;
-}
-image {
-  display: block;
-  width: 100%;
-  height: 168rpx;
-  background: $sc-subtle;
-}
+@use './photo-grid.scss';
 button {
   border-radius: 0;
   min-height: 48px;
@@ -99,5 +107,43 @@ button[disabled] {
 }
 button::after {
   border: 0;
+}
+.overlay {
+  position: relative;
+  min-height: 168rpx;
+}
+.overlay .check-button {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 10rpx;
+  width: 84rpx;
+  height: 84rpx;
+  min-height: 0;
+  background: transparent;
+}
+.check-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 10rpx;
+  border: 2px solid white;
+  box-shadow: 0 0 4rpx rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.32);
+  color: white;
+  font-size: 30rpx;
+  font-weight: bold;
+  line-height: 1;
+}
+.check-box.checked {
+  background: $sc-primary;
+}
+.check-button[disabled] {
+  opacity: 0.6;
 }
 </style>

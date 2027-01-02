@@ -59,7 +59,7 @@ for (const kind of ['memos']) {
   });
 }
 
-test('转待办保留输入，刷新失败或上传中失去提交资格不会创建待办', async () => {
+test('转待办刷新失败保留输入，恢复后一次点击完成创建，连点只提交一次', async () => {
   const { open, report, hooks, load, modules, failure, user } = setup();
   const source = { ...card, canConvertToAction: true };
   let reads = 0;
@@ -76,13 +76,15 @@ test('转待办保留输入，刷新失败或上传中失去提交资格不会�
   modules['@/api/files'] = { uploadPrivateImage: () => upload.promise };
   user.checkScope = () => {};
   let writes = 0;
-  report.convert = async () => {
+  let submitted;
+  report.convert = async (_, payload) => {
+    submitted = payload;
     writes++;
     return { id: 'new' };
   };
   const form = load(
     'pages/memos/ConvertForm.vue',
-    'confirm, submit, preview, title, owner, reviewer, deadline, extra',
+    'confirm, title, owner, reviewer, deadline, extra',
     {
       defineProps: () => ({
         card: source,
@@ -117,14 +119,11 @@ test('转待办保留输入，刷新失败或上传中失去提交资格不会�
   assert.equal(writes, 0);
   await page.reload();
   assert.equal(form.title.value, '待办标题');
-  await form.confirm();
-  assert.equal(writes, 0);
-  form.preview.value = undefined;
-  await form.submit();
-  assert.equal(writes, 0);
-  await form.confirm();
-  await form.submit();
+  await Promise.all([form.confirm(), form.confirm()]);
   assert.equal(writes, 1);
+  assert.equal(submitted.title, '待办标题');
+  assert.equal(submitted.confirmation_id, 'id');
+  assert.deepEqual(submitted.evidence_image_urls, ['image-key']);
 });
 
 test('记事按记录所属门店限制手动交接，当前角色有交班读取时允许提交', async () => {
@@ -152,7 +151,7 @@ test('记事按记录所属门店限制手动交接，当前角色有交班读�
   assert.equal(submitted.length, 1);
 });
 
-test('整改两字段独立预选，空候选不提交，取消不落库，过期须重做预览', async () => {
+test('整改两字段独立预选，空候选不提交，确认凭据过期不创建', async () => {
   const { load, modules, report, user } = setup();
   modules.vue = { ...modules.vue, onMounted() {}, onUnmounted() {} };
   modules['@/features/voice/images'] = {};
@@ -162,7 +161,7 @@ test('整改两字段独立预选，空候选不提交，取消不落库，过�
   const makeForm = () =>
     load(
       'pages/memos/ConvertForm.vue',
-      'load,confirm,preview,submit,owner,reviewer,error,selected',
+      'load,confirm,owner,reviewer,error,selected',
       {
         defineProps: () => ({ card: source, images: [{ object_key: '原图' }] }),
         defineEmits: () => () => {},
@@ -228,7 +227,6 @@ test('整改两字段独立预选，空候选不提交，取消不落库，过�
   form.selected.value = [];
   form.owner.value = 'two';
   await form.confirm();
-  await form.submit();
   assert.match(form.error.value, /过期/);
   assert.equal(commits, 0);
 });
@@ -1070,7 +1068,7 @@ test('转单预览或提交时人选失效，刷新后要求重选，保留有�
     user.checkScope = () => {};
     const form = load(
       'pages/memos/ConvertForm.vue',
-      'load,confirm,submit,owner,reviewer,title,deadline,selected,preview,error,refreshOptions,selectPerson',
+      'load,confirm,owner,reviewer,title,deadline,selected,error,refreshOptions,selectPerson',
       {
         defineProps: () => ({
           card: { ...card, canConvertToAction: true },
@@ -1114,8 +1112,6 @@ test('转单预览或提交时人选失效，刷新后要求重选，保留有�
     form.title.value = '修改后';
     form.deadline.value = 'later';
     await form.confirm();
-    if (!lostReviewer) await form.submit();
-    assert.equal(form.preview.value, undefined);
     assert.equal(reads, 2);
     if (!lostReviewer) {
       assert.equal(form.refreshOptions.value, true);
@@ -1134,9 +1130,8 @@ test('转单预览或提交时人选失效，刷新后要求重选，保留有�
     form.selectPerson(lostReviewer ? 'reviewer' : 'assignee', 'one');
     await form.confirm();
     assert.equal(previews, 2);
-    assert.equal(commits, lostReviewer ? 0 : 1);
+    assert.equal(commits, lostReviewer ? 1 : 2);
     // 资格在重新取名单前恢复，两人都在名单中也要重新点选。
-    await form.submit();
     await form.confirm();
     assert.equal(previews, 2);
     assert.match(form.error.value, /重新点选/);
@@ -1200,4 +1195,86 @@ test('巡查编辑遇版本冲突必须回读前台最新卡片，不能直接�
   assert.equal(page.ready.value, false);
   await page.save(input);
   assert.equal(writes, 1);
+});
+
+test('记事转待办弹窗按角色显示候选，长列表改选和取消互不影响', async () => {
+  const { load, modules, report, user } = setup();
+  modules.vue = { ...modules.vue, onMounted() {}, onUnmounted() {} };
+  modules['@/features/voice/images'] = {};
+  modules['@/api/files'] = {};
+  user.checkScope = () => {};
+  const form = load('pages/memos/ConvertForm.vue', 'load,picking,activeRole,pick,owner,reviewer', {
+    defineProps: () => ({ card: { ...card, canConvertToAction: true } }),
+    defineEmits: () => () => {},
+  });
+  const assignees = Array.from({ length: 100 }, (_, i) => ({
+    membership_id: String(i),
+    name: '成员' + i,
+  }));
+  report.options = async () => ({
+    assignees,
+    reviewers: assignees.slice(5, 7),
+    default_deadline_at: 'time',
+  });
+  await form.load();
+  form.picking.value = 'assignee';
+  assert.equal(form.activeRole.value.people.length, 100);
+  form.pick('99');
+  assert.equal(form.activeRole.value, undefined);
+  assert.equal(form.owner.value, '99');
+  form.picking.value = 'reviewer';
+  assert.equal(form.activeRole.value.people.length, 2);
+  form.picking.value = undefined;
+  assert.equal(form.reviewer.value, '5');
+  form.picking.value = 'reviewer';
+  form.pick('6');
+  assert.equal(form.reviewer.value, '6');
+  form.picking.value = 'assignee';
+  assert.equal(form.activeRole.value.index, 99);
+  assert.equal(form.activeRole.value.name, '成员99');
+});
+
+test('转待办选图与压缩期间仅显示图片加载状态，创建需单独点击', async () => {
+  const { load, modules, report, user } = setup();
+  modules.vue = { ...modules.vue, onMounted() {}, onUnmounted() {} };
+  const picker = Promise.withResolvers();
+  const compression = Promise.withResolvers();
+  modules['@/features/voice/images'] = {
+    chooseImages: () => picker.promise,
+    compressTemporaryImage: () => compression.promise,
+  };
+  modules['@/api/files'] = {};
+  user.checkScope = () => {};
+  const form = load('pages/memos/ConvertForm.vue', 'choose,confirm,load,pending,busy,extra', {
+    defineProps: () => ({ card: { ...card, canConvertToAction: true } }),
+    defineEmits: () => () => {},
+  });
+  const people = [{ membership_id: 'one', name: '甲' }];
+  report.options = async () => ({ assignees: people, reviewers: people, default_deadline_at: 'time' });
+  const loading = form.load();
+  assert.equal(form.pending.value, 'options');
+  await loading;
+  const choosing = form.choose();
+  assert.equal(form.pending.value, 'images');
+  picker.resolve(['photo']);
+  await tick();
+  assert.equal(form.pending.value, 'images');
+  assert.equal(form.busy.value, true);
+  let previews = 0;
+  report.preview = async () => {
+    previews++;
+    return { confirmation_id: 'expired', expires_at: 1 };
+  };
+  await form.confirm();
+  assert.equal(previews, 0);
+  compression.resolve('compressed');
+  await choosing;
+  assert.equal(form.busy.value, false);
+  assert.equal(form.extra.value[0].path, 'compressed');
+  form.extra.value = [];
+  const creating = form.confirm();
+  assert.equal(form.pending.value, 'create');
+  await creating;
+  assert.equal(previews, 1);
+  assert.equal(form.busy.value, false);
 });

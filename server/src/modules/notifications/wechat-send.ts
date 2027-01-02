@@ -1,5 +1,6 @@
 import { request } from 'node:https';
 import { TLSSocket } from 'node:tls';
+import type { ActionItemType } from '@prisma/client';
 import { shanghaiTime } from '../../common/time/shanghai';
 import { iamId, parseWire } from '../../infra/base-platform/wire';
 import type { Outcome } from './delivery';
@@ -12,25 +13,72 @@ const labels = {
   OVERDUE_ALERT: { summary: '待办已超期，请跟进', status: '已超期' },
 };
 
+const taskTypes: Record<ActionItemType, string> = {
+  COMPLIANCE_FIX: '合规整改',
+  ACTION_PLAN: '行动计划',
+  SOP_SUGGESTION: 'SOP建议',
+  NEW_STORE_PREP: '新店筹备',
+};
+type MessageContext = {
+  store?: string;
+  category?: string;
+  actionType?: ActionItemType;
+  deadline?: Date | null;
+  submitted?: Date;
+};
+
+// Names can be edited in the console. Check the entire name before shortening it.
+function safeName(input?: string) {
+  const name = input?.trim();
+  if (!name || !/^[\p{Script=Han}a-zA-Z0-9 （）()·&-]+$/u.test(name)) return;
+  if (/\d{11}/.test(name.replace(/\D/g, ''))) return;
+  return [...name].slice(0, 20).join('').trim();
+}
+
+function fieldValue(
+  scene: Template['scene'],
+  source: Template['fields'][number]['source'],
+  context: MessageContext,
+) {
+  switch (source) {
+    case 'summary':
+    case 'status':
+      return labels[scene][source];
+    case 'store':
+      return safeName(context.store);
+    case 'task': {
+      if (!context.actionType) return;
+      const type = taskTypes[context.actionType];
+      const category = safeName(context.category);
+      return category && category !== type ? category + '·' + type : type;
+    }
+    case 'notice':
+      return '食安红线整改派单';
+    case 'reason':
+      return '发现食品安全红线问题';
+    case 'tip':
+      return scene === 'OVERDUE_ALERT' ? '任务已逾期，请及时跟进处理' : '请立即查看并处理';
+    case 'deadline':
+    case 'submitted': {
+      const time = context[source];
+      if (!time || !Number.isFinite(+time)) return;
+      return shanghaiTime(time).slice(0, 16).replace('T', ' ');
+    }
+  }
+}
+
 // Never interpolate user-authored task titles, descriptions or external links.
 export function renderMessage(
   item: Template,
   event: { tenantId: string; bizId: string },
-  times: { deadline?: Date | null; submitted?: Date } = {},
+  context: MessageContext = {},
 ) {
   if (!iamId.safeParse(event.tenantId).success || !iamId.safeParse(event.bizId).success) return;
   const data: Record<string, { value: string }> = {};
   for (const { key, source } of item.fields) {
-    let value: string;
-    if (source === 'summary' || source === 'status') {
-      value = labels[item.scene][source];
-      if (source === 'status' ? !/^\p{Script=Han}{1,5}$/u.test(value) : [...value].length > 20)
-        return;
-    } else {
-      const time = times[source];
-      if (!time || !Number.isFinite(+time)) return;
-      value = shanghaiTime(time).slice(0, 16).replace('T', ' ');
-    }
+    const value = fieldValue(item.scene, source, context);
+    if (!value || [...value].length > 20) return;
+    if (source === 'status' && !/^\p{Script=Han}{1,5}$/u.test(value)) return;
     data[key] = { value };
   }
   return {

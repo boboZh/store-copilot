@@ -1,0 +1,24 @@
+甲企业记事数 2 待办数 7 未确认巡查 [{"rawText":"联调1231 待交接巡查 检查窗锁","supervisorNameSnapshot":"周"},{"rawText":"联调1231 交接后新单核对默认人","supervisorNameSnapshot":"周"}]
+联调1231 冷柜门封条破损，需要维修 ca8df783-d4e2-49d6-85a6-4a19546d0f54 DONE 陈 执行 周 复核 原图字节 15063
+   TRANSFER 周 复核职责交接
+   SUBMIT_VERIFY 陈 封条已更换，冷柜关门正常 15416
+   APPROVE 周 封条更换已核实
+联调1231 后门通道堆放纸箱，需要整改 3ded56ca-3539-4f65-841d-190787b8c40a DONE 李明 执行 周 复核 原图字节 14207
+   SUBMIT_VERIFY 李明 已清走 15320
+   REJECT 周 请补通道全景
+   SUBMIT_VERIFY 李明 已补通道全景，纸箱全部清走 15164
+   APPROVE 周 通道畅通
+联调1231 撤权测试 清理杂物 1655a28b-ba71-4048-af84-02c894836525 TODO 李明 执行 周 复核 原图字节 14898
+   TRANSFER 周 复核职责交接
+联调1231 转派一 复核人保留 8164403c-50ec-4237-a0ca-4ffcf3a18154 TODO 李明 执行 周 复核 原图字节 14894
+   TRANSFER 周 联调换班，由李明处理
+联调1231 转派二 执行人交出 cf637b10-1279-495c-b6a3-ed4e19badea6 TODO 陈 执行 周 复核 原图字节 15236
+   TRANSFER 周 交由陈继续处理
+   TRANSFER 周 复核职责交接
+联调1231 转派三 回执中断 418a4698-e088-4f07-94cb-4d6dc5d047ae TODO 陈 执行 周 复核 原图字节 15196
+   TRANSFER 周 回执中断仅执行一次
+   TRANSFER 周 复核职责交接
+联调1231 新版冷柜表单复测 97ecc508-04e7-46b0-b63a-f8d484de9234 TODO 陈 执行 周 复核 原图字节 14349
+同账号不同任职，新任职有效授权 1 条，现有 7 单执行或复核 0 条。
+
+另开独立空库，直接确认版 1 条记事，1 张任务 [{"id":"b792a6d6-bb0c-486c-a20f-5bb654cd27af","status":"TODO","title":"联调1231 冷柜门封条破损，需要维修","assigneeNameSnapshot":"陈","reviewerNameSnapshot":"林"}]

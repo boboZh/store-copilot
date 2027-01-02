@@ -35,6 +35,7 @@ export async function readAction(id: string) {
 type ChangeLog = ActionLog & {
   meta?: {
     review_conclusion?: string;
+    reason?: string | null;
     kind?: string;
     from?: { name: string };
     to?: { name: string };
@@ -42,6 +43,15 @@ type ChangeLog = ActionLog & {
     deadlineAt?: string;
   };
 };
+export function logContent(log: ChangeLog) {
+  if (log.log_type !== 'DEFER') return log.content_text;
+  // 未填原因时服务端也会写入“延期”，优先使用独立的原因字段。
+  const content = log.content_text.trim();
+  const reason =
+    log.meta?.reason === undefined ? (content === '延期' ? '' : content) : log.meta.reason?.trim();
+  return reason ? '延期原因：' + reason : '';
+}
+
 export function changeSummary(log: ChangeLog) {
   const meta = log.meta;
   if (log.log_type === 'TRANSFER' && meta?.from?.name && meta.to?.name)

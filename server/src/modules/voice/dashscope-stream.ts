@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 interface AsrModel {
   model: string;
-  vocabularyId: string;
+  vocabularyId?: string;
 }
 
 export interface AsrOptions {
@@ -121,7 +121,7 @@ export class DashScopeStream {
           ...(target.model === 'qwen-audio-3.1-asr-flash-message'
             ? { intermediate_result_enabled: true }
             : {}),
-          vocabulary_id: target.vocabularyId,
+          ...(target.vocabularyId ? { vocabulary_id: target.vocabularyId } : {}),
         },
         input: {},
       });

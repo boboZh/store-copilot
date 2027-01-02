@@ -22,8 +22,13 @@ const headers = {
 const dictionaries = {
   [id(1)]: { major: 'one-major', backup: 'one-backup' },
   [id(2)]: { major: 'two-major', backup: 'two-backup' },
+  [id(5)]: { major: 'one-major', backup: 'one-backup' },
 };
-function config(url: string, mapping: unknown = dictionaries) {
+function config(
+  url: string,
+  mapping: unknown = dictionaries,
+  overrides: Record<string, string> = {},
+) {
   return voiceConfig(
     new ConfigService({
       ASR_TENANT_VOCABULARIES: JSON.stringify(mapping),
@@ -31,16 +36,70 @@ function config(url: string, mapping: unknown = dictionaries) {
       ASR_API_KEY: 'cloud-only',
       ASR_MODEL_MAJOR: 'main',
       ASR_MODEL_FALLBACK: 'backup',
+      ...overrides,
     }),
   );
 }
 
-it('does not substitute POC vocabularies or allow missing or cross-tenant IDs', () => {
-  expect(config('wss://test', {}).tenants.size).toBe(0);
+it('uses native models for an empty mapping even with POC vocabulary IDs', () => {
+  const { tenants, nativeOptions } = config(
+    'wss://test',
+    {},
+    {
+      MAJOR_VOCABULARY_ID: 'poc-main',
+      FALLBACK_VOCABULARY_ID: 'poc-backup',
+    },
+  );
+  expect(tenants.size).toBe(0);
+  expect(nativeOptions?.major).toEqual({ model: 'main' });
+  expect(nativeOptions?.backup).toEqual({ model: 'backup' });
+});
+
+it.each(['ASR_API_KEY', 'ASR_MODEL_MAJOR', 'ASR_MODEL_FALLBACK'])(
+  'keeps ASR unavailable without %s and rejects configured dictionaries',
+  (key) => {
+    expect(config('wss://test', {}, { [key]: '' }).nativeOptions).toBeUndefined();
+    expect(() => config('wss://test', dictionaries, { [key]: '' })).toThrow(/ASR API key/);
+  },
+);
+
+it('rejects the upgrade with 503 when ASR itself is unavailable', async () => {
+  const app = Fastify();
+  const authorize = jest.fn(async () => ({
+    tenant: id(7),
+    expiresAt: Date.now() + 60000,
+    context: { ref: headers['x-session-ref'], version: '1' },
+  }));
+  try {
+    await registerVoiceGateway(app, {
+      path,
+      access: { authorize },
+      ...config('wss://test', {}, { ASR_API_KEY: '' }),
+    });
+    await app.ready();
+    await expect(app.injectWS(path, { headers })).rejects.toThrow('response: 503');
+    expect(authorize).toHaveBeenCalledTimes(1);
+  } finally {
+    await app.close();
+  }
+});
+
+it('allows explicit sharing of both dictionaries or just one model’s dictionary', () => {
+  const { tenants } = config('wss://test', {
+    ...dictionaries,
+    [id(6)]: { major: 'one-major', backup: 'six-backup' },
+  });
+  expect(tenants.get(id(5))).toEqual(tenants.get(id(1)));
+  expect(tenants.get(id(6))?.major.vocabularyId).toBe('one-major');
+  expect(tenants.get(id(6))?.backup.vocabularyId).toBe('six-backup');
+  expect(tenants.has(id(7))).toBe(false);
+});
+
+it('rejects incomplete or blank vocabulary IDs', () => {
   expect(() => config('wss://test', { [id(1)]: { major: 'one' } })).toThrow(/ASR_TENANT/);
-  expect(() =>
-    config('wss://test', { ...dictionaries, [id(2)]: { major: 'one-backup', backup: 'other' } }),
-  ).toThrow(/shared/);
+  expect(() => config('wss://test', { [id(1)]: { major: ' ', backup: 'one-backup' } })).toThrow(
+    /ASR_TENANT/,
+  );
 });
 
 describe('business voice gateway', () => {
@@ -49,7 +108,7 @@ describe('business voice gateway', () => {
   let url: string;
   let expires: number;
   let revoked = false;
-  const requests: string[] = [];
+  const requests: { model: string; parameters: { vocabulary_id?: string } }[] = [];
   const frames: Buffer[] = [];
   const clients: WebSocket[] = [];
   const contexts: string[][] = [];
@@ -89,14 +148,14 @@ describe('business voice gateway', () => {
           return;
         }
         const key = command.payload.parameters.vocabulary_id;
-        requests.push(key);
+        requests.push(command.payload);
         const event = key === 'two-major' ? 'task-failed' : 'task-started';
         ws.send(JSON.stringify({ header: { event } }));
       });
     });
     const address = cloud.address();
     if (!address || typeof address === 'string') throw Error('no port');
-    const { tenants } = config('ws://127.0.0.1:' + address.port);
+    const options = config('ws://127.0.0.1:' + address.port);
     app = Fastify();
     app.addHook('onRequest', (req, _reply, done) =>
       requestContext.run({ requestId: req.id }, done),
@@ -141,8 +200,8 @@ describe('business voice gateway', () => {
         },
       ),
     };
-    await registerVoiceGateway(app, { path, access, tenants });
-    await registerVoicePoc(app, { ...tenants.get(id(1))!, token: pocToken });
+    await registerVoiceGateway(app, { path, access, ...options });
+    await registerVoicePoc(app, { ...options.tenants.get(id(1))!, token: pocToken });
     url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http:', 'ws:') + path;
   });
 
@@ -167,7 +226,7 @@ describe('business voice gateway', () => {
     [{ 'x-operation': 'memo.create', 'x-resource-id': id(8) }, 400],
     [{ 'x-workstream': 'B', 'x-operation': 'inspection.create' }, 403],
     [{ 'x-store-id': id(4), 'x-tenant-id': id(2) }, 403],
-    [{ authorization: 'Bearer unconfigured' }, 503],
+    [{ authorization: 'Bearer unconfigured', 'x-store-id': id(4) }, 403],
     [{ authorization: 'Bearer down' }, 503],
   ] as const)('rejects %j before WebSocket upgrade with %d', async (change, status) => {
     await expect(app.injectWS(path, { headers: { ...headers, ...change } })).rejects.toThrow(
@@ -224,6 +283,38 @@ describe('business voice gateway', () => {
     expect(debug.headers['x-context-version']).toBeUndefined();
   });
 
+  it.each(['main', 'backup'])('transcribes on %s without a tenant dictionary', async (model) => {
+    const client = connect({ authorization: 'Bearer unconfigured', 'x-tenant-id': id(1) });
+    const events: object[] = [];
+    client.on('message', (raw) => {
+      const event = JSON.parse(raw.toString());
+      events.push(event);
+      if (event.type === 'ready' && model === 'backup') {
+        const primary = [...cloud.clients][0];
+        primary.send(JSON.stringify({ header: { event: 'task-failed' } }));
+      } else if (event.type === 'ready' || event.type === 'fallback') {
+        client.send(Buffer.from([1, 0]));
+        client.send('{"type":"finish"}');
+      }
+    });
+    await once(client, 'close');
+    expect(requests.map((request) => request.model)).toEqual(
+      model === 'main' ? ['main'] : ['main', 'backup'],
+    );
+    for (const request of requests) expect(request.parameters).not.toHaveProperty('vocabulary_id');
+    expect(events).toEqual([
+      { type: 'ready' },
+      ...(model === 'backup' ? [{ type: 'fallback', gap: false }] : []),
+      {
+        type: 'transcript',
+        segmentId: model === 'main' ? '0' : 'backup-0',
+        text: '门店',
+        final: true,
+      },
+      { type: 'finished' },
+    ]);
+  });
+
   it('uses the verified tenant for both models, isolates scopes and drains the stream', async () => {
     const first = connect({ 'x-tenant-id': id(2) });
     const [ready] = await once(first, 'message');
@@ -244,7 +335,11 @@ describe('business voice gateway', () => {
       }
     });
     await once(second, 'close');
-    expect(requests).toEqual(['one-major', 'two-major', 'two-backup']);
+    expect(requests.map((request) => request.parameters.vocabulary_id)).toEqual([
+      'one-major',
+      'two-major',
+      'two-backup',
+    ]);
     expect(contexts).toEqual([
       [id(1), id(11)],
       [id(2), id(12)],
@@ -271,7 +366,7 @@ describe('business voice gateway', () => {
     await closed;
     expect(frames).toHaveLength(0);
     await expect(app.injectWS(path, { headers })).rejects.toThrow('response: 403');
-    expect(requests).toEqual(['one-major']);
+    expect(requests.map((request) => request.parameters.vocabulary_id)).toEqual(['one-major']);
   });
 
   it('does not start a backup if the token expires during failover', async () => {

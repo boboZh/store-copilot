@@ -80,7 +80,7 @@ export async function startWorkers({ only, writer, sender }: Options = {}) {
     isGlobal: true,
     cache: true,
     expandVariables: true,
-    envFilePath: ['.env.local', '.env'],
+    envFilePath: ['.env.worker.local', '.env.local', '.env'],
     validate(raw) {
       const env = validateWorkerEnv(raw);
       ai = only !== 'notifications' && env.ENABLE_AI_WORKER;

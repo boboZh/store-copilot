@@ -248,6 +248,20 @@ describe('Server Skeleton (Config, Validation, Response, Exception, Health)', ()
     expect(() => validateEnv({ APP_PORT: '99999' })).toThrow('Invalid environment configuration');
   });
 
+  it('uses the shared HTTPS gateway for private files only in development', () => {
+    const gateway = { BFF_ORIGIN: 'https://admin.store.test:8444' };
+    expect(validateEnv(gateway).PUBLIC_API_BASE_URL).toBe('https://admin.store.test:8444/api/v1');
+    expect(validateEnv({ ...gateway, API_PREFIX: '/custom/v1/' }).PUBLIC_API_BASE_URL).toBe(
+      'https://admin.store.test:8444/custom/v1',
+    );
+    const explicit = 'https://mini.example.org/api/v1';
+    expect(validateEnv({ ...gateway, PUBLIC_API_BASE_URL: explicit }).PUBLIC_API_BASE_URL).toBe(
+      explicit,
+    );
+    expect(validateEnv({}).PUBLIC_API_BASE_URL).toBeUndefined();
+    expect(validateEnv({ ...gateway, NODE_ENV: 'production' }).PUBLIC_API_BASE_URL).toBeUndefined();
+  });
+
   it('returns unified response envelope and echoes x-request-id on /health/live', async () => {
     const res = await app.inject({
       method: 'GET',

@@ -1,0 +1,11 @@
+17 文本模型调用记录。每个数组依次给出本次尝试的状态和毫秒数。使用虚构名册，未传录音。
+首次
+17a 冷柜插头松了，执行人是李明，明天换插头。 [["ok",6842]] [{"summary":"冷柜插头松动，已明确更换措施，执行人为李明，交付期限为明天。未提及未决问题。","assignee":"李明","missing":false,"action":true}]
+17b 后门纸箱要清走，李明不用处理。 [["timeout",10007],["timeout",10032]] unavailable
+17c 灯管坏了，由李明华负责整改。 [["timeout",10004],["timeout",10015]] unavailable
+17d 门口积水由我负责整改。仓库纸箱也需要清走。 [["timeout",10003],["timeout",10005]] unavailable
+
+同等时限重试
+17b 后门纸箱要清走，李明不用处理。 [["timeout",10013],["timeout",10012]] unavailable
+17c 灯管坏了，由李明华负责整改。 [["timeout",10005],["timeout",10029]] unavailable
+17d 门口积水由我负责整改。仓库纸箱也需要清走。 [["timeout",10011],["timeout",10012]] unavailable

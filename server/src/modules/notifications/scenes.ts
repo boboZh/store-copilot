@@ -3,6 +3,7 @@ import type { Models, PrismaService } from '../../infra/prisma/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import { parseWire } from '../../infra/base-platform/wire';
 import { z } from 'zod';
+import { storeAppId, storeTemplates } from '../../config/wechat-templates';
 
 const text = z.string().regex(/^\S+$/);
 const template = z
@@ -16,7 +17,10 @@ const template = z
       .array(
         z.union([
           z
-            .object({ key: z.string().regex(/^thing[0-9]+$/), source: z.literal('summary') })
+            .object({
+              key: z.string().regex(/^thing[0-9]+$/),
+              source: z.enum(['summary', 'store', 'task', 'notice', 'reason', 'tip']),
+            })
             .strict(),
           z
             .object({ key: z.string().regex(/^phrase[0-9]+$/), source: z.literal('status') })
@@ -39,7 +43,22 @@ const template = z
       new Set(fields.map((f) => f.key)).size === fields.length &&
       new Set(fields.map((f) => f.source)).size === fields.length &&
       fields.every((f) => f.source !== 'submitted' || scene === 'VERIFY_PENDING'),
-  );
+  )
+  .refine(({ app_id, scene, template_id, fields }) => {
+    const known = storeTemplates.find((item) => item.template_id === template_id);
+    if (!known) {
+      // Other registrations retain only the original generic sources.
+      return fields.every((f) => ['summary', 'status', 'deadline', 'submitted'].includes(f.source));
+    }
+    return (
+      app_id === storeAppId &&
+      scene === known.scene &&
+      fields.length === known.fields.length &&
+      known.fields.every(({ key, source }) =>
+        fields.some((f) => f.key === key && f.source === source),
+      )
+    );
+  });
 export type Template = z.infer<typeof template>;
 
 export function enabledSince(config: ConfigService, now = new Date()) {

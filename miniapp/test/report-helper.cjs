@@ -32,6 +32,7 @@ function setup() {
     $emit: events.emit.bind(events),
   };
   const modules = {
+    '@/api/subscription': { canSubscribe: () => false },
     vue,
     '@/stores': { useUserStore: () => user, useAppStore: () => app },
     '@/api/auth': { validId: (id) => id === 'record' },
@@ -63,14 +64,15 @@ function setup() {
       compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
     });
     const out = {};
-    new Function('require', 'exports', 'uni', ...Object.keys(globals), outputText)(
+    const bindings = { defineExpose: () => {}, ...globals };
+    new Function('require', 'exports', 'uni', ...Object.keys(bindings), outputText)(
       (key) => {
         assert.ok(modules[key], 'missing ' + key);
         return modules[key];
       },
       out,
       uni,
-      ...Object.values(globals),
+      ...Object.values(bindings),
     );
     return out;
   }

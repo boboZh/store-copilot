@@ -10,6 +10,7 @@ import {
 import { request } from 'node:https';
 import { createServer as createTcpServer, Socket, type AddressInfo } from 'node:net';
 import { TLSSocket } from 'node:tls';
+import { storeAppId, storeTemplateConfig } from '../src/config/wechat-templates';
 import { templates } from '../src/modules/notifications/scenes';
 import { renderMessage, WechatSender } from '../src/modules/notifications/wechat-send';
 
@@ -76,6 +77,67 @@ it('renders only approved summary, status, Beijing time and a fixed, tenant-boun
   expect(
     read([{ ...item, page: 'elsewhere' }, { ...item, app_id: 'foreign' }, item, item]),
   ).toEqual([]);
+});
+
+const client = 'cli_00000000000040008000000000000001';
+function catalog() {
+  return new ConfigService({
+    WECHAT_SEND_ENABLED: true,
+    WECHAT_SEND_ENABLED_AT: '2020-01-01T00:00:00Z',
+    WECHAT_ENV: 'developer',
+    WECHAT_APP_ID: storeAppId,
+    IAM_MINI_CLIENT_ID: client,
+    WECHAT_SUBSCRIPTION_TEMPLATES: storeTemplateConfig(client, 'developer'),
+  });
+}
+
+it('requires a complete, correctly bound field map for each registered template', () => {
+  const config = catalog();
+  const [dispatch, verify, overdue] = templates(config, client);
+  expect(templates(config, 'foreign')).toEqual([]);
+  config.set('WECHAT_ENV', 'formal');
+  expect(templates(config, client)).toEqual([]);
+  config.set('WECHAT_ENV', 'developer');
+  for (const invalid of [
+    { ...dispatch, fields: dispatch.fields.slice(1) },
+    { ...dispatch, scene: 'OVERDUE_ALERT' },
+    {
+      ...verify,
+      fields: verify.fields.map((f) => (f.key === 'time3' ? { ...f, source: 'deadline' } : f)),
+    },
+    { ...overdue, template_id: 'unknown' },
+    { ...overdue, approved: false },
+  ]) {
+    config.set('WECHAT_SUBSCRIPTION_TEMPLATES', JSON.stringify([invalid]));
+    expect(templates(config, client)).toEqual([]);
+  }
+  config.set('WECHAT_APP_ID', 'other');
+  config.set('WECHAT_SUBSCRIPTION_TEMPLATES', JSON.stringify([{ ...verify, app_id: 'other' }]));
+  expect(templates(config, client)).toEqual([]);
+});
+
+it('limits store names, rejects unsafe content and requires the scene-specific timestamp', () => {
+  const [dispatch, verify, overdue] = templates(catalog(), client);
+  for (const store of [
+    '',
+    '   ',
+    '西湖店 138-0000-0000',
+    '门店'.repeat(11) + 'https://example.com',
+  ]) {
+    expect(renderMessage(dispatch, event, { store })).toBeUndefined();
+  }
+  const task = {
+    store: '𠮷'.repeat(21),
+    actionType: 'ACTION_PLAN' as const,
+    deadline: new Date('2026-12-29T16:02:04Z'),
+  };
+  expect(renderMessage(verify, event, task)).toBeUndefined();
+  expect(renderMessage(overdue, event, { ...task, deadline: null })).toBeUndefined();
+  expect(renderMessage(overdue, event, task)?.data).toMatchObject({
+    thing1: { value: '𠮷'.repeat(20) },
+    thing2: { value: '行动计划' },
+    time3: { value: '2026-12-30 00:02' },
+  });
 });
 
 let response = '',

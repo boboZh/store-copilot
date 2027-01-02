@@ -5,12 +5,26 @@
       <text class="note">{{
         prep ? '请填写筹备完成说明，可附照片。' : '至少上传一张整改后照片，并填写整改说明。'
       }}</text>
-      <view class="choices">
-        <view v-for="(file, index) in photos" :key="file.path">
+      <view class="photo-grid">
+        <view v-for="(file, index) in photos" :key="file.path" class="thumbnail">
           <image :src="file.path" mode="aspectFill" @tap="preview(file.path)" />
-          <button class="chip" :disabled="locked" @tap="photos.splice(index, 1)">移除</button>
+          <button
+            class="remove-photo"
+            hover-class="remove-photo-pressed"
+            :aria-label="'移除第' + (index + 1) + '张图片'"
+            :disabled="locked"
+            @tap.stop="photos.splice(index, 1)"
+          >
+            <view class="close-icon" />
+          </button>
         </view>
-        <button v-if="photos.length < MAX_IMAGES" class="btn" :disabled="locked" @tap="choose">
+        <button
+          v-if="photos.length < MAX_IMAGES"
+          class="add-photo"
+          :disabled="locked"
+          @tap="choose"
+        >
+          <text class="add-icon">＋</text>
           添加照片
         </button>
       </view>
@@ -35,12 +49,13 @@
     <SubscribeHint
       v-if="submitting && !prep"
       ref="subscription"
+      hide-hint
       operation="action.rectify.execute"
     />
-    <button v-if="submitting" class="btn primary" :disabled="!ready" @tap="submit">
-      {{ prep ? '提交复核' : '提交验收' }}
+    <button v-if="submitting && prep" class="btn primary" :disabled="!ready" @tap="submit">
+      提交复核
     </button>
-    <view v-else class="choices">
+    <view v-else-if="!submitting" class="choices">
       <button class="btn danger" :disabled="!ready" @tap="decide('reject')">打回重改</button>
       <button class="btn primary" :disabled="!ready" @tap="decide('approve')">
         {{ prep ? '复核通过' : '验收通过' }}
@@ -158,16 +173,13 @@ function decide(operation: 'approve' | 'reject') {
   if (ready.value && !props.submitting)
     emit('save', { operation, body: { content_text: text.value.trim() } });
 }
+defineExpose({ ready, submit });
 </script>
 <style scoped lang="scss">
 @use '../report/report.scss';
+@use '../report/photo-grid.scss';
 .field {
   box-sizing: border-box;
-}
-image {
-  width: 166rpx;
-  height: 166rpx;
-  border-radius: 20rpx;
 }
 .btn {
   flex: 1;

@@ -49,8 +49,8 @@ npm run dev:mp-weixin
 
 | 变量 | 开发默认值 | 用途 |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://127.0.0.1:3000/api/v1` | 默认业务请求，例如 `/health/live` |
-| `VITE_IAM_BASE_URL` | `http://127.0.0.1:8080/api` | `service: 'iam'`，微信登录追加 `/auth/wechat/login` |
+| `VITE_API_BASE_URL` | `https://admin.store.test:8444/api/v1` | 业务请求和私有图片下载，须与[后端文件代理地址](../deploy/README.md#微信小程序联调)一致 |
+| `VITE_IAM_BASE_URL` | `https://auth.iam.test:8443/api` | `service: 'iam'`，微信登录追加 `/auth/wechat/login` |
 
 构建时设置 VITE_IAM_CLIENT_ID，与服务端 IAM_MINI_CLIENT_ID 一致。正式登录、票据绑定、自动选择企业、刷新与远端退出见 [IAM 2.1.0 微信接入](../docs/微信小程序登录请求响应契约.md)。已认证用户可没有门店，按业务 /me 的当前任职、已选角色与授权范围加载视角。切换企业先查 IAM 本人候选，再用当前 AT 换取目标企业的新会话。旧请求和离线队列按原会话和任职授权分区隔离。
 

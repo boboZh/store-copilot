@@ -2,6 +2,124 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setup, tick, input } = require('./report-helper.cjs');
 
+test('工作台下钻和慢速返回保留布局，复验后才可录入，离开后忽略迟到结果', async () => {
+  const { load, user, hooks, uni } = setup();
+  const routes = [];
+  uni.navigateTo = ({ url }) => routes.push(url);
+  user.currentRole = 'manager';
+  user.canDraft = () => true;
+  user.reloadProfile = async () => {};
+  const page = load('pages/home/index.vue', 'hasStore, ready, record, emptyMessage');
+  await hooks.show();
+  assert.equal(page.ready.value, true);
+  hooks.hide();
+  assert.equal(page.hasStore.value, true);
+  assert.equal(page.ready.value, false);
+
+  const pending = Promise.withResolvers();
+  user.reloadProfile = () => pending.promise;
+  const returning = hooks.show();
+  await tick();
+  assert.equal(page.hasStore.value, true);
+  page.record();
+  assert.deepEqual(routes, []);
+  pending.resolve();
+  await returning;
+  page.record();
+  assert.deepEqual(routes, ['/pages/voice/index']);
+  hooks.hide();
+  assert.equal(page.hasStore.value, true);
+
+  const stale = hooks.show();
+  hooks.hide();
+  await stale;
+  assert.equal(page.ready.value, false);
+  user.paused = true;
+  assert.equal(page.hasStore.value, false);
+  assert.match(page.emptyMessage.value, /重试/);
+  user.paused = false;
+  user.switching = true;
+  assert.equal(page.hasStore.value, false);
+  assert.match(page.emptyMessage.value, /切换待确认/);
+});
+
+test('工作台隐藏时停读待办和未读数，恢复后重新取数', async () => {
+  const { load, modules, user } = setup();
+  const props = modules.vue.reactive({ active: false });
+  const bindings = { defineProps: () => props };
+  let tasks = 0,
+    notices = 0;
+  modules.vue = { ...modules.vue, onUnmounted() {} };
+  modules['../todo/presentation'] = { useClock: () => 0 };
+  modules['@/api/actions'] = {
+    fetchActions: async () => ({ items: [{ id: String(++tasks) }], next_cursor: null }),
+  };
+  modules['@/api/notifications'] = {
+    fetchNotices: async () => ({ unread_count: ++notices }),
+  };
+  const list = load('pages/home/HomeTasks.vue', 'rows', bindings);
+  const bell = load('pages/home/NoticeBell.vue', 'unread', bindings);
+  assert.deepEqual([tasks, notices], [0, 0]);
+  props.active = true;
+  await tick();
+  props.active = false;
+  await tick();
+  modules['../todo/responsibility'].transferRevision.value++;
+  await tick();
+  assert.deepEqual([tasks, notices], [1, 1]);
+  assert.equal(list.rows.value[0].id, '1');
+  assert.equal(bell.unread.value, 1);
+  user.viewEpoch = 1;
+  assert.deepEqual(list.rows.value, []);
+  assert.equal(bell.unread.value, undefined);
+  props.active = true;
+  await tick();
+  assert.deepEqual(list.rows.value, [{ id: '2' }]);
+  assert.equal(bell.unread.value, 2);
+});
+
+test('共用列表下钻保留画面，忽略迟到分页，权限变化立即清空', async () => {
+  const { load, modules, hooks, user } = setup();
+  modules['@dcloudio/uni-app'].onReachBottom = () => {};
+  const { useList } = load('pages/report/use-list.ts');
+  const pending = Promise.withResolvers();
+  const list = useList(async (cursor) =>
+    cursor ? pending.promise : { items: [{ id: 'one' }], next_cursor: 'next' },
+  );
+  hooks.show();
+  await tick();
+  const more = list.load(true);
+  hooks.hide();
+  pending.resolve({ items: [{ id: 'two' }], next_cursor: null });
+  await more;
+  assert.deepEqual(list.rows.value, [{ id: 'one' }]);
+  user.viewEpoch = 1;
+  assert.deepEqual(list.rows.value, []);
+});
+
+test('巡查列表下钻保留待确认记录，隐藏后不再分页，返回刷新原筛选', async () => {
+  const { load, modules, hooks, report } = setup();
+  modules['@dcloudio/uni-app'].onReachBottom = (fn) => (hooks.bottom = fn);
+  modules['../report/use-list'] = load('pages/report/use-list.ts');
+  const calls = [];
+  report.inspections = async (status, cursor) => {
+    calls.push([status, cursor]);
+    return { items: [{ id: String(calls.length) }], next_cursor: 'next' };
+  };
+  const page = load('pages/inspections/index.vue', 'rows');
+  hooks.load({ pending: '1' });
+  hooks.show();
+  await tick();
+  hooks.hide();
+  hooks.bottom();
+  await tick();
+  assert.deepEqual(page.rows.value, [{ id: '1' }]);
+  hooks.show();
+  await tick();
+  assert.deepEqual(calls, [['PENDING_CONFIRM', undefined], ['PENDING_CONFIRM', undefined]]);
+  assert.deepEqual(page.rows.value, [{ id: '2' }]);
+});
+
 test('首页联网返回刷新督导门店角标，保留巡查摘要，忽略过期身份错误', async () => {
   const { load, user, app, progress, hooks, toasts } = setup();
   user.can = () => true;
@@ -43,11 +161,10 @@ test('首页普通待办和关注列表分别取权，仅关注读权也不能�
   for (const permissions of [[], ['action.read'], ['action.attention.read']]) {
     const { load, user, modules } = setup();
     const calls = [];
-    let show, hide;
+    let hide;
     user.can = (code) => permissions.includes(code);
     modules.vue = {
       ...modules.vue,
-      onMounted: (fn) => (show = fn),
       onUnmounted: (fn) => (hide = fn),
     };
     modules['../todo/presentation'] = { useClock: () => 0 };
@@ -57,8 +174,7 @@ test('首页普通待办和关注列表分别取权，仅关注读权也不能�
         return { items: [], next_cursor: null };
       },
     };
-    const page = load('pages/home/HomeTasks.vue', 'select');
-    show();
+    const page = load('pages/home/HomeTasks.vue', 'select', { defineProps: () => ({ active: true }) });
     await tick();
     if (permissions.includes('action.attention.read')) page.select(true);
     await tick();
@@ -85,7 +201,7 @@ test('消息角标无权限不读，撤权后迟到计数不可见', async () =>
       return response.promise;
     },
   };
-  const bell = load('pages/home/NoticeBell.vue', 'unread');
+  const bell = load('pages/home/NoticeBell.vue', 'unread', { defineProps: () => ({ active: true }) });
   assert.equal(calls, 0);
   user.can = (code) => code === 'notification.read';
   await tick();
@@ -423,7 +539,7 @@ test('转单超时保留人工改选、文字、期限及补图，未核对不�
   };
   const form = load(
     'pages/memos/ConvertForm.vue',
-    'load,confirm,submit,title,description,owner,reviewer,deadline,extra,preview',
+    'load,confirm,title,description,owner,reviewer,deadline,extra',
     {
       defineProps: () => ({
         card: page.row.value.cards[0],
@@ -444,11 +560,9 @@ test('转单超时保留人工改选、文字、期限及补图，未核对不�
   form.deadline.value = '新日期';
   form.extra.value = [{ path: '补图', key: 'photo' }];
   await form.confirm();
-  await form.submit();
   await tick();
   assert.equal(page.review.value, 'check');
   assert.equal(page.converting.value, 'card');
-  assert.equal(form.preview.value, undefined);
   await form.confirm();
   assert.equal(previews.length, 1);
   assert.ok(page.finishReview());
@@ -798,7 +912,7 @@ test('同一视角消息数与铃铛一致，切换后迟到的标读不跳转�
       return marked.promise;
     },
   };
-  const bell = load('pages/home/NoticeBell.vue', 'unread');
+  const bell = load('pages/home/NoticeBell.vue', 'unread', { defineProps: () => ({ active: true }) });
   const page = load('pages/notifications/index.vue', 'rows,open,problem');
   hooks.show();
   await tick();

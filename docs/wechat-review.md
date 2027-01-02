@@ -1,15 +1,15 @@
 # 门店智能协同 · 微信审核台账与填报稿
 
-2026-12-21，目标为 `miniapp/src/manifest.json` 的 `wxce80debca7b67e81`。后台受访问限制，以下进度依据项目负责人确认。审核记录只留脱敏状态、日期和模板配置，不收集登录凭证。
+2026-12-31 更新。目标为 `miniapp/src/manifest.json` 的 `wxce80debca7b67e81`。以下进度依据项目负责人确认及提供的微信「我的模板」详情截图。审核记录只留脱敏状态、日期和模板配置，不收集登录凭证。
 
 | 项目 | 当前进度 | 验收证据或待办 |
 | --- | --- | --- |
 | 小程序认证 | 已完成 | 负责人确认该 AppID 已认证 |
 | getPhoneNumber | 已开通，真实换号已调通 | 负责人确认该 AppID 真实凭证成功换号。本次未重测，仍需业务联调拒绝授权、过期和多租户选择 |
 | 用户隐私保护指引 | 未提交，已拟稿 | 核对下方待填项，按实际发布版本勾选，提交后记录版本和结果 |
-| 食安红线即时派单 | 平台状态待核实 | 模板 ID、字段映射、审核状态待回填 |
-| 整改待验收 | 平台状态待核实 | 模板 ID、字段映射、审核状态待回填 |
-| 超期预警 | 平台状态待核实 | 模板 ID、字段映射、审核状态待回填 |
+| 食安红线即时派单 | 已接入 76601 整改问题通知 | 2026-12-28 添加，已核对微信接口与本地报文，真机待验 |
+| 整改待验收 | 已接入 79895 整改验收提醒 | 2026-12-30 添加，已核对微信接口与本地报文，真机待验 |
+| 超期预警 | 已接入 79943 门店巡检整改任务逾期提醒 | 2026-12-30 添加，已核对微信接口与本地报文，真机待验 |
 
 ## 用户隐私保护指引填报稿
 
@@ -29,15 +29,19 @@
 
 发布前逐项验证授权时机和拒绝路径。检查本地草稿切租户隔离、退出清理、原始录音临时文件、日志脱敏、第三方实际留存和图片访问期限。当前 manifest 已写麦克风用途，后台指引和客户端隐私交互仍需单独验收。
 
-## 工单 26 · 真发验收记录（2026-12-28）
+## 工单 26 · 模板登记与真发验收（2026-12-30）
 
-按[专项方案](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)由智能填报后台直发。以下为待填台账，旧表的岗位和字段仅供申请示例。实际接收根据 [F9](iam-store-rbac/06-business-flow-design.md) 中当前有效角色、门店、原单职责、接收能力、意愿和绑定判定。模板未核准、映射不明或真发开关关闭时不向真实用户发出申请或消息。
+按[专项方案](../../integration/docs/iam-store-rbac/08-wechat-subscription.md)由智能填报后台直发。三份截图均显示类目 B2b（商品批发/门店管理），日期为「添加」日期，截图未展示审核日期和所属 AppID。实际接收根据 [F9](iam-store-rbac/06-business-flow-design.md) 中当前有效角色、门店、原单职责、接收能力、意愿和绑定判定。模板未核准、映射不明或真发开关关闭时不向真实用户发出申请或消息。
 
-| 场景 | 实际模板名称、ID、审核日期与状态 | 字段键、类型、长度 | 实际页面路径、版本、环境 | 真机同意、拒绝、收件及点击证据 |
-|---|---|---|---|---|
-| FOOD_SAFETY_DISPATCH | 待核实 | 待填 | 待填 | 未验 |
-| VERIFY_PENDING | 待核实 | 待填 | 待填 | 未验 |
-| OVERDUE_ALERT | 待核实 | 待填 | 待填 | 未验 |
+| 场景 | 微信模板 ID | 微信字段与取值 |
+|---|---|---|
+| FOOD_SAFETY_DISPATCH · 76601 | `rkzdHDwybFSezUKh_SPIvXJy-MYqtVPK4cza4eHNpUU` | 整改门店 thing2、通知类型 thing1「食安红线整改派单」、通知原因 thing4「发现食品安全红线问题」、温馨提示 thing5「请立即查看并处理」 |
+| VERIFY_PENDING · 79895 | `8ujIV2RRVchaAuKnXEGPSf9lYCVMSJJ8fJrw0zkhQwQ` | 门店名称 thing1、整改事项 thing2、最近一次验收提交时间 time3 |
+| OVERDUE_ALERT · 79943 | `GDC2Wdc6xn62ZqoMmtJxqkJZwaGyBtVpEWyKQ5BDtjA` | 门店名称 thing1、任务名称 thing2、当前截止时间 time3、温馨提醒 thing4「任务已逾期，请及时跟进处理」 |
+
+三套[模板配置](../server/src/config/wechat-templates.ts)共用待办详情页 `pages/todo/detail?id=<任务ID>&tenant=<企业ID>`。本机开发配置为 `20261230-v1-developer`，已按用户确认开启本机真发。thing 最多 20 字，门店使用任务关联的门店名，先排除链接、疑似手机号等不安全内容，再按字符截短。整改事项与任务名称用系统固定分类和任务类型生成，例如「标准与食安·合规整改」，无可用分类则使用任务类型。不外发任务标题、描述或客诉原文。time3 为北京时间 `YYYY-MM-DD HH:mm`。缺少必要字段或门店名不安全时停止发送，记录 `INVALID_FIELDS`。
+
+已用隔离库与替身检查三项预取、逐项回执、投递字段和详情参数。三类真机同意、拒绝、收件及点击均未验。2026-12-31 已通过后台独立证书取证，微信模板列表返回目标 AppID 下三项 ID、标题和字段均匹配。IAM 核验当前会话绑定可用。「我的」申请已在开发者工具唤起原生窗口，首屏显示整改问题通知，同一申请有三项 PREPARED。未代选或发送测试通知。生产版本未启用。详见[启用步骤](iam-integration.md#wx-04-后台直发与回退)。
 
 核对实际 AppID、客户端、类目、隐私指引和页面发布版本，按 [W06](../../integration/docs/iam-store-rbac/05-integration-acceptance.md)逐项留脱敏证据。不得记录令牌、OpenID 或原始用户信息。
 
@@ -45,9 +49,9 @@
 
 仓库 manifest 中的微信 AppID 与本页目标一致。已按微信官方[订阅申请](https://developers.weixin.qq.com/miniprogram/dev/api/open-api/subscribe-message/wx.requestSubscribeMessage.html)、[发送参数](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)和[稳定凭据](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-access-token/api_getstableaccesstoken.html)核对接口。三类事件在本地都指向已编译的 `pages/todo/detail`，参数为任务 id 和企业 tenant。使用者进入时复验当前身份与单据权限。代码支持场景摘要、状态、截止时间及验收提交时间，详见[部署映射](iam-integration.md#wx-04-后台直发与回退)。
 
-以上仅证明代码和替身路径。未登录公众平台，未核准任何实际模板、字段、类目、版本或跳转环境。默认模板为 `[]`，真发关闭。不得将测试夹具复制到部署环境。实际台账保持待填，签收条件见[WX-05 交接](iam-store-rbac/wx-04-verification.md)。
+12 月 28 日的核对仅证明代码和替身路径，当时尚未取得实际模板。12 月 30 日已按上表补齐模板 ID 和字段。仓库默认模板仍为 `[]`，真发关闭。不得将测试夹具复制到部署环境。签收条件见[WX-05 交接](iam-store-rbac/wx-04-verification.md)。
 
-## 一次性订阅消息申请材料
+## 一次性订阅消息申请材料（历史参考，实际字段见上表）
 
 2026-12-25，OQ-08 方案 C 与 OQ-09 限速已确认。每日北京时间 09:00（含）至 09:30（不含）扫描。仅原食安红线派单允许全天即时微信，限有权读取和执行该任务且非创建人、非复核人的当前执行人。整改待验收及超期微信只在该窗口发送，窗口外排至下一窗口，重试同样受限。发送前复验租户、任务状态、角色及职责，失效不补发。站内提醒不受微信窗口限制。
 

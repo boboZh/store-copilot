@@ -1,17 +1,21 @@
 <template>
-  <view class="page">
+  <view class="page" :class="{ checking: hasStore && !ready }">
     <inspection-progress />
     <view v-if="!appStore.isConnected" class="offline-banner">
       <text>当前离线，联网后将重新核对权限</text>
     </view>
 
-    <view v-if="visible && !userStore.paused && userStore.currentStore && userStore.currentRole">
+    <view v-if="hasStore && userStore.currentStore">
       <view class="context">
         <text class="badge"
           >{{ userStore.roleName }} ·
           {{ STORE_LIFECYCLE_LABEL[userStore.currentStore.lifecycleStage] }}</text
         >
-        <NoticeBell v-if="userStore.can('notification.read')" />
+        <NoticeBell
+          v-if="userStore.can('notification.read')"
+          :key="userStore.viewEpoch"
+          :active="ready"
+        />
       </view>
       <view class="welcome">
         <view class="content">
@@ -47,7 +51,7 @@
     >
       离线录入文字和图片
     </button>
-    <template v-if="visible && !userStore.paused && userStore.currentStore">
+    <template v-if="hasStore">
       <view
         v-if="userStore.can('memo.create') || userStore.can('inspection.create')"
         class="record"
@@ -61,6 +65,7 @@
       <HomeTasks
         v-if="userStore.can('action.read') || userStore.can('action.attention.read')"
         :key="userStore.viewEpoch"
+        :active="ready"
       />
       <view v-if="progress.canInspect || memos || userStore.can('memo.handover.read')" class="card">
         <navigator
@@ -102,7 +107,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
-import { onHide, onShow } from '@dcloudio/uni-app';
+import { onHide, onShow, onUnload } from '@dcloudio/uni-app';
 import HomeTasks from './HomeTasks.vue';
 import NoticeBell from './NoticeBell.vue';
 import { useProgress } from '@/pages/report/progress';
@@ -113,6 +118,19 @@ const appStore = useAppStore();
 const userStore = useUserStore();
 
 const progress = useProgress();
+// 门店和角色来自当前会话已核验的档案。返回时保留布局，复验通过再开放操作和请求。
+const ready = ref(false);
+const failed = ref(false);
+const hasStore = computed(() =>
+  Boolean(
+    userStore.isLoggedIn &&
+    !userStore.paused &&
+    !userStore.switching &&
+    !failed.value &&
+    userStore.currentStore &&
+    userStore.currentRole,
+  ),
+);
 const switchLabel = computed(() => {
   const stores = userStore.stores.length > 1;
   const roles = (userStore.profile?.roles.length ?? 0) > 1;
@@ -123,37 +141,40 @@ const switchLabel = computed(() => {
 const memos = computed(() => userStore.can('memo.own.read') || userStore.can('memo.managed.read'));
 const emptyMessage = computed(() => {
   if (userStore.switching) return '切换待确认，请继续核对企业';
-  if (userStore.paused) return '权限待核对，请前往我的重试';
-  if (!visible.value) return '正在核对权限';
+  if (userStore.paused || failed.value) return '权限待核对，请前往我的重试';
   if (userStore.profile?.access === 'NONE') return '暂无产品访问资格，请联系管理员';
   if (userStore.profile?.access === 'BASIC') return '暂无角色，请联系管理员分配';
   return userStore.currentRole ? '当前角色暂无可用门店' : '请选择一个角色进入工作台';
 });
 function record() {
+  if (appStore.isConnected && !ready.value) return;
   if (userStore.canDraft('memo.create') || userStore.canDraft('inspection.create'))
     uni.navigateTo({ url: '/pages/voice/index' });
 }
-const visible = ref(false);
 let visit = 0;
 let shown = false;
-onHide(() => {
-  visible.value = false;
+function leave() {
   shown = false;
+  ready.value = false;
   visit++;
-});
+}
+onHide(leave);
+onUnload(leave);
 async function refresh() {
-  visible.value = false;
+  ready.value = false;
+  failed.value = false;
   const request = ++visit;
   if (!appStore.isConnected || !userStore.isLoggedIn || userStore.switching) return;
   const scope = userStore.draftScope;
   try {
     await userStore.reloadProfile();
     if (request !== visit || scope !== userStore.draftScope) return;
-    visible.value = true;
+    ready.value = true;
     if (progress.canInspect) void progress.refresh();
   } catch {
-    if (request === visit && scope === userStore.draftScope)
-      uni.showToast({ title: '权限更新失败，请到“我的”重试', icon: 'none' });
+    if (request !== visit || scope !== userStore.draftScope) return;
+    failed.value = true;
+    uni.showToast({ title: '权限更新失败，请到“我的”重试', icon: 'none' });
   }
 }
 onShow(() => {
@@ -174,6 +195,9 @@ watch(
   padding: 20rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
   background: linear-gradient(#e0f6ef, #f2f6f5 480rpx);
   color: #142e2b;
+}
+.checking {
+  pointer-events: none;
 }
 .welcome {
   position: relative;

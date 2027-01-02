@@ -40,9 +40,7 @@
         <button @tap="login">继续确认</button>
       </view>
       <template v-else>
-        <text v-if="checking" class="muted hint">{{
-          changingTenant ? '正在切换企业' : '正在核对权限'
-        }}</text>
+        <text v-if="changingTenant" class="muted hint">正在切换企业</text>
         <view v-if="message || user.paused" class="error">
           <text>{{ message || '权限待核对，请重试' }}</text>
           <button :disabled="checking" @tap="refresh">重试</button>
@@ -53,7 +51,7 @@
               ? '暂无产品访问资格，请联系管理员'
               : '已进入工作台，请联系管理员分配角色'
           }}</text>
-          <SubscribeHint v-if="user.currentRole && !checking" manual />
+          <SubscribeHint v-if="user.currentRole" manual :disabled="checking" />
           <text v-if="draftRoles" class="muted hint">
             本机有其他角色的草稿，请切回「{{ draftRoles }}」并选择原门店。原授权核验通过后才能继续。
           </text>

@@ -1,0 +1,116 @@
+端口代号 48311 林后台、48312 周后台、48321 林、48322 周、48323 陈、48324 李明。摘录不含请求头和登录数据。
+48311 POST /regions 200
+48311 POST /regions 200
+48311 POST /stores 200
+48311 POST /stores 200
+48311 POST /roles/c28f1b80-c4b1-4e3d-8851-16d4f15b9ada/copy 200
+48311 PUT /roles/e5de8fc6-5564-4d28-81ac-e448bdc7dae5/permissions 200
+48311 POST /roles 200
+48311 POST /grants 200
+48311 POST /grants 200
+48311 POST /grants 200
+48311 POST /grants 200
+48311 POST /grants 200
+48311 POST /grants 200
+48311 PUT /stores/2cc711cc-6014-4c65-abfe-68b5d71db16c/defaults 200
+48311 PUT /me/role 200
+48311 PUT /me/role 200
+48311 PUT /me/role 200
+48321 PUT /me/role 200
+48324 PUT /me/role 200
+48321 PUT /me/role 200
+48321 POST /memos 200
+48321 POST /confirmations 200
+48321 POST /confirmations 200
+48321 POST /memo-cards/b0d52da9-8a59-4b00-bea0-d64aa38a90b9/actions 200
+48321 POST /inspections 200
+48321 POST /inspections/091098b4-5da4-4552-8d9c-d38b1c042588/cards/710174a3-7200-40eb-98f0-dc00509c1a7a 200
+48321 POST /confirmations 200
+48321 POST /inspections/091098b4-5da4-4552-8d9c-d38b1c042588/confirm 200
+48324 POST /actions/3ded56ca-3539-4f65-841d-190787b8c40a/submit-verify 200
+48322 POST /actions/3ded56ca-3539-4f65-841d-190787b8c40a/reject 200
+48324 PUT /me/role 200
+48324 PUT /me/role 200
+48324 POST /actions/3ded56ca-3539-4f65-841d-190787b8c40a/submit-verify 200
+48322 POST /actions/3ded56ca-3539-4f65-841d-190787b8c40a/approve 200
+48321 POST /inspections 200
+48321 POST /confirmations 200
+48312 DELETE /grants/8474baad-3941-49a6-bf21-563026a51f89 200
+48321 POST /inspections/458239c4-d10e-41bd-bd8e-7b4030e528cd/confirm 409 {"code":10005,"message":"当前上下文已变化，请刷新后重新确认","data":null,"details":{"reason":"ROLE_CONTEXT_CHANGED"},"requestId":"req-48","timestamp":"2026-12-31T07:34:48.755Z"}
+48312 POST /grants 200
+48321 POST /confirmations 200
+48321 POST /inspections/458239c4-d10e-41bd-bd8e-7b4030e528cd/confirm 200
+48321 POST /inspections 200
+48321 POST /confirmations 200
+48321 POST /inspections/1076eef1-41f9-4294-8af2-cb75097369ed/confirm 200
+48324 PUT /me/role 200
+48321 POST /inspections 200
+48321 POST /confirmations 200
+48321 POST /inspections/684997c8-dcd8-4ca3-82e9-90b939ca766e/confirm 200
+48321 POST /inspections 200
+48321 POST /confirmations 200
+48321 POST /inspections/eaaa86e1-7bc4-4188-b4d9-e828e99a8691/confirm 200
+48322 POST /actions/8164403c-50ec-4237-a0ca-4ffcf3a18154/transfer 200
+48321 POST /inspections 200
+48322 POST /actions/cf637b10-1279-495c-b6a3-ed4e19badea6/transfer 200
+48322 POST /actions/418a4698-e088-4f07-94cb-4d6dc5d047ae/transfer 200
+lose receipt
+48322 GET /actions/418a4698-e088-4f07-94cb-4d6dc5d047ae 403 {"code":10003,"message":"无权查看该待办","data":null,"requestId":"req-85","timestamp":"2026-12-31T07:36:44.858Z"}
+48322 GET /actions/418a4698-e088-4f07-94cb-4d6dc5d047ae/logs 403 {"code":10003,"message":"无权查看该待办","data":null,"requestId":"req-86","timestamp":"2026-12-31T07:36:44.869Z"}
+48322 GET /actions/418a4698-e088-4f07-94cb-4d6dc5d047ae/logs 403 {"code":10003,"message":"无权查看该待办","data":null,"requestId":"req-89","timestamp":"2026-12-31T07:36:52.151Z"}
+48322 GET /actions/418a4698-e088-4f07-94cb-4d6dc5d047ae 403 {"code":10003,"message":"无权查看该待办","data":null,"requestId":"req-88","timestamp":"2026-12-31T07:36:52.158Z"}
+48321 POST /me/close-context 409 {"code":10005,"message":"当前上下文已变化，请刷新后重新确认","data":null,"details":{"reason":"SESSION_CHANGED"},"requestId":"req-8d","timestamp":"2026-12-31T07:37:01.559Z"}
+48321 POST /me/close-context 409 {"code":10005,"message":"当前上下文已变化，请刷新后重新确认","data":null,"details":{"reason":"SESSION_CHANGED"},"requestId":"req-8j","timestamp":"2026-12-31T07:37:12.904Z"}
+48321 POST /me/close-context 200
+48321 POST /me/close-context 200
+48321 PUT /me/role 200
+CONTROL revoke
+48311 PUT /me/role 200
+48312 POST /departures 200
+48312 POST /work/handover 200
+48312 POST /work/handover 200
+48312 PUT /stores/2cc711cc-6014-4c65-abfe-68b5d71db16c/defaults 200
+48312 POST /departures/2303053d-fb82-439a-93b1-e8a60027cb33/complete 200
+48323 POST /actions/ca8df783-d4e2-49d6-85a6-4a19546d0f54/submit-verify 200
+48322 POST /actions/ca8df783-d4e2-49d6-85a6-4a19546d0f54/approve 200
+48322 POST /inspections 200
+48322 POST /confirmations 200
+CONTROL rejoin
+48312 POST /grants 200
+48311 PUT /me/role 200
+48322 POST /memos 200
+48322 POST /confirmations 200
+48322 POST /confirmations 200
+48322 POST /memo-cards/eda9b67b-ff9b-42c6-8f0e-5179c22da990/actions 200
+直接创建复测 48331 林、48333 陈
+48333 GET /me 200
+48333 GET /me 200
+48333 GET /notifications 200
+48333 GET /actions 200
+48333 GET /actions 200
+48331 GET /me 200
+48331 GET /inspections/pending-confirm-summary 200
+48331 GET /me 200
+48331 GET /notifications 200
+48331 GET /inspections/pending-confirm-summary 200
+48331 GET /actions 200
+48331 GET /me 200
+48331 POST /me/wechat-subscriptions/prepare 200
+48331 GET /stores/d4d4e94a-b424-42b6-899c-37e41245ee8a/handover-options 200
+48331 GET /me 200
+48331 POST /me/wechat-subscriptions/prepare 200
+48331 POST /memos 200
+48331 GET /memos/e1fa99e2-9cb9-4998-bee3-5c5eb815c882 200
+48331 GET /report/tags 200
+48331 GET /memo-cards/84fc537e-6394-4a52-85c2-e022fc6ab1ab/action-options 200
+48333 GET /actions 200
+48331 GET /memo-cards/84fc537e-6394-4a52-85c2-e022fc6ab1ab/action-options 200
+48331 POST /confirmations 200
+48331 POST /memo-cards/84fc537e-6394-4a52-85c2-e022fc6ab1ab/actions 200
+48331 GET /actions/b792a6d6-bb0c-486c-a20f-5bb654cd27af 200
+48333 GET /actions 200
+48333 GET /actions/b792a6d6-bb0c-486c-a20f-5bb654cd27af 200
+48333 GET /actions/b792a6d6-bb0c-486c-a20f-5bb654cd27af/logs 200
+48333 POST /me/wechat-subscriptions/prepare 200
+48331 GET /memos/e1fa99e2-9cb9-4998-bee3-5c5eb815c882 200
+48331 GET /report/tags 200
